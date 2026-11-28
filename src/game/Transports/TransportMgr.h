@@ -48,50 +48,56 @@ typedef std::map<uint32, TransportAnimation> TransportAnimationContainer;
 
 typedef Movement::Spline<double>                 TransportSpline;
 
+// The run of a leg from its start or a stop to the next stop or its end. It speeds up only when it
+// starts at a stop and slows down only when it ends at one: a leg starts and ends at full speed.
+struct TransportSpan
+{
+    uint32 Start = 0;                                       // ms into the period
+    uint32 Duration = 0;                                    // ms
+    float StartDist = 0.0f;                                 // along the leg's spline
+    bool Accelerates = false;
+    bool Decelerates = false;
+
+    float GetDistance(uint32 elapsed, float speed, float accel) const;
+};
+
 struct KeyFrame
 {
-    explicit KeyFrame(TaxiPathNodeEntry const& _node) : Index(0), Node(&_node), InitialOrientation(0.0f),
-        DistSinceStop(-1.0f), DistUntilStop(-1.0f), DistFromPrev(-1.0f), TimeFrom(0.0f), TimeTo(0.0f),
-        Teleport(false), Update(false), ArriveTime(0), DepartureTime(0), Spline(nullptr), NextDistFromPrev(0.0f), NextArriveTime(0)
+    explicit KeyFrame(TaxiPathNodeEntry const& _node) : Node(&_node), InitialOrientation(0.0f),
+        Teleport(false), Update(false), ArriveTime(0), DepartureTime(0), Spline(nullptr), NextArriveTime(0)
     {
     }
 
-    uint32 Index;
     TaxiPathNodeEntry const* Node;
     float InitialOrientation;
-    float DistSinceStop;
-    float DistUntilStop;
-    float DistFromPrev;
-    float TimeFrom;
-    float TimeTo;
     bool Teleport;
     bool Update;
     uint32 ArriveTime;
     uint32 DepartureTime;
-    TransportSpline* Spline;
+    TransportSpline* Spline;                                // the leg's spline
+    TransportSpan Span;                                     // the span the transport is in after departing
 
     // Data needed for next frame
-    float NextDistFromPrev;
     uint32 NextArriveTime;
 
     bool IsTeleportFrame() const { return Teleport; }
     bool IsUpdateFrame() const { return Update; }
-    bool IsStopFrame() const { return Node->actionFlag == 2; }
+    bool IsStopFrame() const { return (Node->actionFlag & 2) != 0; }
 };
 
 typedef std::vector<KeyFrame>  KeyFrameVec;
 
 struct TransportTemplate
 {
-    TransportTemplate() : inInstance(false), pathTime(0), accelTime(0.0f), accelDist(0.0f), entry(0), spawned(false) { }
+    TransportTemplate() : inInstance(false), pathTime(0), speed(0.0f), accel(0.0f), entry(0), spawned(false) { }
     ~TransportTemplate();
 
     std::set<uint32> mapsUsed;
     bool inInstance;
     uint32 pathTime;
     KeyFrameVec keyFrames;
-    float accelTime;
-    float accelDist;
+    float speed;
+    float accel;
     uint32 entry;
     bool spawned;
 };

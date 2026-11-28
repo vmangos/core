@@ -106,7 +106,7 @@ public:
 private:
     bool TeleportTransport(uint32 newMapid, float x, float y, float z, float o);
     void MoveToNextWayPoint();                          // move m_next/m_cur to next points
-    float CalculateSegmentPos(float perc);
+    float CalculateLegFraction(uint32 pathProgress) const; // [0, 1] along the current frame's leg
 
     bool IsMoving() const override { return m_isMoving; }
     void SetMoving(bool val) { m_isMoving = val; }

@@ -340,44 +340,24 @@ void ShipTransport::Update(uint32 /*update_diff*/, uint32 /*time_diff*/)
         m_positionChangeTimer.Reset(positionUpdateDelay);
         if (IsMoving() && pathProgress)
         {
-            float t = CalculateSegmentPos(float(pathProgress) * 0.001f);
+            float const t = CalculateLegFraction(pathProgress);
             G3D::Vector3 pos, dir;
-            m_currentFrame->Spline->evaluate_percent(m_currentFrame->Index, t, pos);
-            m_currentFrame->Spline->evaluate_derivative(m_currentFrame->Index, t, dir);
+            m_currentFrame->Spline->evaluate_percent(t, pos);
+            m_currentFrame->Spline->evaluate_derivative(t, dir);
             UpdatePosition(pos.x, pos.y, pos.z, atan2(dir.y, dir.x) + M_PI);
         }
     }
 }
 
-float ShipTransport::CalculateSegmentPos(float now)
+float ShipTransport::CalculateLegFraction(uint32 pathProgress) const
 {
     KeyFrame const& frame = *m_currentFrame;
-    float const speed = float(m_goInfo->moTransport.moveSpeed);
-    float const accel = float(m_goInfo->moTransport.accelRate);
-    float const timeSinceStop = frame.TimeFrom + (now - (1.0f / float(IN_MILLISECONDS)) * float(frame.DepartureTime));
-    float const timeUntilStop = frame.TimeTo - (now - (1.0f / float(IN_MILLISECONDS)) * float(frame.DepartureTime));
-    float segmentPos, dist;
-    float const accelTime = m_transportTemplate.accelTime;
-    float const accelDist = m_transportTemplate.accelDist;
-    // calculate from nearest stop, less confusing calculation...
-    if (timeSinceStop < timeUntilStop)
-    {
-        if (timeSinceStop < accelTime)
-            dist = 0.5f * accel * timeSinceStop * timeSinceStop;
-        else
-            dist = accelDist + (timeSinceStop - accelTime) * speed;
-        segmentPos = dist - frame.DistSinceStop;
-    }
-    else
-    {
-        if (timeUntilStop < m_transportTemplate.accelTime)
-            dist = 0.5f * accel * timeUntilStop * timeUntilStop;
-        else
-            dist = accelDist + (timeUntilStop - accelTime) * speed;
-        segmentPos = frame.DistUntilStop - dist;
-    }
+    TransportSpan const& span = frame.Span;
+    float const dist = span.StartDist + span.GetDistance(pathProgress - span.Start, m_transportTemplate.speed, m_transportTemplate.accel);
+    float const length = float(frame.Spline->length());
 
-    return segmentPos / frame.NextDistFromPrev;
+    // the client clamps the fraction and takes NaN as the leg's end
+    return dist < length ? std::max(dist / length, 0.0f) : 1.0f;
 }
 
 bool ElevatorTransport::Create(uint32 guidlow, uint32 name_id, Map* map, float x, float y, float z, float ang, float rotation0, float rotation1, float rotation2, float rotation3, uint32 animprogress, GOState go_state)
