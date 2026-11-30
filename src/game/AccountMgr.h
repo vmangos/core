@@ -26,7 +26,7 @@
 #include "Policies/Singleton.h"
 #include <string>
 #include <memory>
-#include <shared_mutex>
+#include "nonstd/shared_mutex.hpp"
 
 enum AccountOpResult
 {
@@ -138,13 +138,13 @@ class AccountMgr
         std::map<uint32, std::string> m_accountWarnings;
         uint32 m_banlistUpdateTimer;
         std::map<std::string, uint32> m_ipBanned;
-        mutable std::shared_timed_mutex m_ipBannedMutex;
+        mutable nonstd::shared_mutex m_ipBannedMutex;
         std::map<uint32, uint32> m_accountBanned;
         typedef std::map<uint32 /* instanceId */, time_t /* enter time */> InstanceEnterTimesMap;
         typedef std::map<uint32 /* accountId */, InstanceEnterTimesMap> AccountInstanceEnterTimesMap;
         AccountInstanceEnterTimesMap m_instanceEnterTimes;
         std::map<uint32, AccountPersistentData> m_accountPersistentData;
-        std::shared_timed_mutex m_accountPersistentDataMutex;
+        nonstd::shared_mutex m_accountPersistentDataMutex;
 };
 
 #define sAccountMgr MaNGOS::Singleton<AccountMgr>::Instance()

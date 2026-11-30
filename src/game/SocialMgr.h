@@ -25,7 +25,7 @@
 #include "Policies/Singleton.h"
 #include "Database/DatabaseEnv.h"
 #include "ObjectGuid.h"
-#include <shared_mutex>
+#include "nonstd/shared_mutex.hpp"
 
 class SocialMgr;
 class PlayerSocial;
@@ -157,7 +157,7 @@ class SocialMgr
     private:
         SocialMap m_socialMap;
 
-        std::shared_timed_mutex _socialMapLock;
+        nonstd::shared_mutex _socialMapLock;
 };
 
 #define sSocialMgr MaNGOS::Singleton<SocialMgr>::Instance()
