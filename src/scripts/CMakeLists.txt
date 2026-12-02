@@ -18,7 +18,6 @@ set (SCRIPTS_SRCS
     eastern_kingdoms/uldaman/uldaman.h
     eastern_kingdoms/western_plaguelands/scholomance/scholomance.h
     eastern_kingdoms/westfall/deadmines/deadmines.h
-    kalimdor/ashenvale/blackfathom_deeps/blackfathom_deeps.h
     kalimdor/desolace/maraudon/maraudon.h
     kalimdor/dustwallow_marsh/onyxias_lair/instance_onyxia_lair.h
     kalimdor/feralas/dire_maul/dire_maul.h
