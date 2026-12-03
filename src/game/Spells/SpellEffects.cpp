@@ -2602,6 +2602,10 @@ void Spell::EffectLanguage(SpellEffectIndex effIdx)
     Player* pPlayer = ToPlayer(unitTarget);
     if (!pPlayer)
         return;
+    
+    if (LanguageDesc const* pLang = GetLanguageDescByID(m_spellInfo->EffectMiscValue[effIdx]))
+        if (pLang->skill_id && !pPlayer->HasSkill(pLang->skill_id))
+            pPlayer->SetSkill(pLang->skill_id, 300, 300);
 
     pPlayer->LearnLanguage(m_spellInfo->EffectMiscValue[effIdx]);
 }
