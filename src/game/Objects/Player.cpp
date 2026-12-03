@@ -5784,6 +5784,12 @@ void Player::UpdateSpellTrainedSkills(uint32 spellId, bool apply)
     {
         if (apply)
         {
+            if (!sSkillLineStore.LookupEntry(skillLearnInfo->skill))
+                return;
+
+            if (!GetSkillRaceClassInfo(skillLearnInfo->skill, GetRace(), GetClass()))
+                return;
+
             uint16 value = std::max(skillLearnInfo->value, GetSkillValuePure(skillLearnInfo->skill));
             uint16 max = std::max((!skillLearnInfo->maxvalue ? GetSkillMaxForLevel() : skillLearnInfo->maxvalue), GetSkillMaxPure(skillLearnInfo->skill));
             SetSkill(skillLearnInfo->skill, value, max, skillLearnInfo->step);
