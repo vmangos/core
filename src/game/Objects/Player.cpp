@@ -17845,6 +17845,7 @@ void Player::RemovePetitionsAndSigns(ObjectGuid guid, uint32 exceptPetitionId)
     CharacterDatabase.CommitTransaction();
 
     sGuildMgr.DeletePetitionSignaturesByPlayer(guid, exceptPetitionId);
+    sGuildMgr.DeletePetitionByOwner(guid, exceptPetitionId);
 }
 
 void Player::SetRestBonus(float rest_bonus_new)

@@ -512,7 +512,7 @@ void Item::DeleteAllFromDB(uint32 guidLow)
     CharacterDatabase.PExecute("DELETE FROM `auction` WHERE `item_guid` = '%u'", guidLow);
     CharacterDatabase.PExecute("DELETE FROM `mail_items` WHERE `item_guid` = '%u'", guidLow);
     // Petitions
-    if (Petition* petition = sGuildMgr.GetPetitionByCharterGuid(ObjectGuid(guidLow)))
+    if (Petition* petition = sGuildMgr.GetPetitionByCharterGuid(ObjectGuid(HIGHGUID_ITEM, guidLow)))
         sGuildMgr.DeletePetition(petition);
 
     CharacterDatabase.PExecute("DELETE FROM `character_gifts` WHERE `item_guid` = '%u'", guidLow);

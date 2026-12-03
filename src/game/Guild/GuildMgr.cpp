@@ -322,6 +322,23 @@ void GuildMgr::DeletePetitionSignaturesByPlayer(ObjectGuid guid, uint32 exceptPe
     }
 }
 
+void GuildMgr::DeletePetitionByOwner(ObjectGuid ownerGuid, uint32 exceptPetitionId)
+{
+    std::lock_guard<nonstd::shared_mutex> guard(m_petitionsMutex);
+    for (auto itr = m_petitionMap.begin(); itr != m_petitionMap.end(); ++itr)
+    {
+        Petition* petition = itr->second;
+        if (petition->GetOwnerGuid() != ownerGuid || petition->GetId() == exceptPetitionId)
+            continue;
+
+        // A player can only ever own a single petition, so we are done here.
+        petition->Delete();
+        delete petition;
+        m_petitionMap.erase(itr);
+        return;
+    }
+}
+
 bool Petition::LoadFromDB(const std::unique_ptr<QueryResult>& result)
 {
     if (!result)
