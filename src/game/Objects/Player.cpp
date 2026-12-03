@@ -3498,12 +3498,10 @@ bool Player::AddSpell(uint32 spellId, bool active, bool learning, bool dependent
     bool cannotSupercede = false;
 
     // fixes Nature's Grasp displaying as not learned on talent interface after learning next rank
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_7_1
     if (uint32 firstRank = sSpellMgr.GetFirstSpellInChain(spellId))
         if (uint32 nextRank = sSpellMgr.GetSpellBookSuccessorSpellId(firstRank))
             if (GetTalentSpellPos(firstRank) && !GetTalentSpellPos(nextRank))
                 cannotSupercede = true;
-#endif
 
     PlayerSpellMap::iterator itr = m_spells.find(spellId);
     if (itr != m_spells.end())
