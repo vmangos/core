@@ -19577,8 +19577,8 @@ float Player::GetReputationPriceDiscount(Creature const* pCreature, bool taxi) c
  */
 bool Player::IsSpellFitByClassAndRace(uint32 spellId, uint32* pReqlevel /*= nullptr*/) const
 {
-    uint32 racemask  = GetRaceMask();
-    uint32 classmask = GetClassMask();
+    uint32 const racemask  = GetRaceMask();
+    uint32 const classmask = GetClassMask();
 
     SkillLineAbilityMapBounds bounds = sSpellMgr.GetSkillLineAbilityMapBoundsBySpellId(spellId);
     if (bounds.first == bounds.second)
@@ -19595,30 +19595,28 @@ bool Player::IsSpellFitByClassAndRace(uint32 spellId, uint32* pReqlevel /*= null
         if (abilityEntry->classmask && (abilityEntry->classmask & classmask) == 0)
             continue;
 
-        SkillRaceClassInfoMapBounds bounds = sSpellMgr.GetSkillRaceClassInfoMapBounds(abilityEntry->skillId);
-        for (SkillRaceClassInfoMap::const_iterator itr = bounds.first; itr != bounds.second; ++itr)
+        SkillRaceClassInfoEntry const* skillRCEntry = GetSkillRaceClassInfo(abilityEntry->skillId, GetRace(), GetClass());
+        if (skillRCEntry)
         {
-            SkillRaceClassInfoEntry const* skillRCEntry = itr->second;
-            if ((skillRCEntry->raceMask & racemask) && (skillRCEntry->classMask & classmask))
-            {
-                if (skillRCEntry->flags & ABILITY_SKILL_NONTRAINABLE)
-                    return false;
+            if (skillRCEntry->flags & ABILITY_SKILL_NONTRAINABLE)
+                return false;
 
-                if (pReqlevel)                              // show trainers list case
+            if (pReqlevel)                              // show trainers list case
+            {
+                if (skillRCEntry->reqLevel)
                 {
-                    if (skillRCEntry->reqLevel)
-                    {
-                        *pReqlevel = skillRCEntry->reqLevel;
-                        return true;
-                    }
-                }
-                else                                        // check availble case at train
-                {
-                    if (skillRCEntry->reqLevel && GetLevel() < skillRCEntry->reqLevel)
-                        return false;
+                    *pReqlevel = skillRCEntry->reqLevel;
+                    return true;
                 }
             }
+            else                                        // check availble case at train
+            {
+                if (skillRCEntry->reqLevel && GetLevel() < skillRCEntry->reqLevel)
+                    return false;
+            }
         }
+        else
+            return false;
 
         return true;
     }
