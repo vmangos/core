@@ -17441,7 +17441,7 @@ void Player::PetSpellInitialize()
     packet->petGuid = pet->GetObjectGuid();
     packet->reactState = charmInfo->GetReactState();
     packet->commandState = charmInfo->GetCommandState();
-    packet->enabledFlags = pet->IsEnabled() ? 0x0 : 0x8;
+    packet->enabledFlags = charmInfo->IsEnabled() ? 0x0 : 0x8;
     charmInfo->BuildActionBar(packet->actionButtons);
     if (pet->IsPermanentPetFor(this))
     {
@@ -18259,8 +18259,10 @@ UnitMountResult Player::Mount(uint32 mount, uint32 spellId)
                 sWorld.getConfig(CONFIG_BOOL_PET_UNSUMMON_AT_MOUNT))
                 UnsummonPetTemporaryIfAny();
             else
-                pet->SetEnabled(false);
+                pet->GetCharmInfo()->SetEnabled(false);
         }
+        else if (Unit* charm = GetCharm())
+            charm->GetCharmInfo()->SetEnabled(false);
     }
 
     /*
@@ -18294,7 +18296,9 @@ UnitDismountResult Player::Unmount(bool from_aura)
     // this prevents adding a pet to a not created map which would otherwise cause a crash
     // (it could probably happen when logging in after a previous crash)
     if (Pet* pet = GetPet())
-        pet->SetEnabled(true);
+        pet->GetCharmInfo()->SetEnabled(true);
+    else if (Unit* charm = GetCharm())
+        charm->GetCharmInfo()->SetEnabled(true);
     else
         ResummonPetTemporaryUnSummonedIfAny();
 

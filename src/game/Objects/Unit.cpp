@@ -8358,7 +8358,7 @@ void Unit::ClearCharmInfo()
 
 CharmInfo::CharmInfo(Unit* unit)
     : m_unit(unit), m_originalFactionTemplate(nullptr), m_commandState(COMMAND_FOLLOW), m_reactState(REACT_PASSIVE), m_petNumber(0),
-      m_isCommandAttack(false), m_isCommandFollow(false), m_isAtStay(false), m_isFollowing(false), m_isReturning(false),
+      m_isEnabled(true), m_isCommandAttack(false), m_isCommandFollow(false), m_isAtStay(false), m_isFollowing(false), m_isReturning(false),
       m_stayX(0.0f), m_stayY(0.0f), m_stayZ(0.0f)
 {
     for (auto& itr : m_charmSpells)
@@ -8588,6 +8588,31 @@ void CharmInfo::SetSpellAutocast(uint32 spellId, bool state)
             break;
         }
     }
+}
+
+void CharmInfo::SetEnabled(bool on, bool sendToClient)
+{
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
+    m_isEnabled = on;
+    if (sendToClient)
+    {
+        Player* owner = m_unit->GetCharmerOrOwnerPlayer();
+        if (!owner)
+            return;
+
+        auto packet = std::make_unique<WorldPackets::Pet::PetMode>();
+        packet->petGuid = m_unit->GetObjectGuid();
+        packet->reactState = GetReactState();
+        packet->commandState = GetCommandState();
+        packet->enabledFlags = m_isEnabled ? 0x0 : 0x8;
+        owner->GetSession()->SendPacket(std::move(packet));
+    }
+#endif
+}
+
+bool CharmInfo::IsEnabled() const
+{
+    return m_isEnabled;
 }
 
 void CharmInfo::SetIsCommandAttack(bool val)

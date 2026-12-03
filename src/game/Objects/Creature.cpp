@@ -2197,7 +2197,7 @@ float Creature::GetAttackDistance(Unit const* pTarget) const
         return 0.0f;
 
     // proximity aggro does not target disabled pets (owner is mounted)
-    if (pTarget->IsPet() && !static_cast<Pet const*>(pTarget)->IsEnabled())
+    if (pTarget->GetCharmInfo() && !pTarget->GetCharmInfo()->IsEnabled())
         return 0.0f;
 
     // pets and charmed mobs use owner level

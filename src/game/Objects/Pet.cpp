@@ -66,7 +66,7 @@ Pet::Pet(PetType type) :
     Creature(CREATURE_SUBTYPE_PET),
     m_trainingPoints(0), m_resetTalentsCost(0), m_resetTalentsTime(0), m_followAngle(PET_FOLLOW_ANGLE),
     m_removed(false), m_focusTimer(4000), m_happinessTimer(7500), m_loyaltyTimer(12000), m_petType(type), m_duration(0),
-    m_loyaltyPoints(0), m_bonusdamage(0), m_auraUpdateMask(0), m_loading(false), m_pTmpCache(nullptr), m_unSummoned(false), m_enabled(true)
+    m_loyaltyPoints(0), m_bonusdamage(0), m_auraUpdateMask(0), m_loading(false), m_pTmpCache(nullptr), m_unSummoned(false)
 {
     m_name = "Pet";
     m_regenTimer = REGEN_TIME_CREATURE_FULL;
@@ -400,7 +400,7 @@ bool Pet::LoadPetFromDB(Player* owner, uint32 petEntry, uint32 petNumber, bool c
     {
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
         if (owner->IsMounted())
-            m_enabled = false;
+            m_charmInfo->SetEnabled(false, false);
 #endif
 
         owner->PetSpellInitialize();
@@ -2357,21 +2357,4 @@ void Pet::SynchronizeLevelWithOwner()
         default:
             break;
     }
-}
-
-void Pet::SetEnabled(bool on)
-{
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
-    m_enabled = on;
-    Player* owner = GetOwnerPlayer();
-    if (!owner || !GetCharmInfo())
-        return;
-
-    auto packet = std::make_unique<WorldPackets::Pet::PetMode>();
-    packet->petGuid = GetObjectGuid();
-    packet->reactState = GetCharmInfo()->GetReactState();
-    packet->commandState = GetCharmInfo()->GetCommandState();
-    packet->enabledFlags = m_enabled ? 0x0 : 0x8;
-    owner->GetSession()->SendPacket(std::move(packet));
-#endif
 }

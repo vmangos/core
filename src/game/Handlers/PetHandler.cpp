@@ -65,10 +65,10 @@ void WorldSession::HandlePetAction(WorldPackets::Pet::PetAction const& packet)
         if (!(flag == ACT_REACTION || flag == ACT_COMMAND))
             return;
     }
-    else if (pCharmedCreature->IsPet())
+    else if (pCharmedCreature->GetCharmInfo())
     {
         // pet can have action bar disabled
-        if (!((Pet*)pCharmedUnit)->IsEnabled())
+        if (!pCharmedCreature->GetCharmInfo()->IsEnabled())
             return;
     }
 
@@ -220,7 +220,7 @@ void WorldSession::HandlePetSetAction(WorldPackets::Pet::PetSetAction const& pac
     }
 
     // pet can have action bar disabled
-    if (pet->IsPet() && !((Pet*)pet)->IsEnabled())
+    if (pet->GetCharmInfo() && !pet->GetCharmInfo()->IsEnabled())
         return;
 
     CharmInfo* charmInfo = pet->GetCharmInfo();

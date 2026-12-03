@@ -245,6 +245,10 @@ struct CharmInfo
 
     CharmSpellEntry* GetCharmSpell(uint8 index) { return &(m_charmSpells[index]); }
 
+    // World of Warcraft Client Patch 1.6.0 (2005-07-12)
+    // - Pets will now enter passive/follow mode when their masters mount.
+    void SetEnabled(bool val, bool sendToClient = true);
+    bool IsEnabled() const;
     void SetIsCommandAttack(bool val);
     bool IsCommandAttack();
     void SetIsCommandFollow(bool val);
@@ -268,6 +272,7 @@ private:
     ReactStates     m_reactState;
     uint32          m_petNumber;
 
+    bool m_isEnabled;
     bool m_isCommandAttack;
     bool m_isCommandFollow;
     bool m_isAtStay;
