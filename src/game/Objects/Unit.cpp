@@ -5078,12 +5078,13 @@ Pet* Unit::FindGuardianWithEntry(uint32 entry)
     return nullptr;
 }
 
-uint32 Unit::GetGuardianCountWithEntry(uint32 entry)
+uint32 Unit::GetGuardianCountWithEntry(uint32 entry, uint32 createdBySpell)
 {
     uint32 result = 0;
     for (const auto& itr : m_guardianPets)
         if (Pet* pet = GetMap()->GetPet(itr))
-            if (pet->GetEntry() == entry && pet->IsAlive())
+            if (pet->GetEntry() == entry && pet->IsAlive() &&
+               (!createdBySpell || createdBySpell == pet->GetUInt32Value(UNIT_CREATED_BY_SPELL)))
                 result++;
 
     return result;

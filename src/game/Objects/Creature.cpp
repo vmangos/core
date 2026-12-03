@@ -4028,7 +4028,7 @@ SpellCastResult Creature::TryToCast(Unit* pTarget, SpellEntry const* pSpellInfo,
         // Do not summon multiple of same guardian mob.
         for (uint32 i = 0; i < MAX_SPELL_EFFECTS; ++i)
         {
-            if (pSpellInfo->Effect[i] == SPELL_EFFECT_SUMMON_GUARDIAN && GetGuardianCountWithEntry(pSpellInfo->EffectMiscValue[i]))
+            if (pSpellInfo->Effect[i] == SPELL_EFFECT_SUMMON_GUARDIAN && GetGuardianCountWithEntry(pSpellInfo->EffectMiscValue[i], pSpellInfo->Id))
                 return SPELL_FAILED_ALREADY_HAVE_SUMMON;
         }
     }
