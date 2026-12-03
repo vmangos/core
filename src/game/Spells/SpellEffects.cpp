@@ -2677,9 +2677,16 @@ void Spell::EffectAddFarsight(SpellEffectIndex effIdx)
 
 void Spell::EffectSummonWild(SpellEffectIndex effIdx)
 {
-    uint32 creature_entry = m_spellInfo->EffectMiscValue[effIdx];
-    if (!creature_entry)
+    uint32 creatureId = m_spellInfo->EffectMiscValue[effIdx];
+    if (!creatureId)
         return;
+
+    CreatureInfo const* cinfo = sObjectMgr.GetCreatureTemplate(creatureId);
+    if (!cinfo)
+    {
+        sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "Spell::EffectSummonWild: creature entry %u not found for spell %u.", creatureId, m_spellInfo->Id);
+        return;
+    }
 
     uint32 level = m_caster->GetLevel();
 
@@ -2702,7 +2709,14 @@ void Spell::EffectSummonWild(SpellEffectIndex effIdx)
 
     float radius = GetSpellRadius(sSpellRadiusStore.LookupEntry(m_spellInfo->EffectRadiusIndex[effIdx]));
     int32 duration = m_spellInfo->GetDuration();
-    TempSummonType summonType = (duration == 0) ? TEMPSUMMON_DEAD_DESPAWN : TEMPSUMMON_TIMED_DEATH_AND_DEAD_DESPAWN;
+
+    TempSummonType summonType;
+    if (duration == 0)
+        summonType = TEMPSUMMON_DEAD_DESPAWN;
+    else if (cinfo->static_flags1 & CREATURE_STATIC_FLAG_UNKILLABLE)
+        summonType = TEMPSUMMON_TIMED_COMBAT_OR_DEAD_DESPAWN;
+    else
+        summonType = TEMPSUMMON_TIMED_DEATH_AND_DEAD_DESPAWN;
 
     int32 amount = damage > 0 ? damage : 1;
 
@@ -2740,7 +2754,7 @@ void Spell::EffectSummonWild(SpellEffectIndex effIdx)
             }
         }
 
-        if (Creature* summon = m_caster->SummonCreature(creature_entry, px, py, pz, m_caster->GetOrientation(), summonType, duration))
+        if (Creature* summon = m_caster->SummonCreature(creatureId, px, py, pz, m_caster->GetOrientation(), summonType, duration))
         {
             summon->SetUInt32Value(UNIT_CREATED_BY_SPELL, m_spellInfo->Id);
 

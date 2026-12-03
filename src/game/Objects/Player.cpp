@@ -17613,7 +17613,8 @@ Creature* Player::SummonPossessedMinion(uint32 creatureId, uint32 spellId, float
     pCreature->SetWalk(IsWalking(), true);                                    // sync the walking state with the summoner
     SetCharmGuid(pCreature->GetObjectGuid());                                 // save guid of charmed creature
     pCreature->SetWorldMask(GetWorldMask());
-    pCreature->Summon(TEMPSUMMON_TIMED_DEATH_AND_DEAD_DESPAWN, duration);     // add to map
+    TempSummonType despawnType = pCreature->GetInvincibilityHpThreshold() ? TEMPSUMMON_TIMED_COMBAT_OR_DEAD_DESPAWN : TEMPSUMMON_TIMED_DEATH_AND_DEAD_DESPAWN;
+    pCreature->Summon(despawnType, duration);                                 // add to map
     IncrementSummonCounter();
     UnsummonPetTemporaryIfAny();
     GetCamera().SetView(pCreature); // modify camera view to the creature view
