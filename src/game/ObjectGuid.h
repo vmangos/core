@@ -228,6 +228,7 @@ class ObjectGuid
         {
             switch(high)
             {
+                case HIGHGUID_MAIL:
                 case HIGHGUID_ITEM:
                 case HIGHGUID_PLAYER:
                 case HIGHGUID_DYNAMICOBJECT:
