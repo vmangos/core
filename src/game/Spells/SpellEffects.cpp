@@ -4695,14 +4695,14 @@ void Spell::EffectDuel(SpellEffectIndex effIdx)
 
     // Players can only fight a duel with each other outside (=not inside dungeons and not in capital cities)
     const auto *casterAreaEntry = AreaEntry::GetById(caster->GetAreaId());
-    if (casterAreaEntry && !(casterAreaEntry->Flags & AREA_FLAG_DUEL))
+    if (casterAreaEntry && !(casterAreaEntry->Flags & AREA_FLAG_ALLOW_DUELING))
     {
         SendCastResult(SPELL_FAILED_NO_DUELING);            // Dueling isn't allowed here
         return;
     }
 
     const auto *targetAreaEntry = AreaEntry::GetById(target->GetAreaId());
-    if (targetAreaEntry && !(targetAreaEntry->Flags & AREA_FLAG_DUEL))
+    if (targetAreaEntry && !(targetAreaEntry->Flags & AREA_FLAG_ALLOW_DUELING))
     {
         SendCastResult(SPELL_FAILED_NO_DUELING);            // Dueling isn't allowed here
         return;

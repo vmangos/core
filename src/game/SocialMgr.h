@@ -35,11 +35,10 @@ class WorldPacket;
 
 enum FriendStatus
 {
-    FRIEND_STATUS_OFFLINE   = 0,
-    FRIEND_STATUS_ONLINE    = 1,
-    FRIEND_STATUS_AFK       = 2,
-    FRIEND_STATUS_UNK3      = 3,
-    FRIEND_STATUS_DND       = 4
+    FRIEND_STATUS_OFFLINE   = 0x0,
+    FRIEND_STATUS_ONLINE    = 0x1,
+    FRIEND_STATUS_AFK       = 0x2,
+    FRIEND_STATUS_DND       = 0x4
 };
 
 enum SocialFlag
@@ -100,15 +99,6 @@ enum FriendsResult
     FRIEND_IGNORE_ADDED     = 0x0F,
     FRIEND_IGNORE_REMOVED   = 0x10,
     FRIEND_IGNORE_AMBIGUOUS = 0x11,                         // That name is ambiguous, type more of the player's server name
-    FRIEND_MUTE_FULL        = 0x12,
-    FRIEND_MUTE_SELF        = 0x13,
-    FRIEND_MUTE_NOT_FOUND   = 0x14,
-    FRIEND_MUTE_ALREADY     = 0x15,
-    FRIEND_MUTE_ADDED       = 0x16,
-    FRIEND_MUTE_REMOVED     = 0x17,
-    FRIEND_MUTE_AMBIGUOUS   = 0x18,                         // ERR_VOICE_IGNORE_AMBIGUOUS
-    FRIEND_UNK7             = 0x19,                         // ERR_MAX_VALUE (nothing is showed)
-    FRIEND_UNKNOWN          = 0x1A                          // Unknown friend response from server
 };
 
 #define SOCIALMGR_FRIEND_LIMIT  50

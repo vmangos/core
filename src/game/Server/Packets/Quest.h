@@ -176,7 +176,7 @@ namespace WorldPackets { namespace Quest
     {
     public:
         uint32 questId = 0;
-        uint32 unknown = 0;
+        uint32 unknown = 0; // never read by the client
         uint32 xp = 0;
         uint32 money = 0;
         std::vector<QuestRewardItem> rewardItems; // max is 5

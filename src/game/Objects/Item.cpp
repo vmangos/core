@@ -440,6 +440,7 @@ bool Item::LoadFromDB(uint32 guidLow, ObjectGuid ownerGuid, Field* fields, uint3
         SetUInt32Value(ITEM_FIELD_DURABILITY, proto->MaxDurability);
         need_save = true;
     }
+    ApplyModFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_BROKEN, IsBroken());
 
     SetUInt32Value(ITEM_FIELD_ITEM_TEXT_ID, fields[9].GetUInt32());
 
@@ -966,7 +967,7 @@ bool Item::IsBoundByEnchant() const
         if (!enchantEntry)
             continue;
 
-        if (enchantEntry->slot & ENCHANTMENT_CAN_SOULBOUND)
+        if (enchantEntry->flags & ENCHANTMENT_CAN_SOULBOUND)
             return true;
     }
     return false;

@@ -169,7 +169,7 @@ namespace WorldPackets { namespace Item
         ObjectGuid vendorGuid;
         uint32 item = 0;
         uint8 count = 0;
-        uint8 unk1 = 0;
+        uint8 unk1 = 0; // always 1 from the client
 
         explicit BuyItem() : ClientPacket(CMSG_BUY_ITEM) {}
         void ReadFromWorldPacket(WorldPacket& recv_data) override;

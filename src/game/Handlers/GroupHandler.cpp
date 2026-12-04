@@ -791,8 +791,7 @@ void WorldSession::HandleRequestPartyMemberStatsOpcode(WorldPackets::Group::Requ
 #else
         data << packet.guid;
 #endif
-        data << uint32(GROUP_UPDATE_FLAG_STATUS);
-        data << uint8(MEMBER_STATUS_OFFLINE);
+        data << uint32(GROUP_UPDATE_FLAG_OFFLINE);
         SendPacket(&data);
         return;
     }

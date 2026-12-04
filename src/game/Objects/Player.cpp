@@ -1198,7 +1198,7 @@ void Player::Update(uint32 update_diff, uint32 p_time)
             time_t timeInn = now - GetTimeInnEnter();
             if (timeInn >= 10)
             {
-                SetRestBonus(GetRestBonus() + ComputeRest(timeInn));
+                SetRestBonus(GetRestBonus() + ComputeRest(timeInn, false, true));
                 UpdateInnerTime(now);
             }
         }
@@ -2995,7 +2995,7 @@ uint32 Player::GetWhoListPartyStatus() const
 }
 #endif
 
-void Player::SendLogXPGain(uint32 givenXP, Unit const* victim, uint32 restXP) const
+void Player::SendLogXPGain(uint32 givenXP, Unit const* victim, int32 restXP) const
 {
     auto packet = std::make_unique<WorldPackets::Misc::LogXpGain>();
     packet->victimGuid = victim ? victim->GetObjectGuid() : ObjectGuid();
@@ -3038,7 +3038,7 @@ void Player::GiveXP(uint32 xp, Unit const* victim)
         return;
 
     // XP resting bonus for kill
-    uint32 restedBonusXP = victim ? GetXPRestBonus(xp) : 0;
+    int32 restedBonusXP = victim ? GetXPRestBonus(xp) : 0;
 
     SendLogXPGain(xp, victim, restedBonusXP);
 
@@ -4891,6 +4891,7 @@ void Player::DurabilityPointsLoss(Item* item, int32 points)
             _ApplyItemMods(item, item->GetSlot(), false);
 
         item->SetUInt32Value(ITEM_FIELD_DURABILITY, pNewDurability);
+        item->ApplyModFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_BROKEN, item->IsBroken());
 
         // modify item stats _after_ restore durability to pass _ApplyItemMods internal check
         if (pNewDurability > 0 && pOldDurability == 0 && item->IsEquipped())
@@ -4977,6 +4978,7 @@ uint32 Player::DurabilityRepair(uint16 pos, bool cost, float discountMod)
     }
 
     pItem->SetUInt32Value(ITEM_FIELD_DURABILITY, maxDurability);
+    pItem->ApplyModFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_BROKEN, pItem->IsBroken());
     pItem->SetState(ITEM_CHANGED, this);
 
     // reapply mods for totally broken and repaired item if equipped
@@ -6586,7 +6588,7 @@ void Player::UpdateArea(uint32 newArea)
 
     // FFA_PVP flags are area and not zone id dependent
     // so apply them accordingly
-    if (areaEntry && (areaEntry->Flags & AREA_FLAG_ARENA))
+    if (areaEntry && (areaEntry->Flags & AREA_FLAG_FFA_PVP))
     {
         if (!IsGameMaster())
             SetFFAPvP(true);
@@ -6634,10 +6636,10 @@ void Player::UpdateZone(uint32 newZone, uint32 newArea)
     switch (zoneEntry->Team)
     {
         case AREATEAM_ALLY:
-            pvpInfo.inPvPEnforcedArea = GetTeam() != ALLIANCE && (sWorld.IsPvPRealm() || zoneEntry->Flags & AREA_FLAG_CAPITAL);
+            pvpInfo.inPvPEnforcedArea = GetTeam() != ALLIANCE && (sWorld.IsPvPRealm() || zoneEntry->Flags & AREA_FLAG_LINKED_CHAT);
             break;
         case AREATEAM_HORDE:
-            pvpInfo.inPvPEnforcedArea = GetTeam() != HORDE && (sWorld.IsPvPRealm() || zoneEntry->Flags & AREA_FLAG_CAPITAL);
+            pvpInfo.inPvPEnforcedArea = GetTeam() != HORDE && (sWorld.IsPvPRealm() || zoneEntry->Flags & AREA_FLAG_LINKED_CHAT);
             break;
         case AREATEAM_NONE:
             // overwrite for battlegrounds, maybe batter some zone flags but current known not 100% fit to this
@@ -6655,7 +6657,7 @@ void Player::UpdateZone(uint32 newZone, uint32 newArea)
     if (sWorld.IsFFAPvPRealm())
         SetFFAPvP(IsPvP() && !IsGameMaster() && !HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_RESTING));
 
-    if ((zoneEntry->Flags & AREA_FLAG_CAPITAL) && !pvpInfo.inPvPEnforcedArea) // in capital city
+    if ((zoneEntry->Flags & AREA_FLAG_LINKED_CHAT) && !pvpInfo.inPvPEnforcedArea) // in capital city
         SetRestType(REST_TYPE_IN_CITY);
     else if (HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_RESTING) && GetRestType() != REST_TYPE_IN_TAVERN)
         // resting and not in tavern (leave city then); tavern leave handled in CheckAreaExploreAndOutdoor
@@ -7332,6 +7334,9 @@ void Player::CastItemCombatSpell(Unit* Target, WeaponAttackType attType)
             uint32 procSpellId = pEnchant->spellid[s];
 
             if (pEnchant->type[s] != ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL)
+                continue;
+
+            if ((pEnchant->flags & ENCHANTMENT_MAINHAND_ONLY) && attType != BASE_ATTACK)
                 continue;
 
             SpellEntry const* spellInfo = sSpellMgr.GetSpellEntry(procSpellId);
@@ -8228,37 +8233,60 @@ void Player::SendInitWorldStates(uint32 zoneid) const
     GetSession()->SendPacket(std::move(packet));
 }
 
-uint32 Player::GetXPRestBonus(uint32 xp)
+int32 Player::GetXPRestBonus(uint32 xp)
 {
-    uint32 rested_bonus = (uint32)GetRestBonus();           // xp for each rested bonus
+    if (ExhaustionEntry const* pExhaustionEntry = sExhaustionStore.LookupEntry(GetRestState()))
+    {
+        float const factor = pExhaustionEntry->factor;
 
-    if (rested_bonus > xp)                                  // max rested_bonus == xp or (r+x) = 200% xp
-        rested_bonus = xp;
+        if (factor > 1.0f)
+        {
+            uint32 const restedBonus = std::min(
+                static_cast<uint32>(xp * (factor - 1.0f)),
+                static_cast<uint32>(GetRestBonus())
+            );
 
-    SetRestBonus(GetRestBonus() - rested_bonus);
+            SetRestBonus(GetRestBonus() - restedBonus);
 
-    sLog.Out(LOG_BASIC, LOG_LVL_DETAIL, "Player gain %u xp (+ %u Rested Bonus). Rested points=%f", xp + rested_bonus, rested_bonus, GetRestBonus());
-    return rested_bonus;
+            sLog.Out(LOG_BASIC, LOG_LVL_DETAIL,
+                "Player gain %u xp (+ %u Rested Bonus). Rested points=%f",
+                xp + restedBonus, restedBonus, GetRestBonus());
+
+            return restedBonus;
+        }
+
+        if (factor < 1.0f)
+            return -static_cast<int32>(xp * (1.0f - factor));
+    }
+
+    return 0;
 }
 
-float Player::ComputeRest(time_t timePassed, bool offline /*= false*/, bool inRestPlace /*= false*/)
+float Player::ComputeRest(time_t timePassed, bool offline, bool inRestPlace)
 {
-    // Every 8h in resting zone we gain a bubble
-    // A bubble is 5% of the total xp so there is 20 bubbles
-    // So we gain (total XP/20 every 8h) (8h = 288800 sec)
-    // (TotalXP/20)/28800; simplified to (TotalXP/576000) per second
-    // Client automatically double the value sent so we have to divide it by 2
-    // So final formula (TotalXP/1152000)
-    float bonus = timePassed * (GetUInt32Value(PLAYER_NEXT_LEVEL_XP) / 1152000.0f); // Get the gained rest xp for given second
-    if (!offline)
-        bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_INGAME);                   // Apply the custom setting
-    else
+    // Every X hours in resting zone we gain a bubble
+    // A bubble is 5% of the total XP, so there are 20 bubbles
+    // Client automatically doubles the value sent, so we divide by 2
+    // Final formula: TotalXP / (20 * hours * 3600 * 2)
+
+    float bonus = 0.0f;
+    ExhaustionEntry const* pExhaustionEntry = sExhaustionStore.LookupEntry(REST_STATE_RESTED);
+    if (pExhaustionEntry)
     {
-        if (inRestPlace)
-            bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_OFFLINE_IN_TAVERN_OR_CITY);
+        if (pExhaustionEntry->innHours > 0.0f)
+            bonus = timePassed * (GetUInt32Value(PLAYER_NEXT_LEVEL_XP) / (20.0f * pExhaustionEntry->innHours * 3600.0f * 2.0f));
+
+        if (!offline)
+            bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_INGAME);
         else
-            bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_OFFLINE_IN_WILDERNESS) / 4.0f; // bonus is reduced by 4 when not in rest place
+        {
+            if (inRestPlace)
+                bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_OFFLINE_IN_TAVERN_OR_CITY);
+            else
+                bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_OFFLINE_IN_WILDERNESS) / 4.0f;
+        }
     }
+
     return bonus;
 }
 
@@ -17871,9 +17899,9 @@ void Player::SetRestBonus(float rest_bonus_new)
 
     // update data for client
     if (m_restBonus > 10)
-        SetByteValue(PLAYER_BYTES_2, PLAYER_BYTES_2_OFFSET_REST_STATE, REST_STATE_RESTED);
+        SetRestState(REST_STATE_RESTED);
     else if (m_restBonus <= 1)
-        SetByteValue(PLAYER_BYTES_2, PLAYER_BYTES_2_OFFSET_REST_STATE, REST_STATE_NORMAL);
+        SetRestState(REST_STATE_NORMAL);
 
     // RestTickUpdate
     SetUInt32Value(PLAYER_REST_STATE_EXPERIENCE, uint32(m_restBonus));

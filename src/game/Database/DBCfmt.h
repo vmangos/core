@@ -46,6 +46,7 @@ char const DurabilityCostsfmt[]="niiiiiiiiiiiiiiiiiiiiiiiiiiiii";
 char const DurabilityQualityfmt[]="nf";
 char const EmotesEntryfmt[]="nsxiiix";
 char const EmotesTextEntryfmt[]="nxixxxxxxxxxxxxxxxx";
+char const ExhaustionEntryfmt[] = "nifffxxxxxxxxxf";
 char const GameObjectDisplayInfofmt[]="nsxxxxxxxxxx";
 char const ItemBagFamilyfmt[]="nxxxxxxxxx";
 //char const ItemDisplayTemplateEntryfmt[]="nxxxxxxxxxxixxxxxxxxxxx";

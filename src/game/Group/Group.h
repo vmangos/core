@@ -100,13 +100,12 @@ enum RollVote
 
 enum GroupMemberStatus
 {
-    MEMBER_STATUS_OFFLINE   = 0x0000,
     MEMBER_STATUS_ONLINE    = 0x0001,                       // Lua_UnitIsConnected
     MEMBER_STATUS_PVP       = 0x0002,                       // Lua_UnitIsPVP
     MEMBER_STATUS_DEAD      = 0x0004,                       // Lua_UnitIsDead
     MEMBER_STATUS_GHOST     = 0x0008,                       // Lua_UnitIsGhost
     MEMBER_STATUS_PVP_FFA   = 0x0010,                       // Lua_UnitIsPVPFreeForAll
-    MEMBER_STATUS_UNK3      = 0x0020,                       // used in calls from Lua_GetPlayerMapPosition/Lua_GetBattlefieldFlagPosition
+    MEMBER_STATUS_OFFLINE   = 0x0020,                       // used in calls from Lua_GetPlayerMapPosition/Lua_GetBattlefieldFlagPosition, while set they ignore the sent position
     MEMBER_STATUS_AFK       = 0x0040,                       // Lua_UnitIsAFK
     MEMBER_STATUS_DND       = 0x0080,                       // Lua_UnitIsDND
 };
@@ -143,6 +142,7 @@ enum GroupUpdateFlags
     GROUP_UPDATE_FLAG_PET_MAX_POWER     = 0x00040000,       // 18: uint16 pet max power
     GROUP_UPDATE_FLAG_PET_AURAS         = 0x00080000,       // 19: uint32 mask, for each bit set uint16 spellid, pet auras...
     GROUP_UPDATE_FLAG_PET_AURAS_NEGATIVE= 0x00100000,       // 20: uint16 mask, for each bit set uint16 spellid
+    GROUP_UPDATE_FLAG_OFFLINE           = 0x80000000,       // 31: no data, the client sets MEMBER_STATUS_OFFLINE while it is set and clears it otherwise
 
     GROUP_UPDATE_PET                    = 0x001FF800,       // all pet flags
     GROUP_UPDATE_FULL                   = 0x001FFFFF,       // all known flags
@@ -327,6 +327,8 @@ class Group
         bool InCombatToInstance(uint32 instanceId);
         void ResetInstances(InstanceResetMethod method, Player* SendMsgTo);
 
+        std::unique_ptr<ServerPacket> BuildTargetIconList();
+        std::unique_ptr<ServerPacket> BuildUpdate(member_citerator self);
         void SendTargetIconList(WorldSession* session);
         void SendUpdate();
         void UpdatePlayerOutOfRange(Player* pPlayer);

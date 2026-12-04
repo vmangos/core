@@ -17,7 +17,7 @@ void WorldPackets::Social::FriendList::AppendBodyTo(ByteBuffer& buffer) const
     for (auto const& entry : friends)
     {
         buffer << entry.playerGuid;    // player guid
-        buffer << entry.status;        // online/offline/etc?
+        buffer << entry.status;        // FriendStatus
         if (entry.status)              // if online
         {
             buffer << entry.area;      // player area

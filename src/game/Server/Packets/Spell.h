@@ -395,6 +395,7 @@ namespace WorldPackets { namespace Spell
 
                 struct
                 {
+                    // if both fields are -1 it logs the loss on all items
                     int32 itemEntry;
                     int32 unk;
                 } durabilityDamage;
@@ -499,7 +500,7 @@ namespace WorldPackets { namespace Spell
         {
             KnownSpell(uint16 spellId_, int16 unk_) : spellId(spellId_), unk(unk_) {};
             uint16 spellId = 0;
-            int16 unk = 0;
+            int16 unk = 0; // passed to the client's learn function, which never reads it
         };
         struct CurrentCooldown
         {
@@ -511,7 +512,7 @@ namespace WorldPackets { namespace Spell
             int32 recoveryTime = 0;
             int32 categoryRecoveryTime = 0;
         };
-        uint8 talentSpec = 0; // always 0
+        uint8 talentSpec = 0; // always 0, unused in client
         std::vector<KnownSpell> knownSpells;
         std::vector<CurrentCooldown> cooldowns;
 

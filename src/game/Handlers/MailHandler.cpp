@@ -795,7 +795,7 @@ void WorldSession::HandleGetMailList(WorldPackets::Mail::GetMailList const& pack
             data << uint32(item->GetEntry());
             data << uint32(item->GetEnchantmentId((EnchantmentSlot)PERM_ENCHANTMENT_SLOT)); // permanent enchantment
             data << uint32(item->GetItemRandomPropertyId());                                // can be negative
-            data << uint32(item->GetItemSuffixFactor());                                    // unk
+            data << uint32(item->GetItemSuffixFactor());                                    // suffix factor
             data << uint8(item->GetCount());                                                // stack count
             data << uint32(item->GetSpellCharges());                                        // charges
             data << uint32(item->GetUInt32Value(ITEM_FIELD_MAXDURABILITY));                 // durability max

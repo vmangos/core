@@ -60,8 +60,11 @@ namespace WorldPackets { namespace Trade
         // BEGIN_TRADE: guid of the player initiating trade
         ObjectGuid playerGuid;
         // CLOSE_WINDOW extra fields
-        uint32 closeResult = 0;
-        uint8 closeUnk = 0;
+        uint32 closeResult = 0; // InventoryResult, the client prints its error message
+        uint8 closeUnk = 0; // Read as bool, picks whose error is shown for three results: 
+                            // EQUIP_ERR_BAG_FULL 0 = trade target's bag full 1 = own bag full
+                            // EQUIP_ERR_CANT_CARRY_MORE_OF_THIS 0 = own, 1 = target's
+                            // EQUIP_ERR_MISSING_REAGENT 0 = message, 1 = none
         uint32 closeItemLimitCategory = 0;
         // ONLY_CONJURED extra field
         uint8 slot = 0;
