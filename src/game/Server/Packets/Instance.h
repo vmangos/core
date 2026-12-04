@@ -80,6 +80,16 @@ namespace WorldPackets { namespace Instance
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    class InstanceSaveCreated final : public ServerPacket
+    {
+    public:
+        uint32 debugLock = 0; // 0 shows INSTANCE_SAVED, 1 a debug lock notice
+
+        explicit InstanceSaveCreated() : ServerPacket(SMSG_INSTANCE_SAVE_CREATED) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
 }} // namespace WorldPackets::Instance
 
 #endif // MANGOS_PACKETS_INSTANCE_H

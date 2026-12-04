@@ -2270,9 +2270,9 @@ void DungeonMap::BindPlayerOrGroupOnEnter(Player* player)
                 // players also become permanently bound when they enter
                 if (groupBind->perm)
                 {
-                    WorldPacket data(SMSG_INSTANCE_SAVE_CREATED, 4);
-                    data << uint32(0);
-                    player->GetSession()->SendPacket(&data);
+                    std::unique_ptr<WorldPackets::Instance::InstanceSaveCreated> packet = std::make_unique<WorldPackets::Instance::InstanceSaveCreated>();
+                    packet->debugLock = player->IsGameMaster();
+                    player->GetSession()->SendPacket(std::move(packet));
                     player->BindToInstance(GetPersistanceState(), true);
                 }
             }
@@ -2370,9 +2370,9 @@ void DungeonMap::PermBindAllPlayers(Player* player)
         if (!bind || !bind->perm)
         {
             plr->BindToInstance(GetPersistanceState(), true);
-            WorldPacket data(SMSG_INSTANCE_SAVE_CREATED, 4);
-            data << uint32(0);
-            plr->GetSession()->SendPacket(&data);
+            std::unique_ptr<WorldPackets::Instance::InstanceSaveCreated> packet = std::make_unique<WorldPackets::Instance::InstanceSaveCreated>();
+            packet->debugLock = plr->IsGameMaster();
+            plr->GetSession()->SendPacket(std::move(packet));
         }
 
         // if the leader is not in the instance the group will not get a perm bind

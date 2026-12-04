@@ -71,3 +71,13 @@ void WorldPackets::Instance::RaidInstanceInfo::AppendBodyTo(ByteBuffer& buffer) 
         buffer << itr.instanceId;
     }
 }
+
+size_t WorldPackets::Instance::InstanceSaveCreated::EstimateFinalSize() const
+{
+    return sizeof(debugLock);
+}
+
+void WorldPackets::Instance::InstanceSaveCreated::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << debugLock;
+}
