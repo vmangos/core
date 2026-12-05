@@ -5211,7 +5211,7 @@ bool Player::UpdateSkill(uint32 skillId, uint32 step)
     return true;
 }
 
-inline int SkillGainChance(uint32 skillValue, uint32 grayLevel, uint32 greenLevel, uint32 yellowLevel)
+inline int StaticSkillGainChance(uint32 skillValue, uint32 greyLevel, uint32 greenLevel, uint32 yellowLevel)
 {
     if (skillValue >= grayLevel)
         return sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_GREY) * 10;
@@ -5222,41 +5222,48 @@ inline int SkillGainChance(uint32 skillValue, uint32 grayLevel, uint32 greenLeve
     return sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_ORANGE) * 10;
 }
 
-inline int CraftSkillGainChance(uint32 skillValue, uint32 grayLevel, uint32 yellowLevel)
+inline int CraftSkillGainChance(uint32 skillValue, uint32 greyLevel, uint32 yellowLevel)
 {
-    // Use default behaviour for uninterpolatable DBC entries
-    if (grayLevel <= yellowLevel)
-        return SkillGainChance(skillValue, grayLevel, (grayLevel + yellowLevel) / 2, yellowLevel);
+    if (sWorld.getConfig(CONFIG_BOOL_STATIC_SKILL_CHANCE))
+        return StaticSkillGainChance(skillValue, greyLevel, (greyLevel + yellowLevel) / 2, greyLevel);
     
-    if (skillValue >= grayLevel)
-        return sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_GREY) * 10;
+    // Skip invalid DBC entries
+    if (greyLevel <= yellowLevel)
+        return 0;
+    
+    uint32 orangeChance = sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_ORANGE);
+    uint32 greyChance = sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_GREY);
+
+    // Early exit
+    if (skillValue >= greyLevel)
+        return greyChance * 10;
     if (skillValue <= yellowLevel)
-        return sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_ORANGE) * 10;
+        return orangeChance * 10;
 
-    float orangeChance = float(sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_ORANGE) * 10);
-    float grayChance = float(sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_GREY) * 10);
-
-    // Linear interpolation: 100% -> 0% for yellowLevel -> grayLevel
-    return int32(grayChance + (orangeChance - grayChance) * GetLambda(grayLevel, yellowLevel, skillValue));
+    // Integer linear interpolation: Deterministic and prevents early zeros from float truncation on extreme config settings
+    return 10 * orangeChance - 10 * (orangeChance - greyChance) * (skillValue - yellowLevel) / (greyLevel - yellowLevel);
 }
 
-// Continous function unlikely, since it's either computationally expensive, or causes the skill chance for the final points to be extremely low
-// More testing could confirm this
-inline int GatherSkillGainChance(uint32 skillValue, uint32 grayLevel, uint32 greenLevel, uint32 yellowLevel)
+inline int GatherSkillGainChance(uint32 skillValue, uint32 greyLevel, uint32 greenLevel, uint32 yellowLevel)
 {
-    if (grayLevel <= yellowLevel)
-        return SkillGainChance(skillValue, grayLevel, greenLevel, yellowLevel);
+    if (sWorld.getConfig(CONFIG_BOOL_STATIC_SKILL_CHANCE))
+        return StaticSkillGainChance(skillValue, greyLevel, greenLevel, greyLevel);
+    
+    uint32 orangeChance = sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_ORANGE);
+    uint32 greyChance = sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_GREY);
 
-    if (skillValue >= grayLevel)
-        return sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_GREY) * 10;
+    // Early exit
+    if (skillValue >= greyLevel)
+        return greyChance * 10;
     if (skillValue <= yellowLevel)
-        return sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_ORANGE) * 10;
+        return orangeChance * 10;
 
-    float orangeChance = float(sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_ORANGE) * 10);
-    float grayChance = float(sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_GREY) * 10);
-
-    // Piecewise linear interpolation: 100% -> 50% -> 0% for yellowLevel -> greenLevel -> grayLevel
-    return int32(grayChance + (orangeChance - grayChance) * skillValue <= greenLevel ? GetLambda(greenLevel, yellowLevel, skillValue) : GetLambda(grayLevel, greenLevel, skillValue));
+    // Piecewise linear interpolation with integer math (identical output to InterpolateValueAtIndex() at default config)
+    // Simplified because input is always skillValue, offset + 100, offset + 50, offset + 25
+    // Prevents early zeros from float truncation on extreme config settings and overall lower cost
+    return skillValue <= greenLevel ? 
+        10 * orangeChance - (orangeChance - greyChance) * (skillValue - yellowLevel) / 5 :
+        5 * (orangeChance + greyChance) - (orangeChance - greyChance) * (skillValue - greenLevel) / 10;
 }
 
 bool Player::UpdateCraftSkill(uint32 spellid)
@@ -5265,16 +5272,16 @@ bool Player::UpdateCraftSkill(uint32 spellid)
 
     SkillLineAbilityMapBounds bounds = sSpellMgr.GetSkillLineAbilityMapBoundsBySpellId(spellid);
 
-    for (SkillLineAbilityMap::const_iterator _spell_idx = bounds.first; _spell_idx != bounds.second; ++_spell_idx)
+    for (SkillLineAbilityMap::const_iterator itr = bounds.first; itr != bounds.second; ++itr)
     {
-        if (_spell_idx->second->skillId)
+        if (itr->second->skillId)
         {
-            uint32 skillValue = GetSkillValuePure(_spell_idx->second->skillId);
+            uint32 skillValue = GetSkillValuePure(itr->second->skillId);
             uint32 craftSkillGain = sWorld.getConfig(CONFIG_UINT32_SKILL_GAIN_CRAFTING);
 
             if (GetSession()->HasTrialRestrictions())
             {
-                if (SkillLineEntry const* skillInfo = sSkillLineStore.LookupEntry(_spell_idx->second->skillId))
+                if (SkillLineEntry const* skillInfo = sSkillLineStore.LookupEntry(itr->second->skillId))
                 {
                     if (skillInfo->categoryId == SKILL_CATEGORY_PROFESSION && skillValue >= MAX_TRIAL_MAIN_PROFESSION_SKILL ||
                         skillInfo->categoryId == SKILL_CATEGORY_SECONDARY && skillValue >= MAX_TRIAL_SECONDARY_PROFESSION_SKILL)
@@ -5282,17 +5289,17 @@ bool Player::UpdateCraftSkill(uint32 spellid)
                 }
             }
 
-            return UpdateSkillPro(_spell_idx->second->skillId,
-                                  CraftSkillGainChance(skillValue, _spell_idx->second->max_value, _spell_idx->second->min_value),
+            return UpdateSkillPro(itr->second->skillId,
+                                  CraftSkillGainChance(skillValue, itr->second->max_value, itr->second->min_value),
                                   craftSkillGain);
         }
     }
     return false;
 }
 
-bool Player::UpdateGatherSkill(uint32 skillId, uint32 skillValue, uint32 redLevel, uint32 multiplicator)
+bool Player::UpdateGatherSkill(uint32 skillId, uint32 skillValue, uint32 offset, uint32 multiplicator)
 {
-    sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "UpdateGatherSkill(SkillId %d SkillLevel %d RedLevel %d)", skillId, skillValue, redLevel);
+    sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "UpdateGatherSkill(SkillId %d SkillLevel %d reqSkillLevel %d)", skillId, skillValue, offset);
 
     if (GetSession()->HasTrialRestrictions())
     {
@@ -5310,34 +5317,34 @@ bool Player::UpdateGatherSkill(uint32 skillId, uint32 skillValue, uint32 redLeve
     {
         case SKILL_HERBALISM:
         {
-            return UpdateSkillPro(skillId, GatherSkillGainChance(skillValue, redLevel + 100, redLevel + 50, redLevel + 25) * multiplicator, gatheringSkillGain);
+            return UpdateSkillPro(skillId, GatherSkillGainChance(skillValue, offset + 100, offset + 50, offset + 25) * multiplicator, gatheringSkillGain);
         }
         case SKILL_LOCKPICKING:
         {
             // Base skill gain offset for lockpicking
-            if (redLevel < 5)
-                redLevel = 5;
+            if (offset < 5)
+                offset = 5;
 
-            return UpdateSkillPro(skillId, GatherSkillGainChance(skillValue, redLevel + 100, redLevel + 50, redLevel + 25) * multiplicator, gatheringSkillGain);
+            return UpdateSkillPro(skillId, GatherSkillGainChance(skillValue, offset + 100, offset + 50, offset + 25) * multiplicator, gatheringSkillGain);
         }
         // Skinning and Mining: Skill gain chance decreases by a factor of 2 for every step of skill increase
         // Default step size is 75 (can be modified in config): 1-75 - no decrease, 75-150 - 1/2 chance, 150-225 - 1/4 chance, 225-300 - 1/8 chance
         case SKILL_SKINNING:
         {
             if (sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_SKINNING_STEPS) == 0)
-                return UpdateSkillPro(skillId, GatherSkillGainChance(skillValue, redLevel + 100, redLevel + 50, redLevel + 25) * multiplicator, gatheringSkillGain);
+                return UpdateSkillPro(skillId, GatherSkillGainChance(skillValue, offset + 100, offset + 50, offset + 25) * multiplicator, gatheringSkillGain);
 
             return UpdateSkillPro(skillId,
-                GatherSkillGainChance(skillValue, redLevel + 100, redLevel + 50, redLevel + 25) * multiplicator >> skillValue / sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_SKINNING_STEPS),
+                GatherSkillGainChance(skillValue, offset + 100, offset + 50, offset + 25) * multiplicator >> skillValue / sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_SKINNING_STEPS),
                 gatheringSkillGain);
         }
         case SKILL_MINING:
         {
             if (sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_MINING_STEPS) == 0)
-                return UpdateSkillPro(skillId, GatherSkillGainChance(skillValue, redLevel + 100, redLevel + 50, redLevel + 25) * multiplicator, gatheringSkillGain);
+                return UpdateSkillPro(skillId, GatherSkillGainChance(skillValue, offset + 100, offset + 50, offset + 25) * multiplicator, gatheringSkillGain);
                 
             return UpdateSkillPro(skillId,
-                (GatherSkillGainChance(skillValue, redLevel + 100, redLevel + 50, redLevel + 25) * multiplicator) >> (skillValue / sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_MINING_STEPS)),
+                (GatherSkillGainChance(skillValue, offset + 100, offset + 50, offset + 25) * multiplicator) >> (skillValue / sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_MINING_STEPS)),
                 gatheringSkillGain);
         }
     }

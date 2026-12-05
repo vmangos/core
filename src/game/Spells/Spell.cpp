@@ -5961,9 +5961,9 @@ SpellCastResult Spell::CheckCast(bool strict)
                 if (creature->GetCreatureType() != CREATURE_TYPE_CRITTER && (creature->lootForSkin || !creature->loot.isLooted()))
                     return SPELL_FAILED_TARGET_NOT_LOOTED;
 
-                // chance for fail at orange skinning attempt
+                // chance to fail for orange skinning attempt
                 if ((m_selfContainer && (*m_selfContainer) == this) &&
-                        (ReqValue < 0 ? 0 : ReqValue) > irand(skillValue - 25, skillValue + 37))
+                        (ReqValue < 0 ? 0 : ReqValue) > irand(skillValue - 25, skillValue + 25))
                     return SPELL_FAILED_TRY_AGAIN;
                 break;
             }
@@ -6048,13 +6048,21 @@ SpellCastResult Spell::CheckCast(bool strict)
                     return res;
                 }
 
-                // chance for fail at orange gathering attempt
+                // chance to fail at orange gathering attempt
                 if ((skillId == SKILL_HERBALISM || skillId == SKILL_MINING || skillId == SKILL_LOCKPICKING)
                     && (m_selfContainer && (*m_selfContainer) == this))
                 {
-                    // chance for failure for orange gather
-                    if (reqSkillValue > irand(skillValue - 25, skillValue + 25))
-                        return SPELL_FAILED_TRY_AGAIN;
+                    switch (skillId)
+                    {
+                        case SKILL_HERBALISM:
+                        case SKILL_MINING:
+                            if (reqSkillValue > irand(skillValue - 25, skillValue + 25))
+                                return SPELL_FAILED_TRY_AGAIN;
+                        // Lockpicking skill offset is 5 instead of 1
+                        case SKILL_LOCKPICKING:
+                            if ((reqSkillValue < 5 ? 5 : reqSkillValue) > irand(skillValue - 25, skillValue + 25))
+                                return SPELL_FAILED_TRY_AGAIN;
+                    }
                 }
                 break;
             }
