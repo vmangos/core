@@ -2703,18 +2703,27 @@ Visibility.ForceActiveObjects = 1
 #         Crafting/defense/gathering/weapon skills gain at skill up (1,2,...)
 #         Default: 1
 #
+#    StaticSkillChance
+#         Profession skill gain chance is static for each colour
+#         Default: 0 (disabled) - Skill gain chance gradually decreases from yellow to grey
+#                  1 (enabled) - Skill gain chance for each colour is determined by configuration
+#
+#    SkillChance.Grey
 #    SkillChance.Orange
+#        Profession skill gain percent chance (0..100) 
+#        Default: 0, 100
+#
 #    SkillChance.Yellow
 #    SkillChance.Green
-#    SkillChance.Grey
-#        Skill chance values (0..100)
-#        Default: 100-75-25-0
+#        Profession skill gain percent chance (0..100)
+#        Only used if StaticSkillChance is enabled
+#        Default: 75, 25
 #
 #    SkillChance.MiningSteps
 #    SkillChance.SkinningSteps
 #         For skinning and Mining chance decrease with skill level.
 #         Default: 0  - no decrease
-#                  75 - in 2 times each 75 skill points
+#                  75 - a factor of 2 each 75 skill points
 #
 #    SkillFail.Loot.Fishing
 #         For fishing instead fail provided junk loot
@@ -2834,10 +2843,11 @@ SkillGain.Crafting = 1
 SkillGain.Defense = 1
 SkillGain.Gathering = 1
 SkillGain.Weapon = 1
+StaticSkillChance = 1
+SkillChance.Grey = 0
 SkillChance.Orange = 100
 SkillChance.Yellow = 75
 SkillChance.Green = 25
-SkillChance.Grey = 0
 SkillChance.MiningSteps = 0
 SkillChance.SkinningSteps = 0
 SkillFail.Loot.Fishing = 0
