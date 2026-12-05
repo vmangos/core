@@ -44,7 +44,7 @@
 #include <utility>
 #include <vector>
 #include <functional>
-#include <shared_mutex>
+#include "nonstd/shared_mutex.hpp"
 
 struct Mail;
 struct ItemPrototype;
@@ -1751,7 +1751,7 @@ class Player final: public Unit
 
         // currently visible objects at player client
         ObjectGuidSet m_visibleGUIDs;
-        mutable std::shared_timed_mutex m_visibleGUIDs_lock;
+        mutable nonstd::shared_mutex m_visibleGUIDs_lock;
         std::map<ObjectGuid, bool> m_visibleGobjQuestActivated;
         mutable std::mutex m_visibleGobjsQuestAct_lock;
 

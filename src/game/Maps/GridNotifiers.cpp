@@ -78,7 +78,7 @@ void VisibleNotifier::Notify()
 
     // generate outOfRange for not iterate objects
     i_data.AddOutOfRangeGUID(i_clientGUIDs);
-    std::unique_lock<std::shared_timed_mutex> lock(player.m_visibleGUIDs_lock);
+    std::unique_lock<nonstd::shared_mutex> lock(player.m_visibleGUIDs_lock);
     for (ObjectGuidSet::iterator itr = i_clientGUIDs.begin(); itr != i_clientGUIDs.end(); ++itr)
     {
         if ((*itr).IsPlayer())

@@ -21,7 +21,7 @@
 
 #include <vector>
 #include <thread>
-#include <shared_mutex>
+#include "nonstd/shared_mutex.hpp"
 #include <condition_variable>
 #include <functional>
 #include <atomic>
@@ -196,7 +196,7 @@ private:
     std::string m_poolName;
     ErrorHandling m_errorHandling;
     size_t m_size;
-    std::shared_timed_mutex m_mutex;
+    nonstd::shared_mutex m_mutex;
     std::condition_variable_any m_waitForWork;
     workload_t m_workload;
     ClearMode m_clearMode;

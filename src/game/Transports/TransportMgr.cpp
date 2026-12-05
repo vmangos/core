@@ -27,6 +27,9 @@
 #include "MapManager.h"
 #include "ObjectMgr.h"
 
+#include <algorithm>
+#include <cmath>
+
 INSTANTIATE_SINGLETON_1(TransportMgr);
 
 void TransportMgr::LoadTransportAnimationAndRotation()
@@ -60,7 +63,7 @@ void TransportMgr::LoadTransportTemplates()
         }
     }
 
-    // load period override from db since our algorithm is not perfect
+    // verify the algorithm matches periods dumped from client memory
     if (std::unique_ptr<QueryResult> result = WorldDatabase.PQuery("SELECT `entry`, `period` FROM `transports` t1 WHERE `build`=(SELECT max(`build`) FROM `transports` t2 WHERE t1.`entry`=t2.`entry` && `build` <= %u)", SUPPORTED_CLIENT_BUILD))
     {
         do
@@ -71,12 +74,8 @@ void TransportMgr::LoadTransportTemplates()
 
             if (TransportTemplate* tInfo = GetTransportTemplate(entry))
             {
-                if (period)
-                {
-                    // Override calculated period with more accurate db value.
-                    tInfo->pathTime = period;
-                    tInfo->keyFrames.back().DepartureTime = period;
-                }
+                if (period && period != tInfo->pathTime)
+                    sLog.Out(LOG_DBERROR, LOG_LVL_ERROR, "Calculated period for transport %u doesn't match db value. (%u vs %u)", entry, tInfo->pathTime, period);
             }
             else
                 sLog.Out(LOG_DBERROR, LOG_LVL_ERROR, "Invalid gameobject %u in transport table.", entry);
@@ -102,57 +101,221 @@ public:
     Movement::PointsArray& _points;
 };
 
-bool TransportMgr::GenerateWaypoints(GameObjectInfo const* goinfo, TransportTemplate& transportTemplate)
+// The client measures a segment with 20 chords and keeps its length as a float. The distance of a
+// node is the double sum of the lengths before it.
+class TransportSegmentLengths
 {
-    uint32 pathid = goinfo->moTransport.taxiPathId;
-    if (pathid >= sTaxiPathNodesByPath.size())
-        return false;
-
-    uint32 pathId = goinfo->moTransport.taxiPathId;
-    TaxiPathNodeList const& path = sTaxiPathNodesByPath[pathId];
-    std::vector<KeyFrame>& keyFrames = transportTemplate.keyFrames;
-    Movement::PointsArray splinePath, allPoints;
-    bool mapChange = false;
-    for (size_t i = 0; i < path.size(); ++i)
-        allPoints.push_back(G3D::Vector3(path[i].x, path[i].y, path[i].z));
-
-    // Add extra points to allow derivative calculations for all path nodes
-    allPoints.insert(allPoints.begin(), allPoints.front().lerp(allPoints[1], -0.2f));
-    allPoints.push_back(allPoints.back().lerp(allPoints[allPoints.size() - 2], -0.2f));
-    allPoints.push_back(allPoints.back().lerp(allPoints[allPoints.size() - 2], -1.0f));
-
-    SplineRawInitializer initer(allPoints);
-    TransportSpline orientationSpline;
-    orientationSpline.init_spline_custom(initer);
-    orientationSpline.initLengths();
-
-    for (size_t i = 1; i < path.size() - 1; ++i)
+public:
+    double operator()(TransportSpline const& spline, Movement::SplineBase::index_type index)
     {
-        if (!mapChange)
+        G3D::Vector3 prev, next;
+        spline.evaluate_percent(index, 0.0f, prev);
+        double length = 0.0;
+        for (int32 i = 1; i <= 20; ++i)
         {
-            TaxiPathNodeEntry const& node_i = path[i];
-            if (i != path.size() - 1 && (node_i.actionFlag & 1 || node_i.mapid != path[i + 1].mapid))
-            {
-                keyFrames.back().Teleport = true;
-                mapChange = true;
-            }
-            else
-            {
-                KeyFrame k(node_i);
-                G3D::Vector3 h;
-                orientationSpline.evaluate_derivative(i + 1, 0.0f, h);
-                k.InitialOrientation = Geometry::NormalizeOrientation(atan2(h.y, h.x) + M_PI);
-
-                keyFrames.push_back(k);
-                splinePath.push_back(G3D::Vector3(node_i.x, node_i.y, node_i.z));
-                transportTemplate.mapsUsed.insert(k.Node->mapid);
-            }
+            spline.evaluate_percent(index, float(i) / 20.0f, next);
+            length += (next - prev).length();
+            prev = next;
         }
-        else
-            mapChange = false;
+        m_total += float(length);
+        return m_total;
     }
 
-    MANGOS_ASSERT(!keyFrames.empty());
+private:
+    double m_total = 0.0;
+};
+
+// The float/double mix and rounding each span to ms on its own are the client's: the period then
+// matches the one the client calculates to the millisecond.
+static uint32 GetSpanTime(double dist, float speed, float accel, bool accelerates, bool decelerates)
+{
+    double const recipAccel = 1.0 / accel;
+    float const accelTime = float(recipAccel * speed);
+    double const accelDist = speed * 0.5 * accelTime;
+    // speeding up or slowing down at one end, cruising for the rest
+    auto rampTime = [&](double d)
+    {
+        return accelDist < d ? (d - float(accelDist)) / speed + accelTime : std::sqrt(2.0 * d * recipAccel);
+    };
+
+    double time = dist / speed;
+    if (accelerates && decelerates)
+    {
+        time = 2.0 * rampTime(dist * 0.5);
+    }
+    else if (accelerates || decelerates)
+    {
+        time = rampTime(dist);
+    }
+
+    return uint32(time * 1000.0 + 0.5);
+}
+
+// The client's speed curve. A span too short to reach full speed brakes at its middle (both ends)
+// or starts slower (slowing down only).
+float TransportSpan::GetDistance(uint32 elapsed, float speed, float accel) const
+{
+    float const t = elapsed * 0.001f;
+    float const duration = Duration * 0.001f;
+    float const accelTime = speed / accel;
+    auto run = [&](float time)
+    {
+        if (!Accelerates)
+        {
+            return time * speed;
+        }
+        return time <= accelTime ? 0.5f * accel * time * time : (time - accelTime) * speed + 0.5f * speed * accelTime;
+    };
+
+    float const ramp = std::min(Accelerates ? duration * 0.5f : duration, accelTime);
+    float const brakeStart = duration - ramp;
+    if (!Decelerates || t <= brakeStart)
+    {
+        return run(t);
+    }
+
+    float const d = t - brakeStart;
+    return run(brakeStart) + (ramp * accel - 0.5f * accel * d) * d;
+}
+
+bool TransportMgr::GenerateWaypoints(GameObjectInfo const* goinfo, TransportTemplate& transportTemplate)
+{
+    uint32 const pathId = goinfo->moTransport.taxiPathId;
+    if (pathId >= sTaxiPathNodesByPath.size() || sTaxiPathNodesByPath[pathId].empty())
+    {
+        return false;
+    }
+
+    if (!goinfo->moTransport.moveSpeed || !goinfo->moTransport.accelRate)
+    {
+        sLog.Out(LOG_DBERROR, LOG_LVL_ERROR, "Transport %u has no speed or acceleration.", goinfo->id);
+        return false;
+    }
+
+    float const speed = float(goinfo->moTransport.moveSpeed);
+    float const accel = float(goinfo->moTransport.accelRate);
+    transportTemplate.speed = speed;
+    transportTemplate.accel = accel;
+
+    TaxiPathNodeList const& path = sTaxiPathNodesByPath[pathId];
+    std::vector<KeyFrame>& keyFrames = transportTemplate.keyFrames;
+    uint32 time = 0;
+    uint32 prevLegWaits = 0;
+    size_t legBegin = 0;
+    for (size_t legEnd = 1; legEnd <= path.size(); ++legEnd)
+    {
+        // A leg ends at a map change and after a node with flag 0x1. The transport runs from the leg's
+        // second node to its second to last, the first and last only shape the curve.
+        if (legEnd < path.size() && path[legEnd].mapid == path[legEnd - 1].mapid && !(path[legEnd - 1].actionFlag & 1))
+        {
+            continue;
+        }
+
+        if (legEnd - legBegin < 4)
+        {
+            sLog.Out(LOG_DBERROR, LOG_LVL_ERROR, "Transport %u: a leg of TaxiPath %u has %u nodes, it needs at least 4.", goinfo->id, pathId, uint32(legEnd - legBegin));
+            return false;
+        }
+
+        Movement::PointsArray points;
+        for (size_t i = legBegin; i < legEnd; ++i)
+            points.push_back(G3D::Vector3(path[i].x, path[i].y, path[i].z));
+
+        TransportSpline* spline = new TransportSpline();
+        SplineRawInitializer initer(points);
+        spline->init_spline_custom(initer);
+        TransportSegmentLengths lengths;
+        spline->initLengths(lengths);
+
+        size_t const legFirstFrame = keyFrames.size();
+        for (int32 i = spline->first(); i <= spline->last(); ++i)
+        {
+            KeyFrame k(path[legBegin + i]);
+            k.Spline = spline;
+            G3D::Vector3 dir;
+            bool const legEndNode = i == spline->last();
+            spline->evaluate_derivative(legEndNode ? i - 1 : i, legEndNode ? 1.0f : 0.0f, dir);
+            k.InitialOrientation = Geometry::NormalizeOrientation(atan2(dir.y, dir.x) + M_PI);
+
+            keyFrames.push_back(k);
+            transportTemplate.mapsUsed.insert(k.Node->mapid);
+        }
+        keyFrames.back().Teleport = true;
+        keyFrames[legFirstFrame].ArriveTime = keyFrames[legFirstFrame].DepartureTime = time;
+
+        auto nodeDist = [&](size_t f) { return spline->length(int32(f - legFirstFrame) + spline->first()); };
+        TransportSpan span;
+        span.Start = time;
+        size_t spanFirstFrame = legFirstFrame;
+        auto finishSpan = [&](size_t endFrame, double endDist, bool endsAtStop)
+        {
+            span.Decelerates = endsAtStop;
+            span.Duration = GetSpanTime(endDist - span.StartDist, speed, accel, span.Accelerates, span.Decelerates);
+            keyFrames[spanFirstFrame].Span = span;
+            for (size_t f = spanFirstFrame + 1; f < endFrame; ++f)
+            {
+                // the first ms the transport is at the node
+                float const dist = float(nodeDist(f));
+                uint32 lo = 0;
+                uint32 hi = span.Duration;
+                while (lo < hi)
+                {
+                    uint32 const mid = (lo + hi) / 2;
+                    if (span.StartDist + span.GetDistance(mid, speed, accel) < dist)
+                    {
+                        lo = mid + 1;
+                    }
+                    else
+                    {
+                        hi = mid;
+                    }
+                }
+                keyFrames[f].ArriveTime = keyFrames[f].DepartureTime = span.Start + lo;
+                keyFrames[f].Span = span;
+            }
+            if (endFrame != spanFirstFrame)
+            {
+                keyFrames[endFrame].ArriveTime = keyFrames[endFrame].DepartureTime = span.Start + span.Duration;
+            }
+        };
+
+        uint32 waits = 0;
+        for (size_t f = legFirstFrame; f < keyFrames.size(); ++f)
+        {
+            KeyFrame& frame = keyFrames[f];
+            if (!frame.IsStopFrame())
+            {
+                continue;
+            }
+
+            double const stopDist = nodeDist(f);
+            finishSpan(f, stopDist, true);
+            frame.DepartureTime = frame.ArriveTime + frame.Node->delay * IN_MILLISECONDS;
+            waits += frame.Node->delay * IN_MILLISECONDS;
+
+            span = TransportSpan();
+            span.Start = frame.DepartureTime;
+            span.StartDist = float(stopDist);
+            span.Accelerates = true;
+            spanFirstFrame = f;
+        }
+        finishSpan(keyFrames.size() - 1, float(spline->length()), false);
+
+        // The client gives every leg the waits of the last one, its timetable differs from ours otherwise.
+        if (legBegin && waits != prevLegWaits)
+        {
+            sLog.Out(LOG_DBERROR, LOG_LVL_ERROR, "Transport %u: the legs of TaxiPath %u wait %u and %u ms, the client gives every leg the waits of the last one.",
+                goinfo->id, pathId, prevLegWaits, waits);
+        }
+
+        time = span.Start + span.Duration;
+        prevLegWaits = waits;
+        legBegin = legEnd;
+    }
+
+    for (size_t i = 0; i + 1 < keyFrames.size(); ++i)
+        keyFrames[i].NextArriveTime = keyFrames[i + 1].ArriveTime;
+    keyFrames.back().NextArriveTime = keyFrames.back().DepartureTime;
 
     if (transportTemplate.mapsUsed.size() > 1)
     {
@@ -164,169 +327,11 @@ bool TransportMgr::GenerateWaypoints(GameObjectInfo const* goinfo, TransportTemp
     else
         transportTemplate.inInstance = sMapStorage.LookupEntry<MapEntry>(*transportTemplate.mapsUsed.begin())->Instanceable();
 
-    // last to first is always "teleport", even for closed paths
-    keyFrames.back().Teleport = true;
-
-    float const speed = float(goinfo->moTransport.moveSpeed);
-    float const accel = float(goinfo->moTransport.accelRate);
-    float const accel_dist = 0.5f * speed * speed / accel;
-
-    transportTemplate.accelTime = speed / accel;
-    transportTemplate.accelDist = accel_dist;
-
-    int32 firstStop = -1;
-    int32 lastStop = -1;
-
-    // first cell is arrived at by teleportation :S
-    keyFrames[0].DistFromPrev = 0;
-    keyFrames[0].Index = 1;
-    if (keyFrames[0].IsStopFrame())
-    {
-        firstStop = 0;
-        lastStop = 0;
-    }
-
-    // find the rest of the distances between key points
-    // Every path segment has its own spline
-    size_t start = 0;
-    for (size_t i = 1; i < keyFrames.size(); ++i)
-    {
-        if (keyFrames[i - 1].Teleport || i + 1 == keyFrames.size())
-        {
-            size_t extra = !keyFrames[i - 1].Teleport ? 1 : 0;
-            TransportSpline* spline = new TransportSpline();
-            spline->init_spline(&splinePath[start], i - start + extra, Movement::SplineBase::ModeCatmullrom);
-            spline->initLengths();
-            for (size_t j = start; j < i + extra; ++j)
-            {
-                keyFrames[j].Index = j - start + 1;
-                keyFrames[j].DistFromPrev = spline->length(j - start, j + 1 - start);
-                if (j > 0)
-                    keyFrames[j - 1].NextDistFromPrev = keyFrames[j].DistFromPrev;
-                keyFrames[j].Spline = spline;
-            }
-
-            if (keyFrames[i - 1].Teleport)
-            {
-                keyFrames[i].Index = i - start + 1;
-                keyFrames[i].DistFromPrev = 0.0f;
-                keyFrames[i - 1].NextDistFromPrev = 0.0f;
-                keyFrames[i].Spline = spline;
-            }
-
-            start = i;
-        }
-
-        if (keyFrames[i].IsStopFrame())
-        {
-            // remember first stop frame
-            if (firstStop == -1)
-                firstStop = i;
-            lastStop = i;
-        }
-    }
-
-    keyFrames.back().NextDistFromPrev = keyFrames.front().DistFromPrev;
-
-    if (firstStop == -1 || lastStop == -1)
-        firstStop = lastStop = 0;
-
-    // at stopping keyframes, we define distSinceStop == 0,
-    // and distUntilStop is to the next stopping keyframe.
-    // this is required to properly handle cases of two stopping frames in a row (yes they do exist)
-    float tmpDist = 0.0f;
-    for (size_t i = 0; i < keyFrames.size(); ++i)
-    {
-        int32 j = (i + lastStop) % keyFrames.size();
-        if (keyFrames[j].IsStopFrame() || j == lastStop)
-            tmpDist = 0.0f;
-        else
-            tmpDist += keyFrames[j].DistFromPrev;
-        keyFrames[j].DistSinceStop = tmpDist;
-    }
-
-    tmpDist = 0.0f;
-    for (int32 i = int32(keyFrames.size()) - 1; i >= 0; i--)
-    {
-        int32 j = (i + firstStop) % keyFrames.size();
-        tmpDist += keyFrames[(j + 1) % keyFrames.size()].DistFromPrev;
-        keyFrames[j].DistUntilStop = tmpDist;
-        if (keyFrames[j].IsStopFrame() || j == firstStop)
-            tmpDist = 0.0f;
-    }
-
-    for (auto& keyFrame : keyFrames)
-    {
-        float total_dist = keyFrame.DistSinceStop + keyFrame.DistUntilStop;
-        if (total_dist < 2 * accel_dist) // won't reach full speed
-        {
-            if (keyFrame.DistSinceStop < keyFrame.DistUntilStop) // is still accelerating
-            {
-                // calculate accel+brake time for this short segment
-                float segment_time = 2.0f * sqrt((keyFrame.DistUntilStop + keyFrame.DistSinceStop) / accel);
-                // substract acceleration time
-                keyFrame.TimeTo = segment_time - sqrt(2 * keyFrame.DistSinceStop / accel);
-            }
-            else // slowing down
-                keyFrame.TimeTo = sqrt(2 * keyFrame.DistUntilStop / accel);
-        }
-        else if (keyFrame.DistSinceStop < accel_dist) // still accelerating (but will reach full speed)
-        {
-            // calculate accel + cruise + brake time for this long segment
-            float segment_time = (keyFrame.DistUntilStop + keyFrame.DistSinceStop) / speed + (speed / accel);
-            // substract acceleration time
-            keyFrame.TimeTo = segment_time - sqrt(2 * keyFrame.DistSinceStop / accel);
-        }
-        else if (keyFrame.DistUntilStop < accel_dist) // already slowing down (but reached full speed)
-            keyFrame.TimeTo = sqrt(2 * keyFrame.DistUntilStop / accel);
-        else // at full speed
-            keyFrame.TimeTo = (keyFrame.DistUntilStop / speed) + (0.5f * speed / accel);
-    }
-
-    // calculate tFrom times from tTo times
-    float segmentTime = 0.0f;
-    for (size_t i = 0; i < keyFrames.size(); ++i)
-    {
-        int32 j = (i + lastStop) % keyFrames.size();
-        if (keyFrames[j].IsStopFrame() || j == lastStop)
-            segmentTime = keyFrames[j].TimeTo;
-        keyFrames[j].TimeFrom = segmentTime - keyFrames[j].TimeTo;
-    }
-
-    // calculate path times
-    keyFrames[0].ArriveTime = 0;
-    float curPathTime = 0.0f;
-    if (keyFrames[0].IsStopFrame())
-    {
-        curPathTime = float(keyFrames[0].Node->delay);
-        keyFrames[0].DepartureTime = uint32(curPathTime * (uint32)IN_MILLISECONDS);
-    }
-
-    for (size_t i = 1; i < keyFrames.size(); ++i)
-    {
-        curPathTime += keyFrames[i - 1].TimeTo;
-        if (keyFrames[i].IsStopFrame())
-        {
-            keyFrames[i].ArriveTime = uint32(curPathTime * (uint32)IN_MILLISECONDS);
-            keyFrames[i - 1].NextArriveTime = keyFrames[i].ArriveTime;
-            curPathTime += float(keyFrames[i].Node->delay);
-            keyFrames[i].DepartureTime = uint32(curPathTime * (uint32)IN_MILLISECONDS);
-        }
-        else
-        {
-            curPathTime -= keyFrames[i].TimeTo;
-            keyFrames[i].ArriveTime = uint32(curPathTime * (uint32)IN_MILLISECONDS);
-            keyFrames[i - 1].NextArriveTime = keyFrames[i].ArriveTime;
-            keyFrames[i].DepartureTime = keyFrames[i].ArriveTime;
-        }
-    }
-
-    keyFrames.back().NextArriveTime = keyFrames.back().DepartureTime;
     // the client destroys a transport by itself after a while, refresh is needed mid course
     // Feathermoon 303 & Teldrassil 293 ferries
     if (pathId == 303 || pathId == 293)
         keyFrames[12].Update = true;
-    transportTemplate.pathTime = keyFrames.back().DepartureTime;
+    transportTemplate.pathTime = time;
 
     return true;
 }

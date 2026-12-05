@@ -38,6 +38,7 @@
 #include <string>
 #include <map>
 #include <limits>
+#include "nonstd/shared_mutex.hpp"
 
 class Group;
 class Item;
@@ -1203,7 +1204,7 @@ class ObjectMgr
             }
             return nullptr;
         }
-        std::shared_timed_mutex& GetCellLoadingObjectsMutex() // TODO: Mutex per cell?
+        nonstd::shared_mutex& GetCellLoadingObjectsMutex() // TODO: Mutex per cell?
         {
             return m_MapObjectGuids_lock;
         }
@@ -1598,7 +1599,7 @@ class ObjectMgr
         HalfNameMap m_PetHalfNameMap1;
 
         MapObjectGuids m_MapObjectGuids;
-        std::shared_timed_mutex m_MapObjectGuids_lock;
+        nonstd::shared_mutex m_MapObjectGuids_lock;
 
         AreaTriggerLocaleMap m_AreaTriggerLocaleMap;
         CreatureDataMap m_CreatureDataMap;

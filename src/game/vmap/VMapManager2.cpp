@@ -286,13 +286,13 @@ namespace VMAP
 
     std::shared_ptr<WorldModel> VMapManager2::acquireModelInstance(std::string const& basepath, std::string const& filename)
     {
-        std::shared_lock<std::shared_timed_mutex> slock (m_modelsLock);
+        std::shared_lock<nonstd::shared_mutex> slock (m_modelsLock);
         ModelFileMap::iterator model = iLoadedModelFiles.find(filename);
         std::shared_ptr<WorldModel> ret;
         if (model == iLoadedModelFiles.end())
         {
             slock.unlock();
-            std::unique_lock<std::shared_timed_mutex> ulock (m_modelsLock);
+            std::unique_lock<nonstd::shared_mutex> ulock (m_modelsLock);
             model = iLoadedModelFiles.find(filename);
             if (model != iLoadedModelFiles.end())
             {
@@ -311,7 +311,7 @@ namespace VMAP
             ret = std::shared_ptr<WorldModel>(
                         worldmodel,
                         [this, filename](WorldModel* m){
-                            std::unique_lock<std::shared_timed_mutex> lock(m_modelsLock);
+                            std::unique_lock<nonstd::shared_mutex> lock(m_modelsLock);
                             if (!getUseManagedPtrs())
                                 iLoadedModelFiles.erase(filename);
                             delete m;
