@@ -5213,7 +5213,7 @@ bool Player::UpdateSkill(uint32 skillId, uint32 step)
 
 inline int StaticSkillGainChance(uint32 skillValue, uint32 greyLevel, uint32 greenLevel, uint32 yellowLevel)
 {
-    if (skillValue >= grayLevel)
+    if (skillValue >= greyLevel)
         return sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_GREY) * 10;
     if (skillValue >= greenLevel)
         return sWorld.getConfig(CONFIG_UINT32_SKILL_CHANCE_GREEN) * 10;
