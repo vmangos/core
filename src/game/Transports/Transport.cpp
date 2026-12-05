@@ -83,6 +83,7 @@ bool ShipTransport::Create(uint32 guidlow, KeyFrameVec::const_iterator startFram
     SetObjectScale(goinfo->size);
     SetUInt32Value(GAMEOBJECT_FACTION, goinfo->faction);
     SetUInt32Value(GAMEOBJECT_FLAGS, goinfo->flags);
+    SetFlag(GAMEOBJECT_FLAGS, (GO_FLAG_TRANSPORT | GO_FLAG_NODESPAWN));
     SetEntry(goinfo->id);
     SetDisplayId(goinfo->displayId);
     SetUInt32Value(GAMEOBJECT_DISPLAYID, goinfo->displayId);

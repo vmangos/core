@@ -2602,6 +2602,10 @@ void Spell::EffectLanguage(SpellEffectIndex effIdx)
     Player* pPlayer = ToPlayer(unitTarget);
     if (!pPlayer)
         return;
+    
+    if (LanguageDesc const* pLang = GetLanguageDescByID(m_spellInfo->EffectMiscValue[effIdx]))
+        if (pLang->skill_id && !pPlayer->HasSkill(pLang->skill_id))
+            pPlayer->SetSkill(pLang->skill_id, 300, 300);
 
     pPlayer->LearnLanguage(m_spellInfo->EffectMiscValue[effIdx]);
 }
@@ -2673,9 +2677,16 @@ void Spell::EffectAddFarsight(SpellEffectIndex effIdx)
 
 void Spell::EffectSummonWild(SpellEffectIndex effIdx)
 {
-    uint32 creature_entry = m_spellInfo->EffectMiscValue[effIdx];
-    if (!creature_entry)
+    uint32 creatureId = m_spellInfo->EffectMiscValue[effIdx];
+    if (!creatureId)
         return;
+
+    CreatureInfo const* cinfo = sObjectMgr.GetCreatureTemplate(creatureId);
+    if (!cinfo)
+    {
+        sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "Spell::EffectSummonWild: creature entry %u not found for spell %u.", creatureId, m_spellInfo->Id);
+        return;
+    }
 
     uint32 level = m_caster->GetLevel();
 
@@ -2698,7 +2709,14 @@ void Spell::EffectSummonWild(SpellEffectIndex effIdx)
 
     float radius = GetSpellRadius(sSpellRadiusStore.LookupEntry(m_spellInfo->EffectRadiusIndex[effIdx]));
     int32 duration = m_spellInfo->GetDuration();
-    TempSummonType summonType = (duration == 0) ? TEMPSUMMON_DEAD_DESPAWN : TEMPSUMMON_TIMED_DEATH_AND_DEAD_DESPAWN;
+
+    TempSummonType summonType;
+    if (duration == 0)
+        summonType = TEMPSUMMON_DEAD_DESPAWN;
+    else if (cinfo->static_flags1 & CREATURE_STATIC_FLAG_UNKILLABLE)
+        summonType = TEMPSUMMON_TIMED_COMBAT_OR_DEAD_DESPAWN;
+    else
+        summonType = TEMPSUMMON_TIMED_DEATH_AND_DEAD_DESPAWN;
 
     int32 amount = damage > 0 ? damage : 1;
 
@@ -2736,7 +2754,7 @@ void Spell::EffectSummonWild(SpellEffectIndex effIdx)
             }
         }
 
-        if (Creature* summon = m_caster->SummonCreature(creature_entry, px, py, pz, m_caster->GetOrientation(), summonType, duration))
+        if (Creature* summon = m_caster->SummonCreature(creatureId, px, py, pz, m_caster->GetOrientation(), summonType, duration))
         {
             summon->SetUInt32Value(UNIT_CREATED_BY_SPELL, m_spellInfo->Id);
 
@@ -4677,14 +4695,14 @@ void Spell::EffectDuel(SpellEffectIndex effIdx)
 
     // Players can only fight a duel with each other outside (=not inside dungeons and not in capital cities)
     const auto *casterAreaEntry = AreaEntry::GetById(caster->GetAreaId());
-    if (casterAreaEntry && !(casterAreaEntry->Flags & AREA_FLAG_DUEL))
+    if (casterAreaEntry && !(casterAreaEntry->Flags & AREA_FLAG_ALLOW_DUELING))
     {
         SendCastResult(SPELL_FAILED_NO_DUELING);            // Dueling isn't allowed here
         return;
     }
 
     const auto *targetAreaEntry = AreaEntry::GetById(target->GetAreaId());
-    if (targetAreaEntry && !(targetAreaEntry->Flags & AREA_FLAG_DUEL))
+    if (targetAreaEntry && !(targetAreaEntry->Flags & AREA_FLAG_ALLOW_DUELING))
     {
         SendCastResult(SPELL_FAILED_NO_DUELING);            // Dueling isn't allowed here
         return;

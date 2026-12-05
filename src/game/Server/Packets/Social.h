@@ -15,7 +15,7 @@ namespace WorldPackets { namespace Social
         struct Entry
         {
             ObjectGuid playerGuid; // player guid
-            uint8 status = 0;      // online/offline/etc?
+            uint8 status = 0;      // FriendStatus
             uint32 area = 0;       // player area (only if online)
             uint32 level = 0;      // player level (only if online)
             uint32 class_ = 0;     // player class (only if online)

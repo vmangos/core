@@ -104,7 +104,7 @@ bool ChatHandler::HandleSpellEffectsCommand(char *args)
             SpellItemEnchantmentEntry const* pEnchant = sSpellItemEnchantmentStore.LookupEntry(pSpell->EffectMiscValue[i]);
             if (pEnchant)
             {
-                PSendSysMessage("* Enchantement id %u [Aura`%u`:Slot`%u]`", pSpell->EffectMiscValue[i], pEnchant->aura_id, pEnchant->slot);
+                PSendSysMessage("* Enchantement id %u [Aura`%u`:Flags`%u`]", pSpell->EffectMiscValue[i], pEnchant->aura_id, pEnchant->flags);
                 for (uint32 type_idx = 0; type_idx < 3; ++type_idx)
                     PSendSysMessage("** %u [type`%u`|amount`%u`|spellid`%u`]", type_idx, pEnchant->type[type_idx], pEnchant->amount[type_idx], pEnchant->spellid[type_idx]);
             }

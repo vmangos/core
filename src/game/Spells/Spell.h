@@ -43,19 +43,42 @@ class GameObject;
 class Group;
 class Aura;
 
+// Sent as uint16 in SMSG_SPELL_START and SMSG_SPELL_GO. The 1.12.1 client reads only
+// 0x1 and 0x20 in SMSG_SPELL_START and 0x1, 0x20, 0x40, 0x400 and 0x1000 in SMSG_SPELL_GO,
+// all other bits are ignored.
 enum SpellCastFlags
 {
     CAST_FLAG_NONE              = 0x00000000,
-    CAST_FLAG_HIDDEN_COMBATLOG  = 0x00000001,               // hide in combat log?
-    CAST_FLAG_UNKNOWN2          = 0x00000002,
-    CAST_FLAG_UNKNOWN3          = 0x00000004,
-    CAST_FLAG_UNKNOWN4          = 0x00000008,
-    CAST_FLAG_UNKNOWN5          = 0x00000010,
-    CAST_FLAG_AMMO              = 0x00000020,               // Projectiles visual
-    CAST_FLAG_UNKNOWN7          = 0x00000040,               // !0x41 mask used to call CGTradeSkillInfo::DoRecast
-    CAST_FLAG_UNKNOWN8          = 0x00000080,
-    CAST_FLAG_UNKNOWN9          = 0x00000100,
+    CAST_FLAG_TRIGGERED         = 0x00000001, // SMSG_SPELL_START: no cast visual for a caster other than the player.
+                                              // SMSG_SPELL_GO: the caster's chain target list (beams of Chain Lightning, Drain Life, ...) is not filled,
+                                              // unless 0x1000 is set or the spell has AttributesEx2 0x40000000; also blocks the tradeskill repeat (see 0x40).
+                                              // In wotlk sniffs appears to mark a cast the server started itself.
+    CAST_FLAG_UNKNOWN2          = 0x00000002, // ignored by the vanilla client
+                                              // In wotlk sniffs always set for SMSG_SPELL_START, and never set for SMSG_SPELL_GO.
+    CAST_FLAG_UNKNOWN3          = 0x00000004, // ignored by the vanilla client
+                                              // In wotlk sniffs appears to be triggered spells, never normal player abilities.
+    CAST_FLAG_UNKNOWN4          = 0x00000008, // ignored by the vanilla client
+                                              // In wotlk sniffs almost always set for spells that ignore line of sight.
+    CAST_FLAG_UNKNOWN5          = 0x00000010, // ignored by the vanilla client
+                                              // In wotlk sniffs only set for Use effect of items.
+    CAST_FLAG_AMMO              = 0x00000020, // Projectiles visual, ammo display id and inventory type are part of the packet.
+    CAST_FLAG_UNKNOWN7          = 0x00000040, // SMSG_SPELL_GO of the player's own cast: with 0x1 or 0x40 set the client does not count down the
+                                              // tradeskill repeat ("Create All"), so the repeat stops after the first item.
+                                              // In wotlk sniffs only set for Equip effects of items.
+    CAST_FLAG_UNKNOWN8          = 0x00000080, // ignored by the vanilla client
+                                              // In wotlk sniffs only set in SMSG_SPELL_GO, and it's always Fishing.
+    CAST_FLAG_UNKNOWN9          = 0x00000100, // ignored by the vanilla client
+                                              // In wotlk sniffs always set for SMSG_SPELL_GO, and never set for SMSG_SPELL_START.
+    CAST_FLAG_UNKNOWN10         = 0x00000200, // ignored by the vanilla client
+                                              // In wotlk sniffs only set in SMSG_SPELL_GO, mostly when there's no hit targets but not always.
+    CAST_FLAG_UNKNOWN11         = 0x00000400, // SMSG_SPELL_GO, misses are put before the hits in the chain target list.
+                                              // In wotlk sniffs only set in SMSG_SPELL_GO, and it always contains miss targets.
+    CAST_FLAG_UNKNOWN12         = 0x00000800, // ignored by the vanilla client
+                                              // In wotlk sniffs only set in SMSG_SPELL_GO, and almost never on spells without power cost.
+    CAST_FLAG_UNKNOWN13         = 0x00001000, // SMSG_SPELL_GO, the chain target list is filled despite 0x1.
+                                              // In wotlk sniffs only set in SMSG_SPELL_GO, and only for gameobject trap caster.
 };
+
 
 enum SpellNotifyPushType
 {

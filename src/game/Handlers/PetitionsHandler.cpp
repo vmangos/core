@@ -179,8 +179,8 @@ void WorldSession::HandlePetitionQueryOpcode(WorldPackets::Petition::QueryPetiti
     response->ownerGuid = ObjectGuid(petition->GetOwnerGuid());
     response->name = petition->GetName();
     response->flags = 1;
-    response->minSignatures = 9;
-    response->maxSignatures = 9;
+    response->minSignatures = sWorld.getConfig(CONFIG_UINT32_MIN_PETITION_SIGNS);
+    response->maxSignatures = 9; // client hard limit, stays 9
     SendPacket(std::move(response));
 }
 

@@ -161,7 +161,7 @@ void WorldSession::HandleSendMail(WorldPackets::Mail::SendMail const& packet)
     // client interface limit
     if (req->COD > 100000000)
     {
-        ProcessAnticheatAction("PassiveAnticheat", "Attempt to send more than 10000g COD mail", CHEAT_ACTION_LOG | CHEAT_ACTION_REPORT_GMS);
+        ProcessAnticheatAction("MailCheck", "Attempt to send more than 10000g COD mail", CHEAT_ACTION_LOG | CHEAT_ACTION_REPORT_GMS);
         return;
     }
 
@@ -795,7 +795,7 @@ void WorldSession::HandleGetMailList(WorldPackets::Mail::GetMailList const& pack
             data << uint32(item->GetEntry());
             data << uint32(item->GetEnchantmentId((EnchantmentSlot)PERM_ENCHANTMENT_SLOT)); // permanent enchantment
             data << uint32(item->GetItemRandomPropertyId());                                // can be negative
-            data << uint32(item->GetItemSuffixFactor());                                    // unk
+            data << uint32(item->GetItemSuffixFactor());                                    // suffix factor
             data << uint8(item->GetCount());                                                // stack count
             data << uint32(item->GetSpellCharges());                                        // charges
             data << uint32(item->GetUInt32Value(ITEM_FIELD_MAXDURABILITY));                 // durability max
@@ -833,9 +833,29 @@ void WorldSession::HandleGetMailList(WorldPackets::Mail::GetMailList const& pack
  */
 void WorldSession::HandleItemTextQuery(WorldPackets::Misc::ItemTextQuery const& packet)
 {
-    // packet.mailId and packet.unk not used
+    // Only texts the player holds: any text id could be queried otherwise, other players' mails included.
+    // No answer on a failed check, the client would cache it.
+    bool owned = false;
+    if (packet.guid.IsMail())
+    {
+        Mail const* mail = GetMasterPlayer()->GetMail(packet.guid.GetCounter());
+        owned = mail && mail->itemTextId == packet.itemTextId;
+    }
+    else if (packet.guid.IsEmpty())
+    {
+        owned = std::any_of(GetMasterPlayer()->GetMailBegin(), GetMasterPlayer()->GetMailEnd(),
+            [&packet](Mail const* mail) { return mail->itemTextId == packet.itemTextId; });
+    }
+    else if (Item const* item = _player->GetItemByGuid(packet.guid))
+    {
+        owned = item->GetUInt32Value(ITEM_FIELD_ITEM_TEXT_ID) == packet.itemTextId;
+    }
 
-    // TODO: some check needed, if player has item with guid mailId, or has mail with id mailId
+    if (!owned)
+    {
+        ProcessAnticheatAction("PassiveAnticheat", "Attempt to query text not assigned to any mail or item the player owns", CHEAT_ACTION_LOG);
+        return;
+    }
 
     auto textPacket = std::make_unique<WorldPackets::Mail::ItemTextQueryResponse>();
     textPacket->itemTextId = packet.itemTextId;
@@ -860,7 +880,8 @@ void WorldSession::HandleMailCreateTextItem(WorldPackets::Mail::MailCreateTextIt
     Player* loadedPlayer = _player;
 
     Mail* m = pl->GetMail(packet.mailId);
-    if (!m || (!m->itemTextId && !m->mailTemplateId) || m->state == MAIL_STATE_DELETED || m->deliver_time > time(nullptr) || m->checked & MAIL_CHECK_MASK_COPIED)
+    if (!m || (!m->itemTextId && !m->mailTemplateId) || m->stationery == MAIL_STATIONERY_GM ||
+        m->state == MAIL_STATE_DELETED || m->deliver_time > time(nullptr) || m->checked & MAIL_CHECK_MASK_COPIED)
     {
         SendMailResult(packet.mailId, MAIL_MADE_PERMANENT, MAIL_ERR_INTERNAL_ERROR);
         return;

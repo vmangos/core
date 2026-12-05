@@ -207,11 +207,6 @@ class Pet : public Creature
         void UpdateAttackPowerAndDamage(bool ranged = false) override;
         void UpdateDamagePhysical(WeaponAttackType attType) override;
 
-        // World of Warcraft Client Patch 1.6.0 (2005-07-12)
-        // - Pets will now enter passive/follow mode when their masters mount.
-        void SetEnabled(bool on);
-        bool IsEnabled() const { return m_enabled; }
-
         void LearnPetPassives();
         void CastPetAuras(bool current);
         void CastPetAura(PetAura const* aura);
@@ -280,8 +275,6 @@ class Pet : public Creature
         float   m_followAngle;
 
     private:
-        bool m_enabled;
-
         void SaveToDB(uint32) override { MANGOS_ASSERT(false); }
         void DeleteFromDB() override { MANGOS_ASSERT(false); }
 };

@@ -74,6 +74,7 @@ enum HighGuid
     HIGHGUID_PET            = 0xF140,                       // blizz F140
     HIGHGUID_DYNAMICOBJECT  = 0xF100,                       // blizz F100
     HIGHGUID_CORPSE         = 0xF101,                       // blizz F100
+    HIGHGUID_MAIL           = 0x7000,                       // blizz 7000 (used by client in CMSG_ITEM_TEXT_QUERY)
     HIGHGUID_MO_TRANSPORT   = 0x8000,                       // blizz 8000 (for GAMEOBJECT_TYPE_MO_TRANSPORT)
 };
 
@@ -88,6 +89,7 @@ inline bool DoesGuidHaveEntryPart(uint64 const& guid)
 {
     switch(GUID_HIPART(guid))
     {
+        case HIGHGUID_MAIL:
         case HIGHGUID_ITEM:
         case HIGHGUID_PLAYER:
         case HIGHGUID_DYNAMICOBJECT:
@@ -182,6 +184,7 @@ class ObjectGuid
         bool IsAnyTypeCreature() const { return IsCreature() || IsPet(); }
         bool IsPlayer()        const { return !IsEmpty() && GetHigh() == HIGHGUID_PLAYER; }
         bool IsUnit()          const { return IsAnyTypeCreature() || IsPlayer(); }
+        bool IsMail()          const { return GetHigh() == HIGHGUID_MAIL; }
         bool IsItem()          const { return GetHigh() == HIGHGUID_ITEM; }
         bool IsGameObject()    const { return GetHigh() == HIGHGUID_GAMEOBJECT; }
         bool IsDynamicObject() const { return GetHigh() == HIGHGUID_DYNAMICOBJECT; }
@@ -225,6 +228,7 @@ class ObjectGuid
         {
             switch(high)
             {
+                case HIGHGUID_MAIL:
                 case HIGHGUID_ITEM:
                 case HIGHGUID_PLAYER:
                 case HIGHGUID_DYNAMICOBJECT:

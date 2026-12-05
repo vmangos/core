@@ -71,6 +71,7 @@ class GuildMgr
         Petition* GetPetitionById(uint32 id);
         Petition* GetPetitionByOwnerGuid(ObjectGuid const& ownerGuid);
         void DeletePetitionSignaturesByPlayer(ObjectGuid guid, uint32 exceptPetitionId = 0);
+        void DeletePetitionByOwner(ObjectGuid ownerGuid, uint32 exceptPetitionId = 0);
 
         void LoadGuilds();
         void LoadPetitions();
@@ -121,7 +122,7 @@ public:
     bool AddNewSignature(Player* player);
     void DeleteSignatureByPlayer(ObjectGuid guid);
 
-    bool IsComplete() const { return m_signatures.size() == sWorld.getConfig(CONFIG_UINT32_MIN_PETITION_SIGNS); }
+    bool IsComplete() const { return m_signatures.size() >= sWorld.getConfig(CONFIG_UINT32_MIN_PETITION_SIGNS); }
 
 private:
     uint32 m_id;

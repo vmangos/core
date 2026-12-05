@@ -66,6 +66,7 @@ DBCStorage <DurabilityQualityEntry> sDurabilityQualityStore(DurabilityQualityfmt
 DBCStorage <DurabilityCostsEntry> sDurabilityCostsStore(DurabilityCostsfmt);
 DBCStorage <EmotesEntry> sEmotesStore(EmotesEntryfmt);
 DBCStorage <EmotesTextEntry> sEmotesTextStore(EmotesTextEntryfmt);
+DBCStorage <ExhaustionEntry> sExhaustionStore(ExhaustionEntryfmt);
 DBCStorage <GameObjectDisplayInfoEntry> sGameObjectDisplayInfoStore(GameObjectDisplayInfofmt);
 DBCStorage <ItemBagFamilyEntry>           sItemBagFamilyStore(ItemBagFamilyfmt);
 //DBCStorage <ItemDisplayInfoEntry> sItemDisplayInfoStore(ItemDisplayTemplateEntryfmt); -- not used currently
@@ -224,6 +225,7 @@ void LoadDBCStores(std::string const& dataPath)
     LoadDBC(availableDbcLocales, bar, badDbcFiles, sDurabilityQualityStore,   dbcPath, "DurabilityQuality.dbc");
     LoadDBC(availableDbcLocales, bar, badDbcFiles, sEmotesStore,              dbcPath, "Emotes.dbc");
     LoadDBC(availableDbcLocales, bar, badDbcFiles, sEmotesTextStore,          dbcPath, "EmotesText.dbc");
+    LoadDBC(availableDbcLocales, bar, badDbcFiles, sExhaustionStore,          dbcPath, "Exhaustion.dbc");
     LoadDBC(availableDbcLocales, bar, badDbcFiles, sGameObjectDisplayInfoStore, dbcPath, "GameObjectDisplayInfo.dbc");
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
     LoadDBC(availableDbcLocales, bar, badDbcFiles, sItemBagFamilyStore,       dbcPath, "ItemBagFamily.dbc");

@@ -307,6 +307,18 @@ struct EmotesTextEntry
                                                             //          m_emoteText
 };
 
+struct ExhaustionEntry
+{
+    uint32 Id;                                              // 0        m_id
+    int32 xp;                                               // 1        m_xp
+    float factor;                                           // 2        m_factor
+    float outdoorHours;                                     // 3        m_outdoorHours
+    float innHours;                                         // 4        m_innHours
+    //char* name[8];                                        // 5-12     m_name_lang
+    //uint32 nameFlags;                                     // 13 string flags
+    float threshold;                                        // 14        m_threshold
+};
+
 struct FactionEntry
 {
     uint32      ID;                                         // 0        m_ID
@@ -646,7 +658,7 @@ struct SpellItemEnchantmentEntry
     char*       description[8];                             // 13-20    m_name_lang[8]
                                                             // 21 string flags
     uint32      aura_id;                                    // 22       m_itemVisual
-    uint32      slot;                                       // 23       m_flags
+    uint32      flags;                                      // 23       m_flags
 };
 
 struct StableSlotPricesEntry

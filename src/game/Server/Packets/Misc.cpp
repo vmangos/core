@@ -138,8 +138,7 @@ void WorldPackets::Misc::ResurrectResponse::ReadFromWorldPacket(WorldPacket& rec
 void WorldPackets::Misc::ItemTextQuery::ReadFromWorldPacket(WorldPacket& recv_data)
 {
     recv_data >> itemTextId;
-    recv_data >> mailId;
-    recv_data >> unk;
+    recv_data >> guid;
 }
 
 void WorldPackets::Misc::SummonResponse::ReadFromWorldPacket(WorldPacket& recv_data)

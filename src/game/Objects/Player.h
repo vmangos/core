@@ -343,7 +343,7 @@ enum PlayerBytesOffsets
 enum PlayerBytes2Offsets
 {
     PLAYER_BYTES_2_OFFSET_FACIAL_STYLE   = 0,
-    PLAYER_BYTES_2_OFFSET_UNK1           = 1,
+    PLAYER_BYTES_2_OFFSET_UNK1           = 1, // ignored by the client
     PLAYER_BYTES_2_OFFSET_BANK_BAG_SLOTS = 2,
     PLAYER_BYTES_2_OFFSET_REST_STATE     = 3
 };
@@ -367,8 +367,8 @@ enum PlayerFieldBytes2Offsets
 {
     PLAYER_FIELD_BYTES_2_OFFSET_HONOR_RANK_BAR = 0,
     PLAYER_FIELD_BYTES_2_OFFSET_FLAGS          = 1,
-    PLAYER_FIELD_BYTES_2_OFFSET_UNK2           = 2,
-    PLAYER_FIELD_BYTES_2_OFFSET_UNK3           = 3
+    PLAYER_FIELD_BYTES_2_OFFSET_UNK2           = 2, // ignored by the client
+    PLAYER_FIELD_BYTES_2_OFFSET_UNK3           = 3  // ignored by the client
 };
 
 // used in (PLAYER_FIELD_BYTES, 0) byte values
@@ -668,11 +668,14 @@ struct InstancePlayerBind
 
 #define MAX_INSTANCE_PER_ACCOUNT_PER_HOUR 5
 
+// Id from Exhaustion.dbc
 enum PlayerRestState
 {
-    REST_STATE_RESTED           = 0x01,
-    REST_STATE_NORMAL           = 0x02,
-    REST_STATE_RAF_LINKED       = 0x04                      // Exact use unknown
+    REST_STATE_RESTED     = 1,
+    REST_STATE_NORMAL     = 2,
+    REST_STATE_TIRED      = 3,
+    REST_STATE_VERY_TIRED = 4,
+    REST_STATE_EXHAUSTED  = 5
 };
 
 struct ResurrectionData
@@ -1884,15 +1887,16 @@ class Player final: public Unit
         * \param: bool inRestPlace  > if it was offline, is the player was in city/tavern/inn?
         * \returns: float
         **/
-        float ComputeRest(time_t timePassed, bool offline = false, bool inRestPlace = false);
-
+        float ComputeRest(time_t timePassed, bool offline, bool inRestPlace);
+        PlayerRestState GetRestState() const { return (PlayerRestState)GetByteValue(PLAYER_BYTES_2, PLAYER_BYTES_2_OFFSET_REST_STATE); }
+        void SetRestState(PlayerRestState state) { SetByteValue(PLAYER_BYTES_2, PLAYER_BYTES_2_OFFSET_REST_STATE, state); }
         float GetRestBonus() const { return m_restBonus; }
         void SetRestBonus(float rest_bonus_new);
         RestType GetRestType() const { return m_restType; }
         void SetRestType(RestType restType, uint32 areaTriggerId = 0);
         time_t GetTimeInnEnter() const { return m_timeInnEnter; }
         bool IsRested() const { return GetRestTime() >= 10 * IN_MILLISECONDS; }
-        uint32 GetXPRestBonus(uint32 xp);
+        int32 GetXPRestBonus(uint32 xp);
         uint32 GetRestTime() const { return m_restTime; }
         void SetRestTime(uint32 v) { m_restTime = v; }
 
@@ -1986,7 +1990,7 @@ class Player final: public Unit
 
         void BuildCreateUpdateBlockForPlayer(UpdateData& data, Player* target) const override;
         void DestroyForPlayer(Player const* target) const override;
-        void SendLogXPGain(uint32 givenXP, Unit const* victim, uint32 restXP) const;
+        void SendLogXPGain(uint32 givenXP, Unit const* victim, int32 restXP) const;
 
         void SendMessageToSet(std::unique_ptr<ServerPacket const> packet, bool self) const override;
         void SendMessageToSet(WorldPacket* data, bool self) const override;
@@ -2441,6 +2445,7 @@ class Player final: public Unit
         uint8 GetSubGroup() const { return m_group.getSubGroup(); }
         uint32 GetGroupUpdateFlag() const { return m_groupUpdateMask; }
         void SetGroupUpdateFlag(uint32 flag) { m_groupUpdateMask |= flag; }
+        void SetGroupUpdateMask(uint32 mask) { m_groupUpdateMask = mask; }
         uint64 const& GetAuraUpdateMask() const { return m_auraUpdateMask; }
         void SetAuraUpdateSlot(uint8 slot) { m_auraUpdateMask |= (uint64(1) << slot); }
         void SetAuraUpdateMask(uint64 mask) { m_auraUpdateMask = mask; }

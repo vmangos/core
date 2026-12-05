@@ -172,7 +172,7 @@ namespace WorldPackets { namespace Loot
             uint32 itemId = 0;
             uint32 count = 0;
             uint32 displayId = 0;
-            uint32 unk = 0;
+            uint32 unk = 0; // client only uses it as the 4th number of the GetLootSlotLink item link
             uint32 randomPropertyId = 0;
             uint8 slotType = 0;
         };

@@ -241,8 +241,7 @@ namespace WorldPackets { namespace Misc
     {
     public:
         uint32 itemTextId = 0;
-        uint32 mailId = 0;
-        uint32 unk = 0;
+        ObjectGuid guid; // item or mail where client saw the text
 
         explicit ItemTextQuery() : ClientPacket(CMSG_ITEM_TEXT_QUERY) {}
         void ReadFromWorldPacket(WorldPacket& recv_data) override;

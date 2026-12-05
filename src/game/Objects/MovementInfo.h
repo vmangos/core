@@ -54,7 +54,7 @@ enum MovementFlags
     MOVEFLAG_MOVED              = 0x00800000, // 24 Only used in older client versions
     MOVEFLAG_FLYING             = 0x01000000, // 25 Unused client side
     MOVEFLAG_ONTRANSPORT        = 0x02000000, // 26 Used for flying on some creatures
-    MOVEFLAG_SPLINE_ELEVATION   = 0x04000000, // 27 Set by the client when it steps onto a steep surface
+    MOVEFLAG_SPLINE_ELEVATION   = 0x04000000, // 27 Set by the client when it steps onto a steep surface, cleared on walkable ground or a fall
     MOVEFLAG_PENDING_TRANSPORT  = 0x08000000, // 28 Internal client flag set before the transport model loads
     MOVEFLAG_WATERWALKING       = 0x10000000, // 29 Prevent unit from falling through water
     MOVEFLAG_SAFE_FALL          = 0x20000000, // 30 Active rogue safe fall spell (passive)

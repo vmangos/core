@@ -2197,7 +2197,7 @@ float Creature::GetAttackDistance(Unit const* pTarget) const
         return 0.0f;
 
     // proximity aggro does not target disabled pets (owner is mounted)
-    if (pTarget->IsPet() && !static_cast<Pet const*>(pTarget)->IsEnabled())
+    if (pTarget->GetCharmInfo() && !pTarget->GetCharmInfo()->IsEnabled())
         return 0.0f;
 
     // pets and charmed mobs use owner level
@@ -2336,7 +2336,6 @@ bool Creature::FallGround()
 
     // use larger distance for vmap height search than in most other cases
     float tz = GetMap()->GetHeight(GetPositionX(), GetPositionY(), GetPositionZ(), true, MAX_FALL_DISTANCE);
-
     if (tz <= INVALID_HEIGHT)
     {
         sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "FallGround: creature %u at map %u (x: %f, y: %f, z: %f), not able to retrive a proper GetHeight (z: %f).",
@@ -2344,8 +2343,7 @@ bool Creature::FallGround()
         return false;
     }
 
-    float Z = fabs(GetPositionZ() - tz);
-    // Abort too if the ground is very near
+    float Z = GetPositionZ() - tz;
     if (Z < 0.1f || Z >= fabs(INVALID_HEIGHT))
         return false;
 
@@ -4030,7 +4028,7 @@ SpellCastResult Creature::TryToCast(Unit* pTarget, SpellEntry const* pSpellInfo,
         // Do not summon multiple of same guardian mob.
         for (uint32 i = 0; i < MAX_SPELL_EFFECTS; ++i)
         {
-            if (pSpellInfo->Effect[i] == SPELL_EFFECT_SUMMON_GUARDIAN && GetGuardianCountWithEntry(pSpellInfo->EffectMiscValue[i]))
+            if (pSpellInfo->Effect[i] == SPELL_EFFECT_SUMMON_GUARDIAN && GetGuardianCountWithEntry(pSpellInfo->EffectMiscValue[i], pSpellInfo->Id))
                 return SPELL_FAILED_ALREADY_HAVE_SUMMON;
         }
     }
