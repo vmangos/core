@@ -1878,7 +1878,7 @@ class Player final: public Unit
         uint32 m_innTriggerId;
         float m_restBonus;
         RestType m_restType;
-        void UpdateInnerTime(time_t time) { m_timeInnEnter = time; }
+        void UpdateInnTime(time_t time) { m_timeInnEnter = time; }
     public:
         /**
         * \brief: compute rest bonus

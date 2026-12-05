@@ -1199,7 +1199,7 @@ void Player::Update(uint32 update_diff, uint32 p_time)
             if (timeInn >= 10)
             {
                 SetRestBonus(GetRestBonus() + ComputeRest(timeInn, false, true));
-                UpdateInnerTime(now);
+                UpdateInnTime(now);
             }
         }
     }
@@ -8264,17 +8264,17 @@ int32 Player::GetXPRestBonus(uint32 xp)
 
 float Player::ComputeRest(time_t timePassed, bool offline, bool inRestPlace)
 {
-    // Every X hours in resting zone we gain a bubble
+    // Every 8 hours in resting zone we gain a bubble
     // A bubble is 5% of the total XP, so there are 20 bubbles
-    // Client automatically doubles the value sent, so we divide by 2
-    // Final formula: TotalXP / (20 * hours * 3600 * 2)
+    // The client shows the rest pool times the factor of the rested row, so we divide by it
+    // Final formula: TotalXP / (20 * hours * 3600 * factor)
 
     float bonus = 0.0f;
     ExhaustionEntry const* pExhaustionEntry = sExhaustionStore.LookupEntry(REST_STATE_RESTED);
     if (pExhaustionEntry)
     {
-        if (pExhaustionEntry->innHours > 0.0f)
-            bonus = timePassed * (GetUInt32Value(PLAYER_NEXT_LEVEL_XP) / (20.0f * pExhaustionEntry->innHours * 3600.0f * 2.0f));
+        if (pExhaustionEntry->innHours > 0.0f && pExhaustionEntry->factor > 0.0f)
+            bonus = timePassed * (GetUInt32Value(PLAYER_NEXT_LEVEL_XP) / (20.0f * pExhaustionEntry->innHours * float(HOUR) * pExhaustionEntry->factor));
 
         if (!offline)
             bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_INGAME);
@@ -17881,21 +17881,25 @@ void Player::RemovePetitionsAndSigns(ObjectGuid guid, uint32 exceptPetitionId)
     sGuildMgr.DeletePetitionByOwner(guid, exceptPetitionId);
 }
 
-void Player::SetRestBonus(float rest_bonus_new)
+void Player::SetRestBonus(float restBonusNew)
 {
-    // Prevent resting on max level
-    if (GetLevel() >= sWorld.getConfig(CONFIG_UINT32_MAX_PLAYER_LEVEL))
-        rest_bonus_new = 0;
+    // Commented out because in vanilla sniffs players have rested XP at 60!
+    //if (GetLevel() >= sWorld.getConfig(CONFIG_UINT32_MAX_PLAYER_LEVEL))
+    //    restBonusNew = 0;
 
-    if (rest_bonus_new < 0)
-        rest_bonus_new = 0;
+    if (restBonusNew < 0)
+        restBonusNew = 0;
 
-    float rest_bonus_max = (float)GetUInt32Value(PLAYER_NEXT_LEVEL_XP) * 1.5f / 2.0f;
+    // The client shows the rest pool times the factor of the rested row, at most 1.5 levels/
+    float restBonusMax = 0.0f;
+    if (ExhaustionEntry const* pExhaustionEntry = sExhaustionStore.LookupEntry(REST_STATE_RESTED))
+        if (pExhaustionEntry->factor > 0.0f)
+            restBonusMax = (float)GetUInt32Value(PLAYER_NEXT_LEVEL_XP) * 1.5f / pExhaustionEntry->factor;
 
-    if (rest_bonus_new > rest_bonus_max)
-        m_restBonus = rest_bonus_max;
+    if (restBonusNew > restBonusMax)
+        m_restBonus = restBonusMax;
     else
-        m_restBonus = rest_bonus_new;
+        m_restBonus = restBonusNew;
 
     // update data for client
     if (m_restBonus > 10)
@@ -21230,7 +21234,6 @@ Object* Player::GetObjectByTypeMask(ObjectGuid guid, TypeMask typeMask)
 
 void Player::SetRestType(RestType restType, uint32 areaTriggerId /*= 0*/)
 {
-    m_restType = restType;
     if (m_restType == REST_TYPE_NO)
         RemoveFlag(PLAYER_FLAGS, PLAYER_FLAGS_RESTING);
     else
@@ -21238,11 +21241,15 @@ void Player::SetRestType(RestType restType, uint32 areaTriggerId /*= 0*/)
         SetFlag(PLAYER_FLAGS, PLAYER_FLAGS_RESTING);
 
         m_innTriggerId = areaTriggerId;
-        m_timeInnEnter = time(nullptr);
 
-        if (sWorld.IsFFAPvPRealm())
+        if (m_restType == REST_TYPE_NO || !GetTimeInnEnter())
+            UpdateInnTime(time(nullptr));
+
+        if (sWorld.IsFFAPvPRealm() && IsFFAPvP())
             SetFFAPvP(false);
     }
+
+    m_restType = restType;
 }
 
 void Player::SendDuelCountdown(uint32 counter) const
