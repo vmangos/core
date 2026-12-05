@@ -712,7 +712,7 @@ void World::LoadConfigSettings(bool reload)
     else
     {
         setConfigPos(CONFIG_UINT32_SKILL_CHANCE_GREY, "SkillChance.Grey", 0);
-        setConfigMin(CONFIG_UINT32_SKILL_CHANCE_ORANGE, "SkillChance.Orange", 100, getConfig(CONFIG_UINT32_SKILL_CHANCE_GREY))
+        setConfigMin(CONFIG_UINT32_SKILL_CHANCE_ORANGE, "SkillChance.Orange", 100, getConfig(CONFIG_UINT32_SKILL_CHANCE_GREY));
     }
 
     setConfig(CONFIG_UINT32_SKILL_CHANCE_YELLOW, "SkillChance.Yellow", 75);
