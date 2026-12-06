@@ -392,6 +392,19 @@ void PathInfo::BuildPolyPath(Vector3 const& startPos, Vector3 const& endPos)
     else
         m_type = PATHFIND_INCOMPLETE;
 
+    // the corridor does not reach the destination polygon: the path ends on its last polygon instead of
+    // going straight up or down to the destination height, unless the unit can fly or swim there
+    if (!m_forceDestination && m_pathPolyRefs[m_polyLength - 1] != endPoly)
+    {
+        bool canLeaveNavMesh = false;
+        if (m_sourceUnit)
+            canLeaveNavMesh = m_sourceUnit->GetTerrain()->IsUnderWater(endPos.x, endPos.y, endPos.z) ? m_sourceUnit->CanSwim() : m_sourceUnit->CanFly();
+
+        float closestPoint[VERTEX_SIZE];
+        if (!canLeaveNavMesh && dtStatusSucceed(m_navMeshQuery->closestPointOnPoly(m_pathPolyRefs[m_polyLength - 1], endPoint, closestPoint, nullptr)))
+            dtVcopy(endPoint, closestPoint);
+    }
+
     BuildPointPath(startPoint, endPoint, distToStartPoly, distToEndPoly);
 }
 
