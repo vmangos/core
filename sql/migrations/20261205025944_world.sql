@@ -9,10 +9,7 @@ INSERT INTO `migrations` VALUES ('20261205025944');
 -- Add your query below.
 
 -- Fix quest 1284: Suspicious Hoofprints dialogue
-UPDATE `quest_end_scripts`
-SET `data_flags` = 3
-WHERE `id` = 1284
-AND `dataint` = 1753;
+UPDATE `quest_end_scripts` SET `data_flags` = 3 WHERE `id` = 1284 AND `dataint` = 1753;
 
 -- End of migration.
 END IF;
