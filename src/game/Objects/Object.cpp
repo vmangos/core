@@ -3694,8 +3694,21 @@ ReputationRank WorldObject::GetReactionTo(WorldObject const* target) const
             }
         }
     }
+
     // do checks dependant only on our faction
-    return GetFactionReactionTo(GetFactionTemplateEntry(), target);
+    ReputationRank rank = GetFactionReactionTo(GetFactionTemplateEntry(), target);
+
+    // persuasion check
+    // this is deprecated beta functionality for a priest spell (18523)
+    // but the reaction handling for it remains in the 1.12 client
+    if (IsUnit() && target->IsUnit() &&
+        GetGuidValue(UNIT_FIELD_PERSUADED) == target->GetObjectGuid() &&
+        HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PERSUADED) &&
+        rank >= REP_UNFRIENDLY && rank < REP_HONORED &&
+        GetFactionEntry()->CanHaveReputation())
+        return ReputationRank(rank + 1);
+
+    return rank;
 }
 
 ReputationRank WorldObject::GetFactionReactionTo(FactionTemplateEntry const* factionTemplateEntry, WorldObject const* target)
