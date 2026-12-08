@@ -17721,7 +17721,7 @@ void Player::AddSpellMod(SpellModifier* mod, bool apply)
 
 void Player::SendSpellMod(SpellModifier const* mod) const
 {
-    uint16 Opcode = (mod->type == SPELLMOD_FLAT) ? SMSG_SET_FLAT_SPELL_MODIFIER : SMSG_SET_PCT_SPELL_MODIFIER;
+    uint16 opcode = (mod->type == SPELLMOD_FLAT) ? SMSG_SET_FLAT_SPELL_MODIFIER : SMSG_SET_PCT_SPELL_MODIFIER;
 
     for (int eff = 0; eff < 64; ++eff)
     {
@@ -17734,11 +17734,11 @@ void Player::SendSpellMod(SpellModifier const* mod) const
                 if ((*itr)->type == mod->type && !!((*itr)->mask & _mask))
                     val += (*itr)->value;
             }
-            WorldPacket data(Opcode, (1 + 1 + 4));
-            data << uint8(eff);
-            data << uint8(mod->op);
-            data << int32(val);
-            SendDirectMessage(&data);
+            auto packet = std::make_unique<WorldPackets::Spell::SetSpellModifier>(opcode);
+            packet->effectIndex = eff;
+            packet->modOp = mod->op;
+            packet->value = val;
+            GetSession()->SendPacket(std::move(packet));
         }
     }
 }
