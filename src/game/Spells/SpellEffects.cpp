@@ -5183,8 +5183,9 @@ void Spell::EffectSummonObject(SpellEffectIndex effIdx)
 
     if (ObjectGuid guid = m_casterUnit->m_ObjectSlotGuid[slot])
     {
-        if (GameObject* obj = m_casterUnit ? m_casterUnit->GetMap()->GetGameObject(guid) : nullptr)
-            obj->SetLootState(GO_JUST_DEACTIVATED);
+        if (GameObject* obj = m_casterUnit->GetMap()->GetGameObject(guid))
+            if (obj->GetOwnerGuid() == m_casterUnit->GetObjectGuid())
+                obj->SetLootState(GO_JUST_DEACTIVATED);
         m_casterUnit->m_ObjectSlotGuid[slot].Clear();
     }
 

@@ -4198,6 +4198,10 @@ void Unit::RemoveAllGameObjects()
         pGo->Delete();
     }
     m_spellGameObjects.clear();
+
+    // the slots name objects of this map, other maps give the same guids to other objects
+    for (ObjectGuid& guid : m_ObjectSlotGuid)
+        guid.Clear();
 }
 
 void Unit::SendPeriodicAuraLog(SpellPeriodicAuraLogInfo const* pInfo, AuraType auraTypeOverride) const
