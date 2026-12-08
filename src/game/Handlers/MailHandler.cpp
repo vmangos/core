@@ -88,7 +88,7 @@ public:
     std::string receiverName;
     Player*     receiverPtr;
     Team        rcTeam;
-    uint8       mailsCount;
+    uint32      mailsCount;
 
     void Callback(std::unique_ptr<QueryResult> result)
     {
@@ -447,8 +447,12 @@ void WorldSession::HandleMailMarkAsRead(WorldPackets::Mail::MailMarkAsRead const
             ProcessAnticheatAction("MailCheck", "Attempt to mark deleted mail as read", CHEAT_ACTION_LOG);
             return;
         }
+
+        if (m->checked & MAIL_CHECK_MASK_READ)
+            return;
+
         pl->DecreaseUnreadMailsCount();
-        m->checked = m->checked | MAIL_CHECK_MASK_READ;
+        m->checked |= MAIL_CHECK_MASK_READ;
         pl->MarkMailsUpdated();
         m->state = MAIL_STATE_CHANGED;
 
@@ -485,6 +489,7 @@ void WorldSession::HandleMailDelete(WorldPackets::Mail::MailDelete const& packet
         }
 
         m->state = MAIL_STATE_DELETED;
+        pl->UpdateNextMailTimeAndUnreads();
     }
     SendMailResult(packet.mailId, MAIL_DELETED, MAIL_OK);
 }
@@ -519,6 +524,7 @@ void WorldSession::HandleMailReturnToSender(WorldPackets::Mail::MailReturnToSend
     CharacterDatabase.PExecute("DELETE FROM `mail_items` WHERE `mail_id` = '%u'", packet.mailId);
     CharacterDatabase.CommitTransaction();
     pl->RemoveMail(packet.mailId);
+    pl->UpdateNextMailTimeAndUnreads();
 
     // send back only to existing players and simple drop for other cases
     if (m->messageType == MAIL_NORMAL && m->sender)
