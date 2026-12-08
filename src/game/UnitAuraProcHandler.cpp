@@ -1692,7 +1692,12 @@ SpellAuraProcResult Unit::HandleOverrideClassScriptAuraProc(Unit* pVictim, uint3
 
     switch (scriptId)
     {
-        case 4309: // Crepuscule
+#if SUPPORTED_CLIENT_BUILD < CLIENT_BUILD_1_10_2
+        case 1973: // Nightfall (Rank 1) before 1.9
+        case 1975: // Nihtfall (Rank 2) before 1.9
+#else
+        case 4309: // Nightfall (All Ranks) after 1.9
+#endif
         {
             triggered_spell_id = 17941;
             break;
