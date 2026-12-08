@@ -21099,10 +21099,7 @@ void Player::SendSpellCooldown(uint32 spellId, Milliseconds cooldown, ObjectGuid
 {
     auto packet = std::make_unique<WorldPackets::Spell::SpellCooldown>();
     packet->casterGuid = target;
-    WorldPackets::Spell::SpellCooldownEntry cooldownEntry;
-    cooldownEntry.spellId = spellId;
-    cooldownEntry.cooldown = cooldown;
-    packet->cooldownEntries.emplace_back(cooldownEntry);
+    packet->cooldownEntries.emplace_back(spellId, uint32(cooldown.count()));
     GetSession()->SendPacket(std::move(packet));
 }
 
@@ -22415,8 +22412,8 @@ void Player::RemoveAllCooldowns(bool sendOnly /*= false*/)
 void Player::LockOutSpells(SpellSchoolMask schoolMask, uint32 duration)
 {
     TimePoint lockoutExpireTime = std::chrono::milliseconds(duration) + sWorld.GetCurrentClockTime();
-    ByteBuffer cdData;
-    uint32 spellCount = 0;
+    auto packet = std::make_unique<WorldPackets::Spell::SpellCooldown>();
+    packet->casterGuid = GetObjectGuid();
 
     // Send CD to clients
     for (auto ownerSpellItr : GetSpellMap())
@@ -22424,8 +22421,8 @@ void Player::LockOutSpells(SpellSchoolMask schoolMask, uint32 duration)
         if (ownerSpellItr.second.state == PLAYERSPELL_REMOVED)
             continue;
 
-        uint32 unSpellId = ownerSpellItr.first;
-        SpellEntry const* spellEntry = sSpellMgr.GetSpellEntry(unSpellId);
+        uint32 spellId = ownerSpellItr.first;
+        SpellEntry const* spellEntry = sSpellMgr.GetSpellEntry(spellId);
 
         // Not send cooldown for this spells
         if (spellEntry->HasAttribute(SPELL_ATTR_COOLDOWN_ON_EVENT))
@@ -22436,18 +22433,11 @@ void Player::LockOutSpells(SpellSchoolMask schoolMask, uint32 duration)
         bool spellCDFound = GetExpireTime(spellEntry, expireTime, isInfinite);
 
         if ((schoolMask & spellEntry->GetSpellSchoolMask()) && (!spellCDFound || expireTime < lockoutExpireTime))
-        {
-            cdData << uint32(unSpellId);
-            cdData << uint32(duration);                     // in m.secs
-            ++spellCount;
-        }
+            packet->cooldownEntries.emplace_back(spellId, duration);
     }
 
-    WorldPacket data(SMSG_SPELL_COOLDOWN, 8 + 1 + spellCount * 8);
-    data << GetObjectGuid();
-    //data << uint8(0x0);                                     // flags (0x1, 0x2)
-    data.append(cdData);
-    GetSession()->SendPacket(&data);
+    if (!packet->cooldownEntries.empty())
+        GetSession()->SendPacket(std::move(packet));
 
     // store lockout
     SpellCaster::LockOutSpells(schoolMask, duration);

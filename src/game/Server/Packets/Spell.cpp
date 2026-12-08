@@ -256,7 +256,7 @@ size_t WorldPackets::Spell::SpellCooldown::EstimateFinalSize() const
 {
     return sizeof(casterGuid) +
            cooldownEntries.size() * (sizeof(SpellCooldownEntry::spellId) +
-                                     sizeof(uint32) /*cooldown*/);
+                                     sizeof(SpellCooldownEntry::cooldown));
 }
 
 void WorldPackets::Spell::SpellCooldown::AppendBodyTo(ByteBuffer& buffer) const
@@ -265,7 +265,7 @@ void WorldPackets::Spell::SpellCooldown::AppendBodyTo(ByteBuffer& buffer) const
     for (auto const& cooldownEntry : cooldownEntries)
     {
         buffer << cooldownEntry.spellId;
-        buffer << static_cast<uint32>(cooldownEntry.cooldown.count());
+        buffer << cooldownEntry.cooldown;
     }
 }
 

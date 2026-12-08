@@ -217,15 +217,16 @@ namespace WorldPackets { namespace Spell
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
-    struct SpellCooldownEntry
-    {
-        uint32 spellId = 0;
-        Milliseconds cooldown{};
-    };
-
     class SpellCooldown final : public ServerPacket
     {
     public:
+        struct SpellCooldownEntry
+        {
+            SpellCooldownEntry(uint32 spell, uint32 ms) : spellId(spell), cooldown(ms) {};
+            uint32 spellId = 0;
+            uint32 cooldown = 0; // ms
+        };
+
         ObjectGuid casterGuid;
         std::vector<SpellCooldownEntry> cooldownEntries;
 
