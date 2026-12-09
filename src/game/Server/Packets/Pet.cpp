@@ -184,6 +184,10 @@ void WorldPackets::Pet::PetCastFailed::AppendBodyTo(ByteBuffer& buffer) const
     buffer << spellId;
     buffer << status;
     buffer << reason;
+    if (failureArg1 || failureArg2)
+        buffer << failureArg1.value_or(0);
+    if (failureArg2)
+        buffer << *failureArg2;
 }
 
 size_t WorldPackets::Pet::PetSpells::EstimateFinalSize() const
