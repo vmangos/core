@@ -281,6 +281,10 @@ int main(int argc, char** argv)
         std::cout << "configInputPath = " << configInputPath << endl;
     }
 
+    // --silent without --threads: use every core instead of asking
+    if (!threads && silent)
+        threads = std::max(1, int(std::thread::hardware_concurrency()));
+
     if (!threads)
     {
         int systemThreads = std::thread::hardware_concurrency();
