@@ -16862,25 +16862,23 @@ void Player::_SaveInventory()
 
 void Player::_SaveQuestStatus()
 {
-    static SqlStatementID insertQuestStatus ;
-
-    static SqlStatementID updateQuestStatus ;
+    static SqlStatementID insertQuestStatus;
+    static SqlStatementID updateQuestStatus;
+    static SqlStatementID deleteQuestStatus;
 
     // we don't need transactions here.
     for (QuestStatusMap::iterator i = mQuestStatus.begin(); i != mQuestStatus.end();)
     {
-        // Nostalrius
-        if (i->second.uState == QUEST_DELETED)
-        {
-            static SqlStatementID deleteQuestStatus ;
-            SqlStatement stmt = CharacterDatabase.CreateStatement(deleteQuestStatus, "DELETE FROM `character_queststatus` WHERE `guid` = ? AND `quest` = ?");
-            stmt.PExecute(GetGUIDLow(), i->first);
-            i = mQuestStatus.erase(i);
-            continue;
-        }
         switch (i->second.uState)
         {
-            case QUEST_NEW :
+            case QUEST_DELETED:
+            {
+                SqlStatement stmt = CharacterDatabase.CreateStatement(deleteQuestStatus, "DELETE FROM `character_queststatus` WHERE `guid` = ? AND `quest` = ?");
+                stmt.PExecute(GetGUIDLow(), i->first);
+                i = mQuestStatus.erase(i);
+                continue;
+            }
+            case QUEST_NEW:
             {
                 SqlStatement stmt = CharacterDatabase.CreateStatement(insertQuestStatus, "INSERT INTO `character_queststatus` (`guid`, `quest`, `status`, `rewarded`, `explored`, `timer`, `mob_count1`, `mob_count2`, `mob_count3`, `mob_count4`, `item_count1`, `item_count2`, `item_count3`, `item_count4`, `reward_choice`) "
                                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -16897,9 +16895,9 @@ void Player::_SaveQuestStatus()
                     stmt.addUInt32(k);
                 stmt.addUInt32(i->second.m_reward_choice);
                 stmt.Execute();
+                break;
             }
-            break;
-            case QUEST_CHANGED :
+            case QUEST_CHANGED:
             {
                 SqlStatement stmt = CharacterDatabase.CreateStatement(updateQuestStatus, "UPDATE `character_queststatus` SET `status` = ?, `rewarded` = ?, `reward_choice` = ?, `explored` = ?, `timer` = ?,"
                                     "`mob_count1` = ?, `mob_count2` = ?, `mob_count3` = ?, `mob_count4` = ?, `item_count1` = ?, `item_count2` = ?, `item_count3` = ?, `item_count4` = ?  WHERE `guid` = ? AND `quest` = ?");
@@ -16916,11 +16914,14 @@ void Player::_SaveQuestStatus()
                 stmt.addUInt32(GetGUIDLow());
                 stmt.addUInt32(i->first);
                 stmt.Execute();
-            }
-            break;
-            case QUEST_UNCHANGED:
                 break;
+            }
+            case QUEST_UNCHANGED:
+            {
+                break;
+            }
         };
+
         i->second.uState = QUEST_UNCHANGED;
         ++i;
     }
