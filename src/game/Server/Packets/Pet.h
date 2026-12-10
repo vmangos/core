@@ -5,6 +5,7 @@
 #include "SharedDefines.h"
 #include "ObjectGuid.h"
 #include "SpellCastTargetsInfo.h"
+#include "nonstd/optional.hpp"
 #include <string>
 
 namespace WorldPackets { namespace Pet
