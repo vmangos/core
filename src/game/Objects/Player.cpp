@@ -13314,7 +13314,14 @@ void Player::FailQuest(uint32 questId)
 {
     if (Quest const* pQuest = sObjectMgr.GetQuestTemplate(questId))
     {
+        // only a quest in the quest log can fail: a quest not taken or already rewarded keeps its status,
+        // and the timer of a timed quest no longer in the quest log just stops
         uint16 log_slot = FindQuestSlot(questId);
+        if (log_slot >= MAX_QUEST_LOG_SIZE)
+        {
+            RemoveTimedQuest(questId);
+            return;
+        }
 
         if (pQuest->HasSpecialFlag(QUEST_SPECIAL_FLAG_REPEATABLE) && !pQuest->HasSpecialFlag(QUEST_SPECIAL_FLAG_TIMED))
         {
@@ -13323,12 +13330,10 @@ void Player::FailQuest(uint32 questId)
             return;
         }
 
+        SetQuestStatus(questId, QUEST_STATUS_FAILED);
+
         // only the state changes in the quest log: the client does not read the time of a failed quest
-        if (log_slot < MAX_QUEST_LOG_SIZE)
-        {
-            SetQuestSlotState(log_slot, QUEST_STATE_FAIL);
-            SetQuestStatus(questId, QUEST_STATUS_FAILED);
-        }
+        SetQuestSlotState(log_slot, QUEST_STATE_FAIL);
 
         if (pQuest->HasSpecialFlag(QUEST_SPECIAL_FLAG_TIMED))
         {
