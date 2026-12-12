@@ -220,8 +220,8 @@ enum CreatureModelDataFlags
 
 struct CreatureModelDataEntry
 {
-    uint32_t ID;                                            // 0        m_ID
-    uint32_t flags;                                         // 1        m_flags
+    uint32 ID;                                              // 0        m_ID
+    uint32 flags;                                           // 1        m_flags
     char* modelName;                                        // 2        m_modelName
     //uint32 sizeClass;                                     // 3        m_sizeClass
     float modelScale;                                       // 4        m_modelScale
@@ -233,11 +233,39 @@ struct CreatureModelDataEntry
     //uint32 foleyMaterial;                                 // 10       m_foleyMaterial
     //uint32 footstepShakeSize;                             // 11       m_footstepShakeSize
     //uint32 deathThudShakeSize;                            // 12       m_deathThudShakeSize
-    //uint32 creatureSoundId                                // 13       m_soundId
+    uint32 creatureSoundId;                                 // 13       m_soundId
     //float collisionWidth;                                 // 14       m_collisionWidth
     float collisionHeight;                                  // 15       m_collisionHeight
 
     inline bool HasFlag(CreatureModelDataFlags flag) const { return !!(flags & flag); }
+};
+
+struct CreatureSoundDataEntry
+{
+    uint32   ID;                                            // 0        m_ID
+    //uint32   soundExertionID;                             // 1        m_soundExertionID
+    //uint32   soundExertionCriticalID;                     // 2        m_soundExertionCriticalID
+    //uint32   soundInjuryID;                               // 3        m_soundInjuryID
+    //uint32   soundInjuryCriticalID;                       // 4        m_soundInjuryCriticalID
+    //uint32   soundInjuryCrushingBlowID;                   // 5        m_soundInjuryCrushingBlowID
+    //uint32   soundDeathID;                                // 6        m_soundDeathID
+    //uint32   soundStunID;                                 // 7        m_soundStunID
+    //uint32   soundStandID;                                // 8        m_soundStandID
+    //uint32   soundFootstepID;                             // 9        m_soundFootstepID
+    //uint32   soundAggroID;                                // 10       m_soundAggroID
+    //uint32   soundWingFlapID;                             // 11       m_soundWingFlapID
+    //uint32   soundWingGlideID;                            // 12       m_soundWingGlideID
+    //uint32   soundAlertID;                                // 13       m_soundAlertID
+    //uint32   soundFidget[4];                              // 14-17    m_soundFidget[4]
+    //uint32   customAttack[4];                             // 18-21    m_customAttack[4]
+    //uint32   NPCSoundID;                                  // 22       m_NPCSoundID
+    //uint32   loopSoundID;                                 // 23       m_loopSoundID
+    //uint32   creatureImpactType;                          // 24       m_creatureImpactType
+    //uint32   soundJumpStartID;                            // 25       m_soundJumpStartID
+    //uint32   soundJumpEndID;                              // 26       m_soundJumpEndID
+    uint32   soundPetAttackID;                              // 27       m_soundPetAttackID
+    uint32   soundPetOrderID;                               // 28       m_soundPetOrderID
+    uint32   soundPetDismissID;                             // 29       m_soundPetDismissID
 };
 
 struct CreatureFamilyEntry

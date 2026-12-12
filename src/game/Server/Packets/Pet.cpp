@@ -126,6 +126,20 @@ void WorldPackets::Pet::PetActionSound::AppendBodyTo(ByteBuffer& buffer) const
     buffer << petGuid;
     buffer << soundId;
 }
+
+size_t WorldPackets::Pet::PetDismissSound::EstimateFinalSize() const
+{
+    return sizeof(modelId) +
+           sizeof(position);
+}
+
+void WorldPackets::Pet::PetDismissSound::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << modelId;
+    buffer << position.x;
+    buffer << position.y;
+    buffer << position.z;
+}
 #endif
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1

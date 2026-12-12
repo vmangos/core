@@ -8807,6 +8807,9 @@ void Unit::HandlePetCommand(CommandStates command, Unit* pTarget)
         }
         case COMMAND_DISMISS:                       // pet dismiss (summoned pet)
         {
+            if (IsCreature())
+                SendPetDismissSound();
+
             if (Pet* pPet = ToPet())
             {
                 // Hunter pets are dismissed with a spell with a cast time
@@ -9101,6 +9104,33 @@ void Unit::SendPetActionFeedback(uint8 msg)
 void Unit::SendPetTalk(uint32 pettalk)
 {
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+    CreatureDisplayInfoEntry const* pDisplayInfo = sCreatureDisplayInfoStore.LookupEntry(GetDisplayId());
+    if (!pDisplayInfo)
+        return;
+
+    CreatureModelDataEntry const* pModelData = sCreatureModelDataStore.LookupEntry(pDisplayInfo->ModelId);
+    if (!pModelData)
+        return;
+
+    if (!pModelData->creatureSoundId)
+        return;
+
+    CreatureSoundDataEntry const* pSoundData = sCreatureSoundDataStore.LookupEntry(pModelData->creatureSoundId);
+    if (!pSoundData)
+        return;
+
+    switch (pettalk)
+    {
+        case PET_TALK_SPECIAL_SPELL:
+            if (!pSoundData->soundPetOrderID)
+                return;
+            break;
+        case PET_TALK_ATTACK:
+            if (!pSoundData->soundPetAttackID)
+                return;
+            break;
+    }
+
     if (Player* pOwner = GetOwnerPlayer())
     {
         auto packet = std::make_unique<WorldPackets::Pet::PetActionSound>();
@@ -9108,6 +9138,44 @@ void Unit::SendPetTalk(uint32 pettalk)
         packet->soundId = pettalk;
         pOwner->GetSession()->SendPacket(std::move(packet));
     }
+#endif
+}
+
+void Unit::SendPetDismissSound()
+{
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+    CreatureDisplayInfoEntry const* pDisplayInfo = sCreatureDisplayInfoStore.LookupEntry(GetDisplayId());
+    if (!pDisplayInfo)
+        return;
+
+    uint32 modelId;
+
+    // Imp special case
+    if (GetUInt32Value(UNIT_CREATED_BY_SPELL) == 688)
+        modelId = 11;
+    else
+        modelId = pDisplayInfo->ModelId;
+
+    CreatureModelDataEntry const* pModelData = sCreatureModelDataStore.LookupEntry(modelId);
+    if (!pModelData)
+        return;
+
+    if (!pModelData->creatureSoundId)
+        return;
+
+    CreatureSoundDataEntry const* pSoundData = sCreatureSoundDataStore.LookupEntry(pModelData->creatureSoundId);
+    if (!pSoundData)
+        return;
+    
+    if (!pSoundData->soundPetDismissID)
+        return;
+    
+    auto packet = std::make_unique<WorldPackets::Pet::PetDismissSound>();
+    packet->modelId = modelId;
+    packet->position.x = GetPositionX();
+    packet->position.y = GetPositionY();
+    packet->position.z = GetPositionZ();
+    SendObjectMessageToSet(std::move(packet), false);
 #endif
 }
 

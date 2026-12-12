@@ -97,8 +97,8 @@ enum ActionFeedback
 
 enum PetTalk
 {
-    PET_TALK_SPECIAL_SPELL  = 0,
-    PET_TALK_ATTACK         = 1
+    PET_TALK_SPECIAL_SPELL  = 0, // CreatureSoundData.dbc -> m_soundPetOrderID
+    PET_TALK_ATTACK         = 1  // CreatureSoundData.dbc -> m_soundPetAttackID
 };
 
 

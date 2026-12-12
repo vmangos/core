@@ -6,6 +6,7 @@
 #include "ObjectGuid.h"
 #include "SpellCastTargetsInfo.h"
 #include "nonstd/optional.hpp"
+#include "G3D/Vector3.h"
 #include <string>
 
 namespace WorldPackets { namespace Pet
@@ -172,6 +173,17 @@ namespace WorldPackets { namespace Pet
         uint32 soundId = 0; // pet talk sound ID
 
         explicit PetActionSound() : ServerPacket(SMSG_PET_ACTION_SOUND) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class PetDismissSound final : public ServerPacket
+    {
+    public:
+        uint32 modelId = 0;
+        G3D::Vector3 position;
+
+        explicit PetDismissSound() : ServerPacket(SMSG_PET_DISMISS_SOUND) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
