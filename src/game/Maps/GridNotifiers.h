@@ -1228,16 +1228,17 @@ namespace MaNGOS
     class AnyPlayerInObjectRangeCheck
     {
         public:
-            AnyPlayerInObjectRangeCheck(WorldObject const* obj, float range, bool distance_3d=true) : i_obj(obj), i_range(range), b_3dDist(distance_3d) {}
+            AnyPlayerInObjectRangeCheck(WorldObject const* obj, float range, bool is3D = true, SizeFactor sizeFactor = SizeFactor::BoundingRadius) : i_obj(obj), i_range(range), i_is3D(is3D), i_sizeFactor(sizeFactor) {}
             WorldObject const& GetFocusObject() const { return *i_obj; }
             bool operator()(Player* u)
             {
-                return u->IsAlive() && i_obj->IsWithinDistInMap(u, i_range, b_3dDist);
+                return u->IsAlive() && i_obj->IsWithinDistInMap(u, i_range, i_is3D, i_sizeFactor);
             }
         private:
             WorldObject const* i_obj;
             float i_range;
-            bool b_3dDist;
+            bool i_is3D;
+            SizeFactor i_sizeFactor;
     };
 
     class NearestAlivePlayerCheck

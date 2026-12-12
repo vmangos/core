@@ -464,9 +464,8 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
                     Unit* ok = nullptr;                        // pointer to appropriate target if found any
 
                     bool IsBattleGroundTrap = false;
-                    //FIXME: this is activation radius (in different casting radius that must be selected from spell data)
-                    //TODO: move activated state code (cast itself) to GO_ACTIVATED, in this place only check activating and set state
                     float radius = float(goInfo->trap.radius);
+
                     if (!radius)
                     {
                         if (goInfo->trap.cooldown != 3)     // cast in other case (at some triggering/linked go/etc explicit call)
@@ -481,7 +480,8 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
                             IsBattleGroundTrap = true;
                         }
                     }
-                    // Rayon float et non entier (impose par la DB) pour certains pieges chassoux :
+
+                    // Some hunter traps have non-integer range so it can't be stored in db.
                     switch (goInfo->id)
                     {
                         case 2561:
@@ -500,10 +500,11 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
                             break;
                     }
 
-                    // Note: this hack with search required until GO casting not implemented
-                    // search unfriendly creature
+                    SpellEntry const* pTrapSpell = sSpellMgr.GetSpellEntry(goInfo->trap.spellId);
+
                     if (owner && goInfo->trap.charges > 0)  // hunter trap
                     {
+                        // search unfriendly unit
                         HunterTrapTargetSelectorCheck u_check(this, owner, radius);
                         MaNGOS::UnitLastSearcher<HunterTrapTargetSelectorCheck> checker(ok, u_check);
                         Cell::VisitWorldObjects(this, checker, radius); // players
@@ -511,22 +512,48 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
                     }
                     else                                    // environmental trap
                     {
-                        // environmental damage spells already have around enemies targeting but this not help in case nonexistent GO casting support
+                        // make sure AoE effect traps only activate with player in range
+                        // it's possible we should use raw distance in all cases but who knows
+                        SizeFactor sizeFactor = SizeFactor::BoundingRadius;
+                        if (pTrapSpell && pTrapSpell->rangeIndex == SPELL_RANGE_IDX_SELF_ONLY)
+                        {
+                            float maxRadius = 0.0f;
+                            for (uint32 i = 0; i < MAX_EFFECT_INDEX; ++i)
+                            {
+                                if (pTrapSpell->EffectImplicitTargetA[i] == TARGET_ENUM_UNITS_ENEMY_AOE_AT_SRC_LOC  ||
+                                    pTrapSpell->EffectImplicitTargetB[i] == TARGET_ENUM_UNITS_ENEMY_AOE_AT_SRC_LOC  ||
+                                    pTrapSpell->EffectImplicitTargetA[i] == TARGET_ENUM_UNITS_FRIEND_AOE_AT_SRC_LOC ||
+                                    pTrapSpell->EffectImplicitTargetB[i] == TARGET_ENUM_UNITS_FRIEND_AOE_AT_SRC_LOC)
+                                {
+                                    float spellRadius = Spells::GetSpellRadius(sSpellRadiusStore.LookupEntry(pTrapSpell->EffectRadiusIndex[i]));
+                                    if (spellRadius > maxRadius)
+                                        maxRadius = spellRadius;
+
+                                    sizeFactor = SizeFactor::None;
+                                }
+                            }
+
+                            if (maxRadius > 0.0f && maxRadius < radius)
+                                radius = maxRadius;
+                        }
 
                         // affect only players
-                        Player* p_ok = nullptr;
-                        MaNGOS::AnyPlayerInObjectRangeCheck p_check(this, radius);
-                        MaNGOS::PlayerSearcher<MaNGOS::AnyPlayerInObjectRangeCheck>  checker(p_ok, p_check);
+                        Player* player = nullptr;
+                        MaNGOS::AnyPlayerInObjectRangeCheck p_check(this, radius, true, sizeFactor);
+                        MaNGOS::PlayerSearcher<MaNGOS::AnyPlayerInObjectRangeCheck>  checker(player, p_check);
                         Cell::VisitWorldObjects(this, checker, radius);
-                        ok = p_ok;
+                        ok = player;
                     }
 
                     if (ok && (!AI() || !AI()->OnUse(ok)))
                     {
-                        if (owner)
-                            owner->CastSpell(ok, goInfo->trap.spellId, true, nullptr, nullptr, GetObjectGuid());
-                        else
-                            CastSpell(ok, goInfo->trap.spellId, true, nullptr, nullptr, GetObjectGuid());
+                        if (pTrapSpell)
+                        {
+                            if (owner)
+                                owner->CastSpell(ok, pTrapSpell, true, nullptr, nullptr, GetObjectGuid());
+                            else
+                                CastSpell(ok, pTrapSpell, true, nullptr, nullptr, GetObjectGuid());
+                        }
 
                         // use template cooldown if provided
                         m_cooldownTime = time(nullptr) + (goInfo->trap.cooldown ? goInfo->trap.cooldown : uint32(4));
@@ -537,7 +564,7 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
 
                         if (IsBattleGroundTrap && ok->GetTypeId() == TYPEID_PLAYER)
                         {
-                            //BattleGround gameobjects case
+                            // BattleGround gameobjects case
                             if (((Player*)ok)->InBattleGround())
                                 if (BattleGround* bg = ((Player*)ok)->GetBattleGround())
                                     bg->HandleTriggerBuff(this);
