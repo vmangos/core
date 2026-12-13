@@ -1487,6 +1487,8 @@ void GameObject::Use(Unit* user)
                 player->SendPreparedGossip(this);
             }
 
+            // activate script
+            GetMap()->ScriptsStart(sGameObjectScripts, GetGUIDLow(), user->GetObjectGuid(), GetObjectGuid());
             return;
         }
         case GAMEOBJECT_TYPE_CHEST:                         // 3

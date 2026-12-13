@@ -70,9 +70,7 @@ void AddSC_deadmines();                              //deadmines
 void AddSC_instance_deadmines();
 void AddSC_boss_mr_smite();
 
-void AddSC_gnomeregan();                             //gnomeregan
-void AddSC_boss_thermaplugg();
-void AddSC_instance_gnomeregan();
+void AddSC_instance_gnomeregan();                    //gnomeregan
 
 void AddSC_boss_lucifron();                          //molten_core
 void AddSC_boss_gehennas();
@@ -313,9 +311,7 @@ void AddScripts()
     AddSC_deadmines();                                      //deadmines
     AddSC_instance_deadmines();
     AddSC_boss_mr_smite();
-    AddSC_gnomeregan();                                     //gnomeregan
-    AddSC_boss_thermaplugg();
-    AddSC_instance_gnomeregan();
+    AddSC_instance_gnomeregan();                            //gnomeregan
     AddSC_boss_lucifron();                                  //molten_core
     AddSC_boss_gehennas();
     AddSC_boss_garr();
