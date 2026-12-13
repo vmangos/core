@@ -132,10 +132,15 @@ namespace WorldPackets { namespace Spell
     class ProcResist final : public ServerPacket
     {
     public:
+        struct RollInfo
+        {
+            float rolled = 0.0f;
+            float needed = 0.0f;
+        };
         ObjectGuid casterGuid;
         ObjectGuid targetGuid;
         uint32 spellId = 0;
-        uint8 logFormat = 0; // 0=default, 1=debug
+        nonstd::optional<RollInfo> rollInfo;
 
         explicit ProcResist() : ServerPacket(SMSG_PROCRESIST) {}
         size_t EstimateFinalSize() const override;
@@ -148,7 +153,7 @@ namespace WorldPackets { namespace Spell
         ObjectGuid casterGuid;
         ObjectGuid targetGuid;
         uint32 spellId = 0;
-        uint8 logFormat = 0; // 0=default, 1=debug
+        bool isPeriodic = 0;
 
         explicit SpellOrDamageImmune() : ServerPacket(SMSG_SPELLORDAMAGE_IMMUNE) {}
         size_t EstimateFinalSize() const override;

@@ -5838,7 +5838,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             // Check for immune (not use charges)
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -5951,7 +5951,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             // Check for immune
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6030,7 +6030,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
 
             if (target->IsImmuneToSchool(spellProto, (1 << GetEffIndex())))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6148,7 +6148,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             // Check for immune (not use charges)
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6220,7 +6220,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             {
                 if (target->IsImmuneToSchool(spellProto, (1 << GetEffIndex())))
                 {
-                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                     return;
                 }
             }
@@ -6269,7 +6269,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             {
                 if (target->IsImmuneToSchool(spellProto, (1 << GetEffIndex())))
                 {
-                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                     return;
                 }
             }
@@ -6310,7 +6310,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             // Check for immune (not use charges)
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 

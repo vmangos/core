@@ -125,7 +125,8 @@ size_t WorldPackets::Spell::ProcResist::EstimateFinalSize() const
     return sizeof(casterGuid) +
            sizeof(targetGuid) +
            sizeof(spellId) +
-           sizeof(logFormat);
+           sizeof(uint8) +
+          (rollInfo.has_value() ? sizeof(RollInfo) : 0);
 }
 
 void WorldPackets::Spell::ProcResist::AppendBodyTo(ByteBuffer& buffer) const
@@ -133,7 +134,12 @@ void WorldPackets::Spell::ProcResist::AppendBodyTo(ByteBuffer& buffer) const
     buffer << casterGuid;
     buffer << targetGuid;
     buffer << spellId;
-    buffer << logFormat;
+    buffer << uint8(rollInfo.has_value());
+    if (rollInfo.has_value())
+    {
+        buffer << rollInfo->rolled;
+        buffer << rollInfo->needed;
+    }
 }
 
 size_t WorldPackets::Spell::SpellOrDamageImmune::EstimateFinalSize() const
@@ -141,7 +147,7 @@ size_t WorldPackets::Spell::SpellOrDamageImmune::EstimateFinalSize() const
     return sizeof(casterGuid) +
            sizeof(targetGuid) +
            sizeof(spellId) +
-           sizeof(logFormat);
+           sizeof(isPeriodic);
 }
 
 void WorldPackets::Spell::SpellOrDamageImmune::AppendBodyTo(ByteBuffer& buffer) const
@@ -149,7 +155,7 @@ void WorldPackets::Spell::SpellOrDamageImmune::AppendBodyTo(ByteBuffer& buffer) 
     buffer << casterGuid;
     buffer << targetGuid;
     buffer << spellId;
-    buffer << logFormat;
+    buffer << isPeriodic;
 }
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4

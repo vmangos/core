@@ -350,7 +350,7 @@ public:
     void SendSpellNonMeleeDamageLog(Unit const* target, uint32 spellId, uint32 damage, SpellSchoolMask damageSchoolMask, uint32 absorbedDamage, int32 resist, bool isPeriodic, uint32 blocked, bool criticalHit = false, bool split = false) const;
     void SendSpellMiss(Unit const* target, uint32 spellId, SpellMissInfo missInfo) const;
     void SendSpellDamageResist(Unit const* target, uint32 spellId) const;
-    void SendSpellOrDamageImmune(Unit const* target, uint32 spellId) const;
+    void SendSpellOrDamageImmune(Unit const* target, uint32 spellId, bool isPeriodic) const;
     int32 DealHeal(Unit* pVictim, uint32 addhealth, SpellEntry const* spellProto, bool critical = false);
     void SendHealSpellLog(Unit const* pTarget, uint32 spellId, uint32 amount, bool critical = false) const;
     void EnergizeBySpell(Unit* pTarget, uint32 spellId, uint32 amount, Powers powertype);

@@ -942,16 +942,16 @@ void SpellCaster::SendSpellDamageResist(Unit const* target, uint32 spellId) cons
     packet->casterGuid = GetObjectGuid();
     packet->targetGuid = target->GetObjectGuid();
     packet->spellId = spellId;
-    packet->logFormat = 0; // 0=default, 1=debug
     SendMessageToSet(std::move(packet), true);
 }
 
-void SpellCaster::SendSpellOrDamageImmune(Unit const* target, uint32 spellId) const
+void SpellCaster::SendSpellOrDamageImmune(Unit const* target, uint32 spellId, bool isPeriodic) const
 {
     auto packet = std::make_unique<WorldPackets::Spell::SpellOrDamageImmune>();
     packet->casterGuid = GetObjectGuid();
     packet->targetGuid = target->GetObjectGuid();
     packet->spellId = spellId;
+    packet->isPeriodic = isPeriodic;
     SendMessageToSet(std::move(packet), true);
 }
 
