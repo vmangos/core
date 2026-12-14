@@ -84,9 +84,12 @@ void WorldSession::SendAuctionCommandResult(AuctionEntry* auc, AuctionAction Act
             packet->inventoryError = invError;
             break;
         case AUCTION_ERR_HIGHER_BID:
-            packet->newBidderGuid = ObjectGuid(HIGHGUID_PLAYER, auc->bidder); // new bidder guid
-            packet->newBid = auc->bid;                       // new bid
-            packet->auctionOutBid = auc->GetAuctionOutBid(); // new AuctionOutBid?
+            if (auc)                                         // none when a new auction's bid is above its buyout
+            {
+                packet->newBidderGuid = ObjectGuid(HIGHGUID_PLAYER, auc->bidder); // new bidder guid
+                packet->newBid = auc->bid;                       // new bid
+                packet->auctionOutBid = auc->GetAuctionOutBid(); // new AuctionOutBid?
+            }
             break;
         default:
             break;
