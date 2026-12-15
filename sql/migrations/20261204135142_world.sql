@@ -16,6 +16,8 @@ INSERT INTO `migrations` VALUES ('20261204135142');
 UPDATE `broadcast_text` SET `emote_id1`=5 WHERE `entry`=4134;
 -- Blastmaster Emi Shortfuse: Well done! Without your help I would have never been able to thwart that wave of troggs. (OneShotApplaud)
 UPDATE `broadcast_text` SET `emote_id1`=21 WHERE `entry`=4206;
+-- Emote for FIRE IN THE HOLE! played with delay in one case, so trigger it from script action.
+UPDATE `broadcast_text` SET `emote_id1`=0 WHERE `entry`=4137;
 
 -- --------------------------------------------------------------------------------------------------
 -- Blastmaster Emi Shortfuse
