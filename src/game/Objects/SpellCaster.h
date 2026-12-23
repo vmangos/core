@@ -257,6 +257,7 @@ struct ProcSystemArguments
     uint32 originalAmount; // before resist and absorb
     SpellEntry const* procSpell;
     WeaponAttackType attType;
+    SpellSchoolMask schoolMask;
 
     std::list<SpellModifier*> appliedSpellModifiers; // don't dereference pointers
     bool isSpellTriggeredByAuraOrItem;

@@ -236,7 +236,7 @@ inline bool SpellCanTrigger(SpellEntry const* spellProto, SpellEntry const* proc
     return (procSpell && procSpell->SpellFamilyName == spellProto->SpellFamilyName && procSpell->SpellFamilyFlags & spellProto->EffectItemType[eff_idx]);
 }
 
-SpellProcEventTriggerCheck Unit::IsTriggeredAtSpellProcEvent(Unit* pVictim, SpellAuraHolder* holder, SpellEntry const* procSpell, uint32 procFlag, uint32 procExtra, WeaponAttackType attType, bool isVictim, SpellProcEventEntry const*& spellProcEvent, bool isSpellTriggeredByAuraOrItem) const
+SpellProcEventTriggerCheck Unit::IsTriggeredAtSpellProcEvent(Unit* pVictim, SpellAuraHolder* holder, SpellEntry const* procSpell, uint32 procFlag, uint32 procExtra, WeaponAttackType attType, SpellSchoolMask schoolMask, bool isVictim, SpellProcEventEntry const*& spellProcEvent, bool isSpellTriggeredByAuraOrItem) const
 {
     SpellEntry const* spellProto = holder->GetSpellProto();
     /*
@@ -415,8 +415,8 @@ SpellProcEventTriggerCheck Unit::IsTriggeredAtSpellProcEvent(Unit* pVictim, Spel
         return SPELL_PROC_TRIGGER_FAILED;
 
     // Check spellProcEvent data requirements
-    if (!SpellMgr::IsSpellProcEventCanTriggeredBy(spellProcEvent, EventProcFlag, procSpell, procFlag, procExtra))
-        return SPELL_PROC_TRIGGER_FAILED;
+    if (!SpellMgr::IsSpellProcEventCanTriggeredBy(spellProcEvent, EventProcFlag, procSpell, procFlag, procExtra, schoolMask))
+        return SPELL_PROC_TRIGGER_FAILED;     
 
     // In most cases req get honor or XP from kill
     if ((EventProcFlag & PROC_FLAG_KILL) && IsPlayer())
@@ -882,8 +882,59 @@ SpellAuraProcResult Unit::HandleDummyAuraProc(Unit* pVictim, uint32 amount, uint
                     if (triggeredByAura->GetCasterGuid() != pVictim->GetObjectGuid())
                         return SPELL_AURA_PROC_FAILED;
 
-                    // heal amount
+                    /*
+                    World of Warcraft Client Patch 1.10.0 (2006-03-28)
+                    - Vampiric Embrace - Damage resisted by the target will no longer be
+                    counted as damage caused for the purposes of the healing from this
+                    ability.
+                    World of Warcraft Client Patch 1.7.0 (2005-09-13)
+                    - Vampiric Embrace - Now heals 20% of the damage actually caused
+                    (including critical hits, buffs etc...) but now only heals when
+                    shadow spells cause the damage.
+                    */
+                    
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_6_1
+                    if (procSpell && (procFlag & (PROC_FLAG_TAKE_HARMFUL_SPELL | PROC_FLAG_TAKE_HARMFUL_PERIODIC)))
+                    {
+                        for (uint8 effIdx = 0; effIdx < MAX_EFFECT_INDEX; ++effIdx)
+                        {
+                            if (procSpell->Effect[effIdx] == SPELL_EFFECT_SCHOOL_DAMAGE ||
+                                procSpell->EffectApplyAuraName[effIdx] == SPELL_AURA_PERIODIC_DAMAGE)
+                            {
+                                basepoints[0] = rand_dither(0.2f * pVictim->CalculateSpellEffectValue(this, procSpell, SpellEffectIndex(effIdx)));
+                                break;
+                            }
+                            else if (procSpell->Effect[effIdx] == SPELL_EFFECT_POWER_BURN)
+                            {
+                                basepoints[0] = rand_dither(0.2f * pVictim->CalculateSpellEffectValue(this, procSpell, SpellEffectIndex(effIdx)) * procSpell->EffectMultipleValue[effIdx]);
+                                break;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        WeaponAttackType attType;
+                        if (procFlag & (PROC_FLAG_TAKE_RANGED_ATTACK | PROC_FLAG_TAKE_RANGED_ABILITY))
+                            attType = RANGED_ATTACK;
+                        else if (procFlag & (PROC_FLAG_TAKE_MELEE_SWING | PROC_FLAG_TAKE_MELEE_ABILITY))
+                            attType = (procFlag & PROC_FLAG_OFF_HAND_WEAPON_SWING) ? OFF_ATTACK : BASE_ATTACK;
+                        else
+                            return SPELL_AURA_PROC_FAILED;
+                        
+                        for (uint8 dmgIdx = 0; dmgIdx < MAX_ITEM_PROTO_DAMAGES; ++dmgIdx)
+                        {
+                            if (pVictim->GetWeaponDamageSchool(attType, dmgIdx) == SPELL_SCHOOL_SHADOW)
+                            {
+                                basepoints[0] = rand_dither(0.2f * frand(pVictim->GetWeaponDamageRange(attType, MINDAMAGE, dmgIdx), pVictim->GetWeaponDamageRange(attType, MAXDAMAGE, dmgIdx)));
+                                break;
+                            }
+                        }
+                    }
+#elif SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_9_4
+                    basepoints[0] = rand_dither(0.2f * originalAmount);
+#else
                     basepoints[0] = rand_dither(triggerAmount * amount / 100);
+#endif
 
                     // don't heal for 0
                     if (basepoints[0] < 1)
