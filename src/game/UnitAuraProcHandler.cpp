@@ -935,11 +935,11 @@ SpellAuraProcResult Unit::HandleDummyAuraProc(Unit* pVictim, uint32 amount, uint
                         return SPELL_AURA_PROC_FAILED;
                     basepoints[0] = rand_dither(0.2f * dmg);
 #elif SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_9_4
-                    if (!originalAmount)
+                    if (originalAmount <= 1)
                         return SPELL_AURA_PROC_FAILED;
                     basepoints[0] = rand_dither(0.2f * originalAmount);
 #else
-                    if (!amount)
+                    if (amount <= 1)
                         return SPELL_AURA_PROC_FAILED;
                     basepoints[0] = rand_dither(triggerAmount * amount / 100);
 #endif
