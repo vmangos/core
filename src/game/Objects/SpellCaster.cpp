@@ -207,7 +207,7 @@ SpellMissInfo SpellCaster::SpellHitResult(Unit* pVictim, SpellEntry const* pSpel
         if (reflectchance > 0 && roll_chance_i(reflectchance))
         {
             // Start triggers for remove charges if need (trigger only for victim, and mark as active spell)
-            ProcDamageAndSpell(ProcSystemArguments(pVictim, PROC_FLAG_NONE, PROC_FLAG_TAKE_HARMFUL_SPELL, PROC_EX_REFLECT, 1, 1, BASE_ATTACK, pSpellEntry));
+            ProcDamageAndSpell(ProcSystemArguments(pVictim, PROC_FLAG_NONE, PROC_FLAG_TAKE_HARMFUL_SPELL, PROC_EX_REFLECT, 1, 1, BASE_ATTACK, schoolMask, pSpellEntry));
             return SPELL_MISS_REFLECT;
         }
     }
@@ -236,9 +236,9 @@ SpellMissInfo SpellCaster::SpellHitResult(Unit* pVictim, SpellEntry const* pSpel
 }
 
 ProcSystemArguments::ProcSystemArguments(Unit* pVictim_, uint32 procFlagsAttacker_, uint32 procFlagsVictim_, uint32 procExtra_, uint32 amount_, uint32 originalAmount_, WeaponAttackType attType_,
-    SpellEntry const* procSpell_, Spell const* spell)
+    SpellSchoolMask schoolMask_, SpellEntry const* procSpell_, Spell const* spell)
     : pVictim(pVictim_), procFlagsAttacker(procFlagsAttacker_), procFlagsVictim(procFlagsVictim_), procExtra(procExtra_), amount(amount_), originalAmount(originalAmount_),
-    attType(attType_), schoolMask(spell ? spell->m_spellSchoolMask : SPELL_SCHOOL_MASK_NONE), procSpell(procSpell_), isSpellTriggeredByAuraOrItem(spell && (spell->IsTriggeredByAura() || spell->IsTriggered() && spell->IsCastByItem())), procTime(sWorld.GetGameTime())
+    attType(attType_), schoolMask(schoolMask_), procSpell(procSpell_), isSpellTriggeredByAuraOrItem(spell && (spell->IsTriggeredByAura() || spell->IsTriggered() && spell->IsCastByItem())), procTime(sWorld.GetGameTime())
 {
     if (spell)
         appliedSpellModifiers = spell->m_appliedMods;
@@ -271,17 +271,6 @@ void SpellCaster::ProcDamageAndSpell(ProcSystemArguments&& data)
 {
     if ((data.pVictim && !IsInMap(data.pVictim)) || !IsInWorld())
         return;
-
-    // We need to set school mask here in case of no spell.
-    if (data.schoolMask == SPELL_SCHOOL_MASK_NONE)
-    {
-        if (data.procSpell)
-            data.schoolMask = GetSchoolMask(data.procSpell->School);
-        else if (Unit* pUnit = ToUnit())
-            data.schoolMask = pUnit->GetWeaponDamageSchoolMask(data.attType);
-        else
-            data.schoolMask = GetMeleeDamageSchoolMask();
-    }
 
     if (!(data.procExtra & PROC_EX_CAST_END))
     {

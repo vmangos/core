@@ -172,7 +172,7 @@ enum HitInfo
 
 struct SubDamageInfo
 {
-    SpellSchoolMask damageSchoolMask = SPELL_SCHOOL_MASK_NORMAL;
+    SpellSchoolMask damageSchoolMask = SPELL_SCHOOL_MASK_NONE;
     uint32 damage = 0;
     uint32 absorb = 0;
     int32 resist = 0;
@@ -199,6 +199,14 @@ struct CalcDamageInfo
     uint32 procEx = 0;
     uint32 cleanDamage = 0;                        // Used only for rage calculation
     MeleeHitOutcome hitOutCome = MELEE_HIT_EVADE;  // TODO: remove this field (need use TargetState)
+
+    SpellSchoolMask GetTotalSchoolMask() const
+    {
+        uint32 dealtSchoolMask = SPELL_SCHOOL_MASK_NONE;
+        for (auto const& itr : subDamage)
+            dealtSchoolMask |= itr.damageSchoolMask;
+        return SpellSchoolMask(dealtSchoolMask);
+    }
 };
 
 // Spell damage info structure based on structure sending in SMSG_SPELLNONMELEEDAMAGELOG opcode

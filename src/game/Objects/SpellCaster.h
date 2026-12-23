@@ -264,7 +264,7 @@ struct ProcSystemArguments
     time_t procTime;
 
     explicit ProcSystemArguments(Unit* pVictim_, uint32 procFlagsAttacker_, uint32 procFlagsVictim_, uint32 procExtra_, uint32 amount_, uint32 originalAmount_, WeaponAttackType attType_ = BASE_ATTACK,
-        SpellEntry const* procSpell_ = nullptr, Spell const* spell = nullptr);
+        SpellSchoolMask schoolMask_ = SPELL_SCHOOL_MASK_NONE, SpellEntry const* procSpell_ = nullptr, Spell const* spell = nullptr);
 };
 
 // Needed because of SPELL_ATTR_EX3_INSTANT_TARGET_PROCS

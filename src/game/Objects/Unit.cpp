@@ -2268,7 +2268,7 @@ void Unit::AttackerStateUpdate(Unit* pVictim, WeaponAttackType attType, bool ext
     CalcDamageInfo damageInfo;
     CalculateMeleeDamage(pVictim, 0, &damageInfo, attType);
 
-    ProcDamageAndSpell(ProcSystemArguments(damageInfo.target, damageInfo.procAttacker, damageInfo.procVictim, damageInfo.procEx, damageInfo.totalDamage, damageInfo.totalDamage + damageInfo.totalAbsorb + damageInfo.totalResist, damageInfo.attackType));
+    ProcDamageAndSpell(ProcSystemArguments(damageInfo.target, damageInfo.procAttacker, damageInfo.procVictim, damageInfo.procEx, damageInfo.totalDamage, damageInfo.totalDamage + damageInfo.totalAbsorb + damageInfo.totalResist, damageInfo.attackType, damageInfo.GetTotalSchoolMask()));
 
     // Daze cast happens before SMSG_ATTACKERSTATEUPDATE in sniffs.
     RollDazeOutcome(&damageInfo);
@@ -8091,19 +8091,6 @@ float Unit::GetWeaponDamageRange(WeaponAttackType attType, WeaponDamageRange dam
         return 0.0f;
 
     return m_weaponDamage[attType][index].damage[damageRange];
-}
-
-SpellSchoolMask Unit::GetWeaponDamageSchoolMask(WeaponAttackType attType) const
-{
-    uint32 schoolMask = SPELL_SCHOOL_MASK_NONE;
-    for (auto const& itr : m_weaponDamage[attType])
-    {
-        if (itr.damage[0] || itr.damage[1])
-            schoolMask |= GetSchoolMask(itr.school);
-    }
-    if (schoolMask == SPELL_SCHOOL_MASK_NONE)
-        schoolMask = SPELL_SCHOOL_MASK_NORMAL;
-    return SpellSchoolMask(schoolMask);
 }
 
 void Unit::SetLevel(uint32 lvl)
