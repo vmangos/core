@@ -416,7 +416,7 @@ SpellProcEventTriggerCheck Unit::IsTriggeredAtSpellProcEvent(Unit* pVictim, Spel
 
     // Check spellProcEvent data requirements
     if (!SpellMgr::IsSpellProcEventCanTriggeredBy(spellProcEvent, EventProcFlag, procSpell, procFlag, procExtra, schoolMask))
-        return SPELL_PROC_TRIGGER_FAILED;     
+        return SPELL_PROC_TRIGGER_FAILED;
 
     // In most cases req get honor or XP from kill
     if ((EventProcFlag & PROC_FLAG_KILL) && IsPlayer())
@@ -894,6 +894,7 @@ SpellAuraProcResult Unit::HandleDummyAuraProc(Unit* pVictim, uint32 amount, uint
                     */
                     
 #if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_6_1
+                    float dmg = 0.0f;
                     if (procSpell && (procFlag & (PROC_FLAG_TAKE_HARMFUL_SPELL | PROC_FLAG_TAKE_HARMFUL_PERIODIC)))
                     {
                         for (uint8 effIdx = 0; effIdx < MAX_EFFECT_INDEX; ++effIdx)
@@ -901,12 +902,12 @@ SpellAuraProcResult Unit::HandleDummyAuraProc(Unit* pVictim, uint32 amount, uint
                             if (procSpell->Effect[effIdx] == SPELL_EFFECT_SCHOOL_DAMAGE ||
                                 procSpell->EffectApplyAuraName[effIdx] == SPELL_AURA_PERIODIC_DAMAGE)
                             {
-                                basepoints[0] = rand_dither(0.2f * pVictim->CalculateSpellEffectValue(this, procSpell, SpellEffectIndex(effIdx)));
+                                dmg = pVictim->CalculateSpellEffectValue(this, procSpell, SpellEffectIndex(effIdx));
                                 break;
                             }
                             else if (procSpell->Effect[effIdx] == SPELL_EFFECT_POWER_BURN)
                             {
-                                basepoints[0] = rand_dither(0.2f * pVictim->CalculateSpellEffectValue(this, procSpell, SpellEffectIndex(effIdx)) * procSpell->EffectMultipleValue[effIdx]);
+                                dmg = pVictim->CalculateSpellEffectValue(this, procSpell, SpellEffectIndex(effIdx)) * procSpell->EffectMultipleValue[effIdx];
                                 break;
                             }
                         }
@@ -925,14 +926,21 @@ SpellAuraProcResult Unit::HandleDummyAuraProc(Unit* pVictim, uint32 amount, uint
                         {
                             if (pVictim->GetWeaponDamageSchool(attType, dmgIdx) == SPELL_SCHOOL_SHADOW)
                             {
-                                basepoints[0] = rand_dither(0.2f * frand(pVictim->GetWeaponDamageRange(attType, MINDAMAGE, dmgIdx), pVictim->GetWeaponDamageRange(attType, MAXDAMAGE, dmgIdx)));
+                                dmg = frand(pVictim->GetWeaponDamageRange(attType, MINDAMAGE, dmgIdx), pVictim->GetWeaponDamageRange(attType, MAXDAMAGE, dmgIdx));
                                 break;
                             }
                         }
                     }
+                    if (!dmg)
+                        return SPELL_AURA_PROC_FAILED;
+                    basepoints[0] = rand_dither(0.2f * dmg);
 #elif SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_9_4
+                    if (!originalAmount)
+                        return SPELL_AURA_PROC_FAILED;
                     basepoints[0] = rand_dither(0.2f * originalAmount);
 #else
+                    if (!amount)
+                        return SPELL_AURA_PROC_FAILED;
                     basepoints[0] = rand_dither(triggerAmount * amount / 100);
 #endif
 
