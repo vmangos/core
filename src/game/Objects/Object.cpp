@@ -3700,7 +3700,7 @@ ReputationRank WorldObject::GetReactionTo(WorldObject const* target) const
         GetGuidValue(UNIT_FIELD_PERSUADED) == target->GetObjectGuid() &&
         HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PERSUADED) &&
         rank >= REP_UNFRIENDLY && rank < REP_HONORED &&
-        GetFactionEntry()->CanHaveReputation())
+        GetFactionEntry() && GetFactionEntry()->CanHaveReputation())
         return ReputationRank(rank + 1);
 
     return rank;
