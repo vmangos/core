@@ -105,6 +105,7 @@ enum ObjectDelayedAction
     OBJECT_DELAYED_MARK_CLIENT_UPDATE       = 0x1,
     OBJECT_DELAYED_ADD_TO_RELOCATED_LIST    = 0x2,
     OBJECT_DELAYED_ADD_TO_REMOVE_LIST       = 0x4,
+    OBJECT_DELAYED_MARK_MOVEMENT_UPDATE     = 0x8,
 };
 
 typedef void(*CreatureAiSetter) (Creature* pCreature);

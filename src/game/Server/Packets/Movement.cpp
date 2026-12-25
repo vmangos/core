@@ -63,9 +63,11 @@ void WorldPackets::Movement::MoveFlagChangeAck::ReadFromWorldPacket(WorldPacket&
     recv_data >> movementCounter;
 #endif
     recv_data >> movementInfo;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     uint32 applyInt;
     recv_data >> applyInt;
     apply = applyInt != 0u;
+#endif
 }
 
 void WorldPackets::Movement::MoveRootAck::ReadFromWorldPacket(WorldPacket& recv_data)

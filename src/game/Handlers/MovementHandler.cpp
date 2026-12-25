@@ -536,8 +536,6 @@ void WorldSession::HandleMovementFlagChangeToggleAck(WorldPackets::Movement::Mov
     uint32 movementCounter = 0;
 #endif
 
-    bool const applyReceived = packet.apply;
-
     Unit* pMover = GetMoverFromGuid(packet.guid);
     if (!pMover)
         return;
@@ -565,7 +563,13 @@ void WorldSession::HandleMovementFlagChangeToggleAck(WorldPackets::Movement::Mov
             return;
     }
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+    bool const applyReceived = packet.apply;
     if (!pMover->FindPendingMovementFlagChange(movementCounter, applyReceived, changeTypeReceived))
+#else
+    bool applyReceived;
+    if (!pMover->FindPendingMovementFlagChange(applyReceived, changeTypeReceived))
+#endif
     {
         sLog.Player(this, LOG_MOVEMENT, LOG_LVL_ERROR, "WorldSession::HandleMovementFlagChangeToggleAck: Client sent opcode %u with counter %u, but received data does not match pending change (current counter is %u).",
             opcode, movementCounter, pMover->GetMovementCounter());

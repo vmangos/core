@@ -34,19 +34,19 @@ OpcodesList const moveTypeToOpcode[MAX_MOVE_TYPE][3] =
     { SMSG_SPLINE_SET_SWIM_BACK_SPEED,   SMSG_FORCE_SWIM_BACK_SPEED_CHANGE,      MSG_MOVE_SET_SWIM_BACK_SPEED },
     { SMSG_SPLINE_SET_TURN_RATE,         SMSG_FORCE_TURN_RATE_CHANGE,            MSG_MOVE_SET_TURN_RATE },
 #elif SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
-    { MSG_MOVE_SET_WALK_SPEED,           SMSG_FORCE_WALK_SPEED_CHANGE,           MSG_MOVE_SET_WALK_SPEED },
-    { MSG_MOVE_SET_RUN_SPEED,            SMSG_FORCE_RUN_SPEED_CHANGE,            MSG_MOVE_SET_RUN_SPEED },
-    { MSG_MOVE_SET_RUN_BACK_SPEED,       SMSG_FORCE_RUN_BACK_SPEED_CHANGE,       MSG_MOVE_SET_RUN_BACK_SPEED },
-    { MSG_MOVE_SET_SWIM_SPEED,           SMSG_FORCE_SWIM_SPEED_CHANGE,           MSG_MOVE_SET_SWIM_SPEED },
-    { MSG_MOVE_SET_SWIM_BACK_SPEED,      SMSG_FORCE_SWIM_BACK_SPEED_CHANGE,      MSG_MOVE_SET_SWIM_BACK_SPEED },
-    { MSG_MOVE_SET_TURN_RATE,            SMSG_FORCE_TURN_RATE_CHANGE,            MSG_MOVE_SET_TURN_RATE },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_WALK_SPEED_CHANGE,           MSG_MOVE_SET_WALK_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_RUN_SPEED_CHANGE,            MSG_MOVE_SET_RUN_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_RUN_BACK_SPEED_CHANGE,       MSG_MOVE_SET_RUN_BACK_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_SWIM_SPEED_CHANGE,           MSG_MOVE_SET_SWIM_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_SWIM_BACK_SPEED_CHANGE,      MSG_MOVE_SET_SWIM_BACK_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_TURN_RATE_CHANGE,            MSG_MOVE_SET_TURN_RATE },
 #else
-    { MSG_MOVE_SET_WALK_SPEED,           MSG_NULL_ACTION,                        MSG_MOVE_SET_WALK_SPEED },
-    { MSG_MOVE_SET_RUN_SPEED,            SMSG_FORCE_RUN_SPEED_CHANGE,            MSG_MOVE_SET_RUN_SPEED },
-    { MSG_MOVE_SET_RUN_BACK_SPEED,       SMSG_FORCE_RUN_BACK_SPEED_CHANGE,       MSG_MOVE_SET_RUN_BACK_SPEED },
-    { MSG_MOVE_SET_SWIM_SPEED,           SMSG_FORCE_SWIM_SPEED_CHANGE,           MSG_MOVE_SET_SWIM_SPEED },
-    { MSG_MOVE_SET_SWIM_BACK_SPEED,      MSG_NULL_ACTION,                        MSG_MOVE_SET_SWIM_BACK_SPEED },
-    { MSG_MOVE_SET_TURN_RATE,            MSG_NULL_ACTION,                        MSG_MOVE_SET_TURN_RATE },
+    { MSG_NULL_ACTION,                   MSG_NULL_ACTION,                        MSG_MOVE_SET_WALK_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_RUN_SPEED_CHANGE,            MSG_MOVE_SET_RUN_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_RUN_BACK_SPEED_CHANGE,       MSG_MOVE_SET_RUN_BACK_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_SWIM_SPEED_CHANGE,           MSG_MOVE_SET_SWIM_SPEED },
+    { MSG_NULL_ACTION,                   MSG_NULL_ACTION,                        MSG_MOVE_SET_SWIM_BACK_SPEED },
+    { MSG_NULL_ACTION,                   MSG_NULL_ACTION,                        MSG_MOVE_SET_TURN_RATE },
 #endif
 };
 
@@ -150,11 +150,7 @@ void MovementPacketSender::SendSpeedChangeToObservers(Unit* unit, UnitMoveType m
         packet->speed = newSpeed;
         unit->SendMovementMessageToSet(std::move(packet), true, mover);
 #else
-        auto packet = std::make_unique<WorldPackets::Movement::MoveUpdateSpeed>(moveTypeToOpcode[mtype][0]);
-        packet->moverGuid = unit->GetObjectGuid();
-        packet->movementInfo = unit->m_movementInfo;
-        packet->speed = newSpeed;
-        unit->SendMovementMessageToSet(std::move(packet), true, mover);
+        unit->MarkForMovementUpdate();
 #endif
     }
 }
@@ -167,11 +163,16 @@ void MovementPacketSender::SendSpeedChangeToAll(Unit* unit, UnitMoveType mtype, 
     packet->speed = newRate * baseMoveSpeed[mtype];
     unit->SendMovementMessageToSet(std::move(packet), true);
 #else
-    auto packet = std::make_unique<WorldPackets::Movement::MoveUpdateSpeed>(moveTypeToOpcode[mtype][0]);
-    packet->moverGuid = unit->GetObjectGuid();
-    packet->movementInfo = unit->m_movementInfo;
-    packet->speed = newRate * baseMoveSpeed[mtype];
-    unit->SendMovementMessageToSet(std::move(packet), true);
+    unit->MarkForMovementUpdate();
+    if (Player* mover = unit->GetPlayerMovingMe())
+    {
+        auto packet = std::make_unique<WorldPackets::Movement::MoveUpdateSpeed>(moveTypeToOpcode[mtype][2]);
+        packet->moverGuid = unit->GetObjectGuid();
+        packet->movementInfo = unit->m_movementInfo;
+        packet->speed = newRate * baseMoveSpeed[mtype];
+        mover->GetCheatData()->LogMovementPacket(*packet);
+        mover->GetSession()->SendPacket(std::move(packet));
+    }
 #endif
 }
 
@@ -399,10 +400,15 @@ void MovementPacketSender::SendMovementFlagChangeToAll(Unit* unit, MovementFlags
     packet->moverGuid = unit->GetObjectGuid();
     unit->SendMovementMessageToSet(std::move(packet), true);
 #else
-    auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(opcode);
-    packet->moverGuid = unit->GetObjectGuid();
-    packet->movementInfo = unit->m_movementInfo;
-    unit->SendMovementMessageToSet(std::move(packet), true);
+    unit->MarkForMovementUpdate();
+    if (Player* mover = unit->GetPlayerMovingMe())
+    {
+        auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(opcode);
+        packet->moverGuid = unit->GetObjectGuid();
+        packet->movementInfo = unit->m_movementInfo;
+        mover->GetCheatData()->LogMovementPacket(*packet);
+        mover->GetSession()->SendPacket(std::move(packet));
+    }
 #endif
 }
 

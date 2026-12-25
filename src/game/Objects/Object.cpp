@@ -1006,6 +1006,7 @@ void Object::ClearUpdateMask(bool remove)
         m_objectUpdated = false;
     }
     m_delayedActions &= ~OBJECT_DELAYED_MARK_CLIENT_UPDATE;
+    m_delayedActions &= ~OBJECT_DELAYED_MARK_MOVEMENT_UPDATE;
 }
 
 bool Object::LoadValues(char const* data)
@@ -1405,6 +1406,9 @@ void Object::BuildUpdateDataForPlayer(Player* pl, UpdateDataMapType& update_play
     }
 
     BuildValuesUpdateBlockForPlayer(iter->second, iter->first);
+
+    if ((m_delayedActions & OBJECT_DELAYED_MARK_MOVEMENT_UPDATE) && this != iter->first)
+        BuildMovementUpdateBlock(iter->second);
 }
 
 void Object::AddToClientUpdateList()
