@@ -51,7 +51,7 @@ static bool ArePointOffsetsInRange(Vector3 const* path, uint32 start, uint32 las
     return true;
 }
 
-int32 PacketBuilder::GetLastPointInPacket(MoveSpline const& move_spline, int32 firstPoint)
+int PacketBuilder::GetLastPointInPacket(MoveSpline const& move_spline, int firstPoint)
 {
     Spline<int32> const& spline = move_spline.spline;
     int32 const maxPointsPerPacket = sWorld.getConfig(CONFIG_UINT32_MAX_POINTS_PER_MVT_PACKET);
