@@ -303,14 +303,61 @@ void Object::SendForcedObjectUpdate()
         itr.second.Send(itr.first->GetSession());
 }
 
-void Object::BuildMovementUpdateBlock(UpdateData& data, uint8 flags) const
+// Movement info, speeds and spline of a unit. Same structure in create and movement update blocks.
+static void WriteUnitMovement(Object const* object, ByteBuffer& data)
 {
-    ByteBuffer& buf = data.AddUpdateBlockAndGetBuffer(GetObjectGuid().IsTransport() || GetObjectGuid().IsMOTransport());
+    WorldObject const* wobject = object->ToWorldObject();
+    MovementInfo m = wobject ? wobject->m_movementInfo : MovementInfo();
+    if (!m.ctime)
+    {
+        m.stime = WorldTimer::getMSTime() + 1000;
+        if (object->GetObjectGuid().IsTransport() || object->GetObjectGuid().IsMOTransport())
+        {
+            GameObject const* go = static_cast<GameObject const*>(object);
+            m.ChangePosition(go->GetStationaryX(), go->GetStationaryY(), go->GetStationaryZ(), go->GetStationaryO());
+        }
+        else if (wobject)
+            m.ChangePosition(wobject->GetPositionX(), wobject->GetPositionY(), wobject->GetPositionZ(), wobject->GetOrientation());
+    }
+    if (object->IsCreature())
+        m.moveFlags = m.moveFlags & ~MOVEFLAG_ROOT;
+    data << m;
+
+    if (Unit const* unit = object->ToUnit())
+    {
+        data << float(unit->GetSpeed(MOVE_WALK));
+        data << float(unit->GetSpeed(MOVE_RUN));
+        data << float(unit->GetSpeed(MOVE_RUN_BACK));
+        data << float(unit->GetSpeed(MOVE_SWIM));
+        data << float(unit->GetSpeed(MOVE_SWIM_BACK));
+        data << float(unit->GetSpeed(MOVE_TURN_RATE));
+        // Send current movement informations
+        if (unit->m_movementInfo.moveFlags & MOVEFLAG_SPLINE_ENABLED)
+            Movement::PacketBuilder::WriteCreate(*(unit->movespline), data);
+    }
+    else
+        for (int i = 0; i < MAX_MOVE_TYPE; ++i)
+            data << float(1.0f);
+}
+
+// Must not be sent in a packet that has the transport flag set. The client goes through the blocks
+// twice in that case, and the first time it skips 8 bytes for the guid here even though it is packed.
+void Object::BuildMovementUpdateBlock(UpdateData& data) const
+{
+    Unit const* unit = ToUnit();
+    ASSERT(unit); // client does not check the object type
+
+    ByteBuffer& buf = data.AddUpdateBlockAndGetBuffer(false);
 
     buf << uint8(UPDATETYPE_MOVEMENT);
-    buf << GetObjectGuid();
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+    buf << GetPackGUID();
+#else
+    buf << GetGUID();
+#endif
 
-    BuildMovementUpdate(&buf, flags);
+    // Unlike in create blocks there are no update flags here.
+    WriteUnitMovement(unit, buf);
 }
 
 void Object::BuildCreateUpdateBlockForPlayer(UpdateData& data, Player* target) const
@@ -512,32 +559,7 @@ void Object::BuildMovementUpdate(ByteBuffer* data, uint8 updateFlags) const
     {
         Unit const* unit = ToUnit();
         ASSERT(unit);
-        WorldObject const* wobject = (WorldObject*)this;
-        MovementInfo m = wobject->m_movementInfo;
-        if (!m.ctime)
-        {
-            m.stime = WorldTimer::getMSTime() + 1000;
-            m.ChangePosition(wobject->GetPositionX(), wobject->GetPositionY(), wobject->GetPositionZ(), wobject->GetOrientation());
-        }
-        if (unit->ToCreature())
-            m.moveFlags = m.moveFlags & ~MOVEFLAG_ROOT;
-        *data << m;
-
-        if (unit)
-        {
-            *data << float(unit->GetSpeed(MOVE_WALK));
-            *data << float(unit->GetSpeed(MOVE_RUN));
-            *data << float(unit->GetSpeed(MOVE_RUN_BACK));
-            *data << float(unit->GetSpeed(MOVE_SWIM));
-            *data << float(unit->GetSpeed(MOVE_SWIM_BACK));
-            *data << float(unit->GetSpeed(MOVE_TURN_RATE));
-            // Send current movement informations
-            if (unit->m_movementInfo.moveFlags & MOVEFLAG_SPLINE_ENABLED)
-                Movement::PacketBuilder::WriteCreate(*(unit->movespline), *data);
-        }
-        else
-            for (int i = 0; i < MAX_MOVE_TYPE; ++i)
-                *data << float(1.0f);
+        WriteUnitMovement(unit, *data);
     }
     else
     {
@@ -597,38 +619,7 @@ void Object::BuildMovementUpdate(ByteBuffer* data, uint8 updateFlags) const
             *data << uint32(sWorld.GetCurrentMSTime());
     }
 #else
-    WorldObject const* wobject = ToWorldObject();
-    MovementInfo m = wobject ? wobject->m_movementInfo : MovementInfo();
-    if (!m.ctime)
-    {
-        m.stime = WorldTimer::getMSTime() + 1000;
-        if (updateFlags & UPDATEFLAG_TRANSPORT)
-        {
-            GameObject const* go = static_cast<GameObject const*>(wobject);
-            m.ChangePosition(go->GetStationaryX(), go->GetStationaryY(), go->GetStationaryZ(), go->GetStationaryO());
-        }
-        else if (wobject)
-            m.ChangePosition(wobject->GetPositionX(), wobject->GetPositionY(), wobject->GetPositionZ(), wobject->GetOrientation());
-    }
-    if (IsCreature())
-        m.moveFlags = m.moveFlags & ~MOVEFLAG_ROOT;
-    *data << m;
-
-    if (Unit const* unit = ToUnit())
-    {
-        *data << float(unit->GetSpeed(MOVE_WALK));
-        *data << float(unit->GetSpeed(MOVE_RUN));
-        *data << float(unit->GetSpeed(MOVE_RUN_BACK));
-        *data << float(unit->GetSpeed(MOVE_SWIM));
-        *data << float(unit->GetSpeed(MOVE_SWIM_BACK));
-        *data << float(unit->GetSpeed(MOVE_TURN_RATE));
-        // Send current movement informations
-        if (unit->m_movementInfo.moveFlags & MOVEFLAG_SPLINE_ENABLED)
-            Movement::PacketBuilder::WriteCreate(*(unit->movespline), *data);
-    }
-    else
-        for (int i = 0; i < MAX_MOVE_TYPE; ++i)
-            *data << float(1.0f);
+    WriteUnitMovement(this, *data);
 #endif
 }
 
