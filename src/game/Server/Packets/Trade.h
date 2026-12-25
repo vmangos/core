@@ -48,6 +48,9 @@ namespace WorldPackets { namespace Trade
     class AcceptTrade final : public ClientPacket
     {
     public:
+        // 1 from TRADE_STATUS_OPEN_WINDOW, then the state index of the last partner-side SMSG_TRADE_STATUS_EXTENDED
+        uint32 stateIndex = 0;
+
         explicit AcceptTrade() : ClientPacket(CMSG_ACCEPT_TRADE) {}
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };

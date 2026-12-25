@@ -26,8 +26,7 @@ void WorldPackets::Trade::ClearTradeItem::ReadFromWorldPacket(WorldPacket& recv_
 
 void WorldPackets::Trade::AcceptTrade::ReadFromWorldPacket(WorldPacket& recv_data)
 {
-    // some unused variable with is set to 1 when the player got TRADE_STATUS_OPEN_WINDOW at least once in this session
-    recv_data.read_skip<uint32>();
+    recv_data >> stateIndex;
 }
 
 size_t WorldPackets::Trade::TradeStatus::EstimateFinalSize() const

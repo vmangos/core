@@ -74,6 +74,7 @@ void TradeData::SetItem(TradeSlots slot, Item* item)
         return;
 
     m_items[slot] = itemGuid;
+    ++m_serverStateIndex;
 
     SetAccepted(false);
     GetTraderData()->SetAccepted(false);
@@ -97,6 +98,7 @@ void TradeData::SetSpell(uint32 spellId, Item* castItem /*= nullptr*/)
 
     m_spell = spellId;
     m_spellCastItem = itemGuid;
+    ++m_serverStateIndex;
 
     SetAccepted(false);
     GetTraderData()->SetAccepted(false);
@@ -111,6 +113,7 @@ void TradeData::SetMoney(uint32 money)
         return;
 
     m_money = money;
+    ++m_serverStateIndex;
 
     SetAccepted(false);
     GetTraderData()->SetAccepted(false);

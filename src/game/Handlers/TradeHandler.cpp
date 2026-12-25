@@ -57,8 +57,8 @@ void WorldSession::SendUpdateTrade(bool trader_state /*= true*/)
 
     auto packet = std::make_unique<WorldPackets::Trade::TradeStatusExtended>();
     packet->isTraderData = trader_state;                    // send trader or own trade windows state (last need for proper show spell apply to non-trade slot)
-    packet->ownOfferCounter = TRADE_SLOT_COUNT;
-    packet->stateIndex = TRADE_SLOT_COUNT;
+    packet->ownOfferCounter = view_trade->GetClientStateIndex();
+    packet->stateIndex = view_trade->GetServerStateIndex();
     packet->money = view_trade->GetMoney();
     packet->spellId = view_trade->GetSpell();
 
@@ -236,7 +236,7 @@ static void clearAcceptTradeMode(Item **myItems, Item **hisItems)
     }
 }
 
-void WorldSession::HandleAcceptTradeOpcode(WorldPackets::Trade::AcceptTrade const& /*packet*/)
+void WorldSession::HandleAcceptTradeOpcode(WorldPackets::Trade::AcceptTrade const& packet)
 {
     TradeData* my_trade = _player->m_trade;
     if (!my_trade)
@@ -256,6 +256,13 @@ void WorldSession::HandleAcceptTradeOpcode(WorldPackets::Trade::AcceptTrade cons
     TradeData* his_trade = trader->m_trade;
     if (!his_trade)
         return;
+
+    // the partner changed the offer after the state this accept was given for
+    if (packet.stateIndex != his_trade->GetServerStateIndex())
+    {
+        SendTradeStatus(TRADE_STATUS_BACK_TO_TRADE);
+        return;
+    }
 
     Item *myItems[TRADE_SLOT_TRADED_COUNT]  = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
     Item *hisItems[TRADE_SLOT_TRADED_COUNT] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
@@ -668,6 +675,7 @@ void WorldSession::HandleSetTradeGoldOpcode(WorldPackets::Trade::SetTradeGold co
     TradeData* my_trade = _player->GetTradeData();
     if (!my_trade || !my_trade->GetTrader())
         return;
+    my_trade->UpdateClientStateIndex();
     TradeData* his_trade = my_trade->GetTrader()->m_trade;
     if (!his_trade)
         return;
@@ -686,6 +694,7 @@ void WorldSession::HandleSetTradeItemOpcode(WorldPackets::Trade::SetTradeItem co
     TradeData* my_trade = _player->GetTradeData();
     if (!my_trade || !my_trade->GetTrader())
         return;
+    my_trade->UpdateClientStateIndex();
     TradeData* his_trade = my_trade->GetTrader()->m_trade;
     if (!his_trade)
         return;
@@ -731,6 +740,7 @@ void WorldSession::HandleClearTradeItemOpcode(WorldPackets::Trade::ClearTradeIte
     TradeData* my_trade = _player->GetTradeData();
     if (!my_trade || !my_trade->GetTrader())
         return;
+    my_trade->UpdateClientStateIndex();
     TradeData* his_trade = my_trade->GetTrader()->m_trade;
     if (!his_trade)
         return;
