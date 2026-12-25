@@ -7,6 +7,7 @@
 
 struct CreatureInfo;
 struct GameObjectInfo;
+struct NpcText;
 
 namespace WorldPackets { namespace Query
 {
