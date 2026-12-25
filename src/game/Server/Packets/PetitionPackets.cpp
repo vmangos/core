@@ -1,4 +1,4 @@
-#include "Petition.h"
+#include "PetitionPackets.h"
 
 void WorldPackets::Petition::PetitionShow::ReadFromWorldPacket(WorldPacket& recv_data)
 {

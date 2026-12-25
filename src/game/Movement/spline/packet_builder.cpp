@@ -18,7 +18,7 @@
 
 #include "packet_builder.h"
 #include "MoveSpline.h"
-#include "Packets/Movement.h"
+#include "Packets/MovementPackets.h"
 #include "WorldPacket.h"
 #include "World.h"
 

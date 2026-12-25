@@ -1,4 +1,4 @@
-#include "Combat.h"
+#include "CombatPackets.h"
 
 void WorldPackets::Combat::AttackSwing::ReadFromWorldPacket(WorldPacket& recv_data)
 {

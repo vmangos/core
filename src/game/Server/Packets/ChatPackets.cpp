@@ -1,4 +1,4 @@
-#include "Chat.h"
+#include "ChatPackets.h"
 
 void WorldPackets::Chat::ChatMessage::ReadFromWorldPacket(WorldPacket& recv_data)
 {

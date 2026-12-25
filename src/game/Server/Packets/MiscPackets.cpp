@@ -1,4 +1,4 @@
-#include "Misc.h"
+#include "MiscPackets.h"
 #include "SharedDefines.h"
 #include "SpellEntry.h"
 

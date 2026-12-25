@@ -13,7 +13,7 @@
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "Opcodes.h"
-#include "Packets/Misc.h"
+#include "Packets/MiscPackets.h"
 
 #include <fstream>
 

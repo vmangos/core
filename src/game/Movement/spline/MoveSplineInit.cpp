@@ -20,7 +20,7 @@
 #include "MoveSpline.h"
 #include "packet_builder.h"
 #include "Opcodes.h"
-#include "Packets/Movement.h"
+#include "Packets/MovementPackets.h"
 #include "WorldPacket.h"
 #include "Unit.h"
 #include "Transport.h"

@@ -1,4 +1,4 @@
-#include "Auth.h"
+#include "AuthPackets.h"
 #include "SharedDefines.h"
 
 size_t WorldPackets::Auth::AuthChallenge::EstimateFinalSize() const

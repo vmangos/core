@@ -1,4 +1,4 @@
-#include "Item.h"
+#include "ItemPackets.h"
 #include "ItemDefines.h"
 #include "ItemPrototype.h"
 #include "ObjectMgr.h"

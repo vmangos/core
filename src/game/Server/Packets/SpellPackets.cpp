@@ -1,4 +1,4 @@
-#include "Spell.h"
+#include "SpellPackets.h"
 #include "Spells/Spell.h"
 #include "SpellDefines.h"
 #include "SpellAuraDefines.h"

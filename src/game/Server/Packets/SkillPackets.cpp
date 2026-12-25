@@ -1,4 +1,4 @@
-#include "Skill.h"
+#include "SkillPackets.h"
 
 void WorldPackets::Skill::LearnTalent::ReadFromWorldPacket(WorldPacket& recv_data)
 {

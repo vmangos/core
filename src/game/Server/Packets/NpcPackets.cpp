@@ -1,4 +1,4 @@
-#include "Npc.h"
+#include "NpcPackets.h"
 
 void WorldPackets::Npc::GossipHello::ReadFromWorldPacket(WorldPacket& recv_data)
 {

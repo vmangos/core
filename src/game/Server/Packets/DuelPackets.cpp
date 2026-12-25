@@ -1,4 +1,4 @@
-#include "Duel.h"
+#include "DuelPackets.h"
 
 void WorldPackets::Duel::DuelAccepted::ReadFromWorldPacket(WorldPacket& recv_data)
 {

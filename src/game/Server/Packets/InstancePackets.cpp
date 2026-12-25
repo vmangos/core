@@ -1,4 +1,4 @@
-#include "Instance.h"
+#include "InstancePackets.h"
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
 size_t WorldPackets::Instance::InstanceReset::EstimateFinalSize() const

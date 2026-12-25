@@ -25,7 +25,7 @@
 #include <memory>
 #include "ByteBuffer.h"
 #include "ObjectGuid.h"
-#include "Packets/ObjectUpdate.h"
+#include "Packets/ObjectUpdatePackets.h"
 
 using UpdatePacket = WorldPackets::ObjectUpdate::UpdateObject::UpdatePacket;
 

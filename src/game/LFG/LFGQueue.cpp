@@ -23,7 +23,7 @@
 #include "Player.h"
 #include "ObjectMgr.h"
 #include "Group.h"
-#include "Server/Packets/Misc.h"
+#include "Server/Packets/MiscPackets.h"
 
 #include <array>
 

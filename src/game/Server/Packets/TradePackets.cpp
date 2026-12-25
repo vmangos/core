@@ -1,4 +1,4 @@
-#include "Trade.h"
+#include "TradePackets.h"
 
 #include "SharedDefines.h"
 

@@ -1,4 +1,4 @@
-#include "Warden.h"
+#include "WardenPackets.h"
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
 void WorldPackets::Warden::WardenData::ReadFromWorldPacket(WorldPacket& recv_data)

@@ -1,4 +1,4 @@
-#include "AuctionHouse.h"
+#include "AuctionHousePackets.h"
 #include "AuctionHouseMgr.h"
 #include "SharedDefines.h"
 

@@ -1,4 +1,4 @@
-#include "Guild.h"
+#include "GuildPackets.h"
 
 void WorldPackets::Guild::GuildCreate::ReadFromWorldPacket(WorldPacket& recv_data)
 {

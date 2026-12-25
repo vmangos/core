@@ -22,7 +22,7 @@
 #include "AddonHandler.h"
 #include "Database/DatabaseEnv.h"
 #include "Opcodes.h"
-#include "Packets/Misc.h"
+#include "Packets/MiscPackets.h"
 #include "WorldPacket.h"
 #include "Log.h"
 #include "Policies/SingletonImp.h"

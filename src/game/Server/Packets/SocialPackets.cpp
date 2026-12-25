@@ -1,4 +1,4 @@
-#include "Social.h"
+#include "SocialPackets.h"
 
 size_t WorldPackets::Social::FriendList::EstimateFinalSize() const
 {

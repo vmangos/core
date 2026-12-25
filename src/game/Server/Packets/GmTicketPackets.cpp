@@ -1,4 +1,4 @@
-#include "GmTicket.h"
+#include "GmTicketPackets.h"
 
 #include "GMTicketMgr.h"
 

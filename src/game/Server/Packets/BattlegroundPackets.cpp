@@ -1,4 +1,4 @@
-#include "Battleground.h"
+#include "BattlegroundPackets.h"
 #include "BattleGroundDefines.h"
 
 void WorldPackets::Battleground::BattlefieldListRequest::ReadFromWorldPacket(WorldPacket& recv_data)

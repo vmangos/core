@@ -196,35 +196,35 @@ set (game_SRCS
     PlayerBots/PlayerBotAI.cpp
     PlayerBots/PlayerBotMgr.cpp
     Server/Protocol/Opcodes.cpp
-    Server/Packets/Battleground.cpp
-    Server/Packets/AuctionHouse.cpp
-    Server/Packets/Auth.cpp
-    Server/Packets/Channel.cpp
-    Server/Packets/Character.cpp
-    Server/Packets/Chat.cpp
-    Server/Packets/Combat.cpp
-    Server/Packets/Duel.cpp
-    Server/Packets/GmTicket.cpp
-    Server/Packets/Group.cpp
-    Server/Packets/Guild.cpp
-    Server/Packets/Instance.cpp
-    Server/Packets/Item.cpp
-    Server/Packets/Loot.cpp
-    Server/Packets/Mail.cpp
-    Server/Packets/Misc.cpp
-    Server/Packets/Movement.cpp
-    Server/Packets/Npc.cpp
-    Server/Packets/ObjectUpdate.cpp
-    Server/Packets/Pet.cpp
-    Server/Packets/Petition.cpp
-    Server/Packets/Query.cpp
-    Server/Packets/Quest.cpp
-    Server/Packets/Skill.cpp
-    Server/Packets/Social.cpp
-    Server/Packets/Spell.cpp
-    Server/Packets/Taxi.cpp
-    Server/Packets/Trade.cpp
-    Server/Packets/Warden.cpp
+    Server/Packets/BattlegroundPackets.cpp
+    Server/Packets/AuctionHousePackets.cpp
+    Server/Packets/AuthPackets.cpp
+    Server/Packets/ChannelPackets.cpp
+    Server/Packets/CharacterPackets.cpp
+    Server/Packets/ChatPackets.cpp
+    Server/Packets/CombatPackets.cpp
+    Server/Packets/DuelPackets.cpp
+    Server/Packets/GmTicketPackets.cpp
+    Server/Packets/GroupPackets.cpp
+    Server/Packets/GuildPackets.cpp
+    Server/Packets/InstancePackets.cpp
+    Server/Packets/ItemPackets.cpp
+    Server/Packets/LootPackets.cpp
+    Server/Packets/MailPackets.cpp
+    Server/Packets/MiscPackets.cpp
+    Server/Packets/MovementPackets.cpp
+    Server/Packets/NpcPackets.cpp
+    Server/Packets/ObjectUpdatePackets.cpp
+    Server/Packets/PetPackets.cpp
+    Server/Packets/PetitionPackets.cpp
+    Server/Packets/QueryPackets.cpp
+    Server/Packets/QuestPackets.cpp
+    Server/Packets/SkillPackets.cpp
+    Server/Packets/SocialPackets.cpp
+    Server/Packets/SpellPackets.cpp
+    Server/Packets/TaxiPackets.cpp
+    Server/Packets/TradePackets.cpp
+    Server/Packets/WardenPackets.cpp
     Server/WorldSession.cpp
     Server/WorldSocket.cpp
     Server/WorldSocketMgr.cpp
@@ -452,35 +452,35 @@ set (game_SRCS
     Server/Protocol/Opcodes.h
     Server/Protocol/Opcodes_active.h
     Server/Packet.h
-    Server/Packets/Battleground.h
-    Server/Packets/AuctionHouse.h
-    Server/Packets/Auth.h
-    Server/Packets/Channel.h
-    Server/Packets/Character.h
-    Server/Packets/Chat.h
-    Server/Packets/Combat.h
-    Server/Packets/Duel.h
-    Server/Packets/GmTicket.h
-    Server/Packets/Group.h
-    Server/Packets/Guild.h
-    Server/Packets/Instance.h
-    Server/Packets/Item.h
-    Server/Packets/Loot.h
-    Server/Packets/Mail.h
-    Server/Packets/Misc.h
-    Server/Packets/Movement.h
-    Server/Packets/Npc.h
-    Server/Packets/ObjectUpdate.h
-    Server/Packets/Pet.h
-    Server/Packets/Petition.h
-    Server/Packets/Query.h
-    Server/Packets/Quest.h
-    Server/Packets/Skill.h
-    Server/Packets/Social.h
-    Server/Packets/Spell.h
-    Server/Packets/Taxi.h
-    Server/Packets/Trade.h
-    Server/Packets/Warden.h
+    Server/Packets/BattlegroundPackets.h
+    Server/Packets/AuctionHousePackets.h
+    Server/Packets/AuthPackets.h
+    Server/Packets/ChannelPackets.h
+    Server/Packets/CharacterPackets.h
+    Server/Packets/ChatPackets.h
+    Server/Packets/CombatPackets.h
+    Server/Packets/DuelPackets.h
+    Server/Packets/GmTicketPackets.h
+    Server/Packets/GroupPackets.h
+    Server/Packets/GuildPackets.h
+    Server/Packets/InstancePackets.h
+    Server/Packets/ItemPackets.h
+    Server/Packets/LootPackets.h
+    Server/Packets/MailPackets.h
+    Server/Packets/MiscPackets.h
+    Server/Packets/MovementPackets.h
+    Server/Packets/NpcPackets.h
+    Server/Packets/ObjectUpdatePackets.h
+    Server/Packets/PetPackets.h
+    Server/Packets/PetitionPackets.h
+    Server/Packets/QueryPackets.h
+    Server/Packets/QuestPackets.h
+    Server/Packets/SkillPackets.h
+    Server/Packets/SocialPackets.h
+    Server/Packets/SpellPackets.h
+    Server/Packets/TaxiPackets.h
+    Server/Packets/TradePackets.h
+    Server/Packets/WardenPackets.h
     Server/WorldPacket.h
     Server/WorldSession.h
     Server/WorldSocket.h

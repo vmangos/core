@@ -1,4 +1,4 @@
-#include "Quest.h"
+#include "QuestPackets.h"
 
 #include "ObjectMgr.h"
 #include "QuestDef.h"

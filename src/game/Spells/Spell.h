@@ -30,7 +30,7 @@
 #include "Object.h"
 #include "Player.h"
 #include "SpellCastTargetsInfo.h"
-#include "Packets/Spell.h"
+#include "Packets/SpellPackets.h"
 #include <vector>
 #include <memory>
 

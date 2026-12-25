@@ -1,4 +1,4 @@
-#include "Loot.h"
+#include "LootPackets.h"
 #include "LootMgr.h"
 #include "ObjectMgr.h"
 

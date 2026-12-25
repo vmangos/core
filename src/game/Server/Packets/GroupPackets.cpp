@@ -1,4 +1,4 @@
-#include "Group.h"
+#include "GroupPackets.h"
 #include "Group/Group.h"
 #include "SpellAuraDefines.h"
 

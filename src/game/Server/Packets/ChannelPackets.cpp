@@ -1,4 +1,4 @@
-#include "Channel.h"
+#include "ChannelPackets.h"
 #include "Chat/Channel.h"
 
 void WorldPackets::Channel::JoinChannel::ReadFromWorldPacket(WorldPacket& recv_data)

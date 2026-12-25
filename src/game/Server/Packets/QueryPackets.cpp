@@ -1,4 +1,4 @@
-#include "Query.h"
+#include "QueryPackets.h"
 #include "ObjectMgr.h"
 
 void WorldPackets::Query::QueryPlayerName::ReadFromWorldPacket(WorldPacket& recv_data)

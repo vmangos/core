@@ -1,4 +1,4 @@
-#include "Mail.h"
+#include "MailPackets.h"
 #include "Mail/Mail.h"
 
 void WorldPackets::Mail::SendMail::ReadFromWorldPacket(WorldPacket& recv_data)

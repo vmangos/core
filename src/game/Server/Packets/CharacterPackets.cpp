@@ -1,4 +1,4 @@
-#include "Character.h"
+#include "CharacterPackets.h"
 #include "SharedDefines.h"
 
 void WorldPackets::Character::CharCreate::ReadFromWorldPacket(WorldPacket& recv_data)

@@ -1,4 +1,4 @@
-#include "Pet.h"
+#include "PetPackets.h"
 
 void WorldPackets::Pet::QueryPetName::ReadFromWorldPacket(WorldPacket& recv_data)
 {

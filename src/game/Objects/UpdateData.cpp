@@ -21,7 +21,7 @@
 
 #include "Common.h"
 #include "UpdateData.h"
-#include "Packets/Movement.h"
+#include "Packets/MovementPackets.h"
 #include "ByteBuffer.h"
 #include "WorldPacket.h"
 #include "Log.h"
