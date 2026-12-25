@@ -518,7 +518,7 @@ void WorldSession::HandleBuybackItem(WorldPackets::Item::BuybackItem const& pack
     uint32 price = _player->GetBuyBackItemPrice(slot);
     if (_player->GetMoney() < price)
     {
-        _player->SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, pCreature, pItem->GetEntry(), 0);
+        _player->SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, pCreature, 0, 0);
         return;
     }
 

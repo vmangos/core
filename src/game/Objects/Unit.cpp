@@ -5186,7 +5186,8 @@ void Unit::SendEnvironmentalDamageLog(uint8 type, uint32 damage, uint32 absorb, 
 
 uint32 Unit::GetSpellRank(SpellEntry const* spellInfo) const
 {
-    uint32 spellRank = GetLevel();
+    // A skill value like the one of players, the callers divide it by 5
+    uint32 spellRank = GetLevel() * 5;
     if (spellInfo->maxLevel > 0 && spellRank >= spellInfo->maxLevel * 5)
         spellRank = spellInfo->maxLevel * 5;
     return spellRank;

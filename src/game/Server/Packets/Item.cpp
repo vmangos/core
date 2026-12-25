@@ -265,14 +265,14 @@ void WorldPackets::Item::ListInventoryResponse::AppendBodyTo(ByteBuffer& buffer)
 size_t WorldPackets::Item::BuyFailed::EstimateFinalSize() const
 {
     return sizeof(vendorGuid) +
-           sizeof(itemEntry) +
+           sizeof(vendorSlot) +
            sizeof(reason);
 }
 
 void WorldPackets::Item::BuyFailed::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << vendorGuid;
-    buffer << itemEntry;
+    buffer << vendorSlot;
     buffer << reason;
 }
 
@@ -382,8 +382,8 @@ void WorldPackets::Item::ItemCooldown::AppendBodyTo(ByteBuffer& buffer) const
 
 size_t WorldPackets::Item::EnchantmentLog::EstimateFinalSize() const
 {
-    return sizeof(casterGuid) +
-           sizeof(ownerGuid) +
+    return sizeof(ownerGuid) +
+           sizeof(casterGuid) +
            sizeof(itemEntry) +
            sizeof(spellId) +
            sizeof(uint8) /*showAffiliation*/;
@@ -391,8 +391,8 @@ size_t WorldPackets::Item::EnchantmentLog::EstimateFinalSize() const
 
 void WorldPackets::Item::EnchantmentLog::AppendBodyTo(ByteBuffer& buffer) const
 {
-    buffer << casterGuid;
     buffer << ownerGuid;
+    buffer << casterGuid;
     buffer << itemEntry;
     buffer << spellId;
     buffer << uint8(showAffiliation ? 1 : 0);

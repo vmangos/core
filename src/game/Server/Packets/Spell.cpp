@@ -554,6 +554,9 @@ void WorldPackets::Spell::SpellLogExecute::AppendBodyTo(ByteBuffer& buffer) cons
                 case SPELL_EFFECT_OPEN_LOCK:
                 case SPELL_EFFECT_OPEN_LOCK_ITEM:
                 case SPELL_EFFECT_DISMISS_PET:
+                    buffer << info.targetGuid;
+                    break;
+                // The client reads no data for these effects, a guid here shifts the next effect block.
                 case SPELL_EFFECT_TRANS_DOOR:
                 case SPELL_EFFECT_SUMMON:
                 case SPELL_EFFECT_SUMMON_PET:
@@ -572,7 +575,6 @@ void WorldPackets::Spell::SpellLogExecute::AppendBodyTo(ByteBuffer& buffer) cons
                 case SPELL_EFFECT_SUMMON_OBJECT_SLOT3:
                 case SPELL_EFFECT_SUMMON_OBJECT_SLOT4:
                 case SPELL_EFFECT_SUMMON_DEMON:
-                    buffer << info.targetGuid;
                     break;
                 // Every effect that can add execute log info is handled above.
                 // Bailing out here would send a half written effect block.

@@ -41,7 +41,11 @@ GossipMenu::~GossipMenu()
 
 void GossipMenu::AddMenuItem(uint8 Icon, std::string const& Message, uint32 dtSender, uint32 dtAction, std::string const& BoxMessage, bool Coded)
 {
-    MANGOS_ASSERT(m_gItems.size() <= GOSSIP_MAX_MENU_ITEMS);
+    if (m_gItems.size() >= GOSSIP_MAX_MENU_ITEMS)
+    {
+        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "GossipMenu::AddMenuItem: menu %u has more than %u options, '%s' is not shown", m_gMenuId, GOSSIP_MAX_MENU_ITEMS, Message.c_str());
+        return;
+    }
 
     GossipMenuItem gItem;
 
@@ -274,7 +278,11 @@ void QuestMenu::AddMenuItem(uint32 QuestId, uint8 Icon)
     if (!qinfo)
         return;
 
-    MANGOS_ASSERT(m_qItems.size() <= GOSSIP_MAX_MENU_ITEMS);
+    if (m_qItems.size() >= GOSSIP_MAX_MENU_QUESTS)
+    {
+        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "QuestMenu::AddMenuItem: more than %u quests, quest %u is not shown", GOSSIP_MAX_MENU_QUESTS, QuestId);
+        return;
+    }
 
     QuestMenuItem qItem;
 

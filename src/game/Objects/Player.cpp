@@ -11581,11 +11581,11 @@ void Player::SendOpenContainer(ObjectGuid itemGuid) const
     GetSession()->SendPacket(std::move(packet));
 }
 
-void Player::SendBuyError(BuyResult msg, Creature const* pCreature, uint32 item, uint32 /*param*/) const
+void Player::SendBuyError(BuyResult msg, Creature const* pCreature, uint32 vendorSlot, uint32 /*param*/) const
 {
     auto packet = std::make_unique<WorldPackets::Item::BuyFailed>();
     packet->vendorGuid = pCreature ? pCreature->GetObjectGuid() : ObjectGuid();
-    packet->itemEntry = item;
+    packet->vendorSlot = vendorSlot;
     packet->reason = msg;
     GetSession()->SendPacket(std::move(packet));
 }
@@ -18425,7 +18425,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
     ItemPrototype const* pProto = sObjectMgr.GetItemPrototype(item);
     if (!pProto)
     {
-        SendBuyError(BUY_ERR_CANT_FIND_ITEM, nullptr, item, 0);
+        SendBuyError(BUY_ERR_CANT_FIND_ITEM, nullptr, 0, 0);
         return false;
     }
 
@@ -18433,7 +18433,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
     if (!pCreature)
     {
         sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: BuyItemFromVendor - %s not found or you can't interact with him.", vendorGuid.GetString().c_str());
-        SendBuyError(BUY_ERR_DISTANCE_TOO_FAR, nullptr, item, 0);
+        SendBuyError(BUY_ERR_DISTANCE_TOO_FAR, nullptr, 0, 0);
         return false;
     }
 
@@ -18442,7 +18442,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
 
     if ((!vItems || vItems->Empty()) && (!tItems || tItems->Empty()))
     {
-        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, item, 0);
+        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, 0, 0);
         return false;
     }
 
@@ -18459,15 +18459,26 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
 
     if (vendorslot >= vCount + tCount)
     {
-        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, item, 0);
+        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, 0, 0);
         return false;
     }
 
     VendorItem const* crItem = vendorslot < vCount ? vItems->GetItem(vendorslot) : tItems->GetItem(vendorslot - vCount);
     if (!crItem || crItem->item != item || !IsVendorItemVisible(pCreature, crItem, pProto))
     {
-        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, item, 0);
+        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, 0, 0);
         return false;
+    }
+
+    // SMSG_LIST_INVENTORY numbers only visible rows. Report that same
+    // compact slot so the client updates the right item.
+    uint32 clientVendorSlot = 0;
+    for (size_t i = 0; i <= vendorslot; ++i)
+    {
+        VendorItem const* listedItem = i < vCount ? vItems->GetItem(i) : tItems->GetItem(i - vCount);
+        ItemPrototype const* listedProto = listedItem ? sObjectMgr.GetItemPrototype(listedItem->item) : nullptr;
+        if (IsVendorItemVisible(pCreature, listedItem, listedProto))
+            ++clientVendorSlot;
     }
 
     uint32 totalCount = pProto->BuyCount * count;
@@ -18475,9 +18486,11 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
     // check current item amount if it limited
     if (crItem->maxcount != 0)
     {
-        if (pCreature->GetVendorItemCurrentCount(crItem) < totalCount)
+        uint32 const currentCount = pCreature->GetVendorItemCurrentCount(crItem);
+        if (currentCount < totalCount)
         {
-            SendBuyError(BUY_ERR_ITEM_ALREADY_SOLD, pCreature, item, 0);
+            // Same message, but only BUY_ERR_ITEM_ALREADY_SOLD sets the shown stock to 0
+            SendBuyError(currentCount ? BUY_ERR_ITEM_SOLD_OUT : BUY_ERR_ITEM_ALREADY_SOLD, pCreature, clientVendorSlot, 0);
             return false;
         }
     }
@@ -18488,7 +18501,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
 
     if (uint32(GetReputationRank(reqFaction)) < pProto->RequiredReputationRank)
     {
-        SendBuyError(BUY_ERR_REPUTATION_REQUIRE, pCreature, item, 0);
+        SendBuyError(BUY_ERR_REPUTATION_REQUIRE, pCreature, clientVendorSlot, 0);
         return false;
     }
 
@@ -18497,7 +18510,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
     // do not check level requirement for normal items (PvP related bonus items is another case)
     if (pProto->RequiredHonorRank && (playerRank < (uint8)pProto->RequiredHonorRank || GetLevel() < pProto->RequiredLevel))
     {
-        SendBuyError(BUY_ERR_RANK_REQUIRE, pCreature, item, 0);
+        SendBuyError(BUY_ERR_RANK_REQUIRE, pCreature, clientVendorSlot, 0);
         return false;
     }
 
@@ -18509,7 +18522,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
 
     if (GetMoney() < price)
     {
-        SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, pCreature, item, 0);
+        SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, pCreature, clientVendorSlot, 0);
         return false;
     }
 
@@ -18576,17 +18589,6 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
         return false;
 
     uint32 new_count = pCreature->UpdateVendorItemCurrentCount(crItem, totalCount);
-
-    // SMSG_LIST_INVENTORY numbers only visible rows. Report that same
-    // compact slot so the client updates the item it just purchased.
-    uint32 clientVendorSlot = 0;
-    for (size_t i = 0; i <= vendorslot; ++i)
-    {
-        VendorItem const* listedItem = i < vCount ? vItems->GetItem(i) : tItems->GetItem(i - vCount);
-        ItemPrototype const* listedProto = listedItem ? sObjectMgr.GetItemPrototype(listedItem->item) : nullptr;
-        if (IsVendorItemVisible(pCreature, listedItem, listedProto))
-            ++clientVendorSlot;
-    }
 
     auto packet = std::make_unique<WorldPackets::Item::BuyItemResponse>();
     packet->vendorGuid = pCreature->GetObjectGuid();

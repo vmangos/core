@@ -321,7 +321,7 @@ namespace WorldPackets { namespace Item
     {
     public:
         ObjectGuid vendorGuid;
-        uint32 itemEntry = 0;
+        uint32 vendorSlot = 0; // row in SMSG_LIST_INVENTORY, from 1. Only read for BUY_ERR_ITEM_ALREADY_SOLD, sets its stock to 0
         uint8 reason = 0; // BuyResult enum value
 
         explicit BuyFailed() : ServerPacket(SMSG_BUY_FAILED) {}
@@ -405,8 +405,8 @@ namespace WorldPackets { namespace Item
     class EnchantmentLog final : public ServerPacket
     {
     public:
-        ObjectGuid casterGuid; // enchanter; empty means enchant has faded
         ObjectGuid ownerGuid;  // item owner
+        ObjectGuid casterGuid; // enchanter; empty means enchant has faded
         uint32 itemEntry = 0;
         uint32 spellId = 0;
         bool showAffiliation = false; // only used if casterGuid is not empty

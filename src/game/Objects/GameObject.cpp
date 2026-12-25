@@ -2642,17 +2642,14 @@ SpellEntry const* GameObject::GetSpellForLock(Player const* player) const
 
     for (uint8 i = 0; i < MAX_LOCK_CASE; ++i)
     {
-        if (!lock->Type[i])
-            continue;
-
         if (lock->Type[i] != LOCK_KEY_SKILL)
-            break;
+            continue;
 
         for (auto&& playerSpell : player->GetSpellMap())
             if (SpellEntry const* spellInfo = sSpellMgr.GetSpellEntry(playerSpell.first))
-                for (uint8 i = 0; i < MAX_EFFECT_INDEX; ++i)
-                    if (spellInfo->Effect[i] == SPELL_EFFECT_OPEN_LOCK && ((uint32)spellInfo->EffectMiscValue[i]) == lock->Index[i])
-                        if (player->CalculateSpellEffectValue(nullptr, spellInfo, SpellEffectIndex(i), nullptr) >= int32(lock->Skill[i]))
+                for (uint8 j = 0; j < MAX_EFFECT_INDEX; ++j)
+                    if (spellInfo->Effect[j] == SPELL_EFFECT_OPEN_LOCK && ((uint32)spellInfo->EffectMiscValue[j]) == lock->Index[i])
+                        if (player->CalculateSpellEffectValue(nullptr, spellInfo, SpellEffectIndex(j), nullptr) >= int32(lock->Skill[i]))
                             return spellInfo;
     }
 
