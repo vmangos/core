@@ -47,6 +47,33 @@ namespace WorldPackets { namespace Auth
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+    using AddonPublicKey = std::array<uint8, 256>;
+
+    struct AddonInfoEntry
+    {
+        uint8 status = 0; // AddonStatus
+        bool hasInfo = false; // the public key and revision are only sent if this is set
+        nonstd::optional<AddonPublicKey> publicKey;
+        uint32 revision = 0;
+        nonstd::optional<std::string> url; // max 0x100 bytes in the client, including null terminator
+    };
+
+    class AddonInfo final : public ServerPacket
+    {
+    public:
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_10_2
+        bool useDefaultPublicKey = false; // for addons without an own key
+        nonstd::optional<AddonPublicKey> defaultPublicKey; // only sent if the above is set, the client saves it and keeps the saved one if empty
+#endif
+        std::vector<AddonInfoEntry> addons; // in the order of CMSG_AUTH_SESSION, no count is sent
+
+        explicit AddonInfo() : ServerPacket(SMSG_ADDON_INFO) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
+
 }} // namespace WorldPackets::Auth
 
 #endif // MANGOS_PACKETS_AUTH_H

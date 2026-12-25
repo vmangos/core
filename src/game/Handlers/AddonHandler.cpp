@@ -22,7 +22,7 @@
 #include "AddonHandler.h"
 #include "Database/DatabaseEnv.h"
 #include "Opcodes.h"
-#include "Packets/MiscPackets.h"
+#include "Packets/AuthPackets.h"
 #include "WorldPacket.h"
 #include "Log.h"
 #include "Policies/SingletonImp.h"
@@ -82,7 +82,7 @@ bool AddonHandler::BuildAddonPacket(WorldPacket* sourcePacket, WorldPacket* targ
     if (!uncompress(const_cast<uint8*>(decompressedPacket.contents()), &addonRealSize, const_cast<uint8*>((*sourcePacket).contents() + currentPosition), (*sourcePacket).size() - currentPosition) != Z_OK)
     {
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
-        static constexpr WorldPackets::Misc::AddonPublicKey tdata =
+        static constexpr WorldPackets::Auth::AddonPublicKey tdata =
         {{
             0xC3, 0x5B, 0x50, 0x84, 0xB9, 0x3E, 0x32, 0x42, 0x8C, 0xD0, 0xC7, 0x48, 0xFA, 0x0E, 0x5D, 0x54,
             0x5A, 0xA3, 0x0E, 0x14, 0xBA, 0x9E, 0x0D, 0xB9, 0x5D, 0x8B, 0xEE, 0xB6, 0x84, 0x93, 0x45, 0x75,
@@ -103,7 +103,7 @@ bool AddonHandler::BuildAddonPacket(WorldPacket* sourcePacket, WorldPacket* targ
         }};
         static constexpr uint32 correctModulusCRC = 0x4C1C776D;
 
-        WorldPackets::Misc::AddonInfo packet;
+        WorldPackets::Auth::AddonInfo packet;
 
 #if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_10_2
         uint8 unknown0;
@@ -124,7 +124,7 @@ bool AddonHandler::BuildAddonPacket(WorldPacket* sourcePacket, WorldPacket* targ
 
             //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "ADDON: Name: %s Flags %u Modulus CRC: %u URL CRC %u", addonName.c_str(), flags, modulusCRC, urlCRC);
 
-            WorldPackets::Misc::AddonInfoEntry entry;
+            WorldPackets::Auth::AddonInfoEntry entry;
             if (addonName.find("Blizzard") != std::string::npos) // hide standard addons
             {
                 entry.status = ADDON_STATUS_HIDDEN;
