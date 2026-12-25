@@ -10760,6 +10760,8 @@ void Unit::UpdateSplineMovement(uint32 t_diff)
 
     movespline->updateState(t_diff);
     bool arrived = movespline->Finalized();
+    // The client replaces its path with the one of the packet, so a follow-up starts at the current segment
+    int32 const nextPoint = movespline->_currentSplineIdx() - movespline->_Spline().first() + 1;
 
     if (arrived)
     {
@@ -10768,11 +10770,16 @@ void Unit::UpdateSplineMovement(uint32 t_diff)
         if (HasPendingSplineDone() && !IsPlayer() && !GetPossessorGuid().IsPlayer())
             SetSplineDonePending(false);
     }
-    else if (!movespline->isCyclic() && movespline->getLastPointSent() >= 0 && movespline->getLastPointSent() < (movespline->currentPathIdx() + 3))
+    else if (!movespline->isCyclic() && movespline->getLastPointSent() >= 0 && movespline->getLastPointSent() < nextPoint + 2 &&
+        Movement::PacketBuilder::GetLastPointInPacket(*movespline, nextPoint) > movespline->getLastPointSent())
     {
-        auto packet = std::make_unique<WorldPackets::Movement::MonsterMove>(SMSG_MONSTER_MOVE);
+        // The points are relative to the transport, without it the client takes the unit off
+        GenericTransport* transport = GetTransport();
+        auto packet = std::make_unique<WorldPackets::Movement::MonsterMove>(transport ? SMSG_MONSTER_MOVE_TRANSPORT : SMSG_MONSTER_MOVE);
         packet->moverGuid = GetObjectGuid();
-        movespline->setLastPointSent(Movement::PacketBuilder::FillMonsterMove(*movespline, *packet, movespline->getLastPointSent() + 1));
+        if (transport)
+            packet->transportGuid = transport->GetObjectGuid();
+        movespline->setLastPointSent(Movement::PacketBuilder::FillMonsterMove(*movespline, *packet, nextPoint));
         SendMovementMessageToSet(std::move(packet), true);
     }
 

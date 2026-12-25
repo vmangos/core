@@ -34,12 +34,44 @@ inline void operator >> (ByteBuffer& b, Vector3& v)
     b >> v.x >> v.y >> v.z;
 }
 
+// Points are packed as offsets from the last point of the packet, in steps of 0.25: 11 signed bits for x and y, 10 for z
+static bool ArePointOffsetsInRange(Vector3 const* path, uint32 start, uint32 last)
+{
+    float constexpr maxOffsetXY = 255.75f;
+    float constexpr maxOffsetZ = 127.75f;
+
+    for (uint32 i = start; i < last; ++i)
+    {
+        Vector3 const offset = path[last] - path[i];
+        if (fabs(offset.x) > maxOffsetXY || fabs(offset.y) > maxOffsetXY || fabs(offset.z) > maxOffsetZ)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+int32 PacketBuilder::GetLastPointInPacket(MoveSpline const& move_spline, int32 firstPoint)
+{
+    Spline<int32> const& spline = move_spline.spline;
+    int32 const maxPointsPerPacket = sWorld.getConfig(CONFIG_UINT32_MAX_POINTS_PER_MVT_PACKET);
+    int32 lastPoint = std::min(spline.last() - spline.first(), firstPoint + maxPointsPerPacket);
+
+    // The rest of the path follows in the next packet
+    while (!ArePointOffsetsInRange(&spline.getPoint(spline.first()), firstPoint, lastPoint))
+    {
+        --lastPoint;
+    }
+    return lastPoint;
+}
+
 int PacketBuilder::FillMonsterMove(MoveSpline const& move_spline, WorldPackets::Movement::MonsterMove& packet, int firstPoint)
 {
     Spline<int32> const& spline = move_spline.spline;
     MoveSplineFlag splineflags = move_spline.splineflags;
 
-    packet.startPosition = spline.getPoint(spline.first());
+    // The client looks for its position on the path from here through the points, so this has to be the point before them
+    packet.startPosition = spline.getPoint(spline.first() + firstPoint - 1);
     packet.splineId = move_spline.GetId();
 
     switch (splineflags & MoveSplineFlag::Mask_Final_Facing)
@@ -82,23 +114,12 @@ int PacketBuilder::FillMonsterMove(MoveSpline const& move_spline, WorldPackets::
         return -1;
     }
 
-    uint32 maxPointsPerPacket = sWorld.getConfig(CONFIG_UINT32_MAX_POINTS_PER_MVT_PACKET);
-    uint32 start = firstPoint;
-    uint32 last_idx = spline.getPointCount() - 3;
-    int32 lastNode = -1;
-    if ((last_idx - start) > maxPointsPerPacket)
-    {
-        last_idx = start + maxPointsPerPacket;
-        lastNode = last_idx;
-    }
+    int32 const lastPoint = GetLastPointInPacket(move_spline, firstPoint);
+    for (int32 i = firstPoint; i <= lastPoint; ++i)
+        packet.points.push_back(spline.getPoint(spline.first() + i));
 
-    // point 1 is the start of the path
-    for (uint32 i = start; i <= last_idx; ++i)
-        packet.points.push_back(spline.getPoint(i + 1));
-
-    uint32 duration = move_spline.Duration(0, lastNode >= 0 ? lastNode : move_spline.CountSplinePoints());
-    packet.duration = duration - move_spline.time_passed;
-    return lastNode;
+    packet.duration = move_spline.Duration(0, spline.first() + lastPoint) - move_spline.time_passed;
+    return spline.first() + lastPoint < spline.last() ? lastPoint : -1;
 }
 
 void PacketBuilder::WriteCreate(MoveSpline const& move_spline, ByteBuffer& data)

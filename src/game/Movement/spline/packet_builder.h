@@ -31,6 +31,8 @@ namespace Movement
     {
         public:
 
+            // index of the last point that fits into a packet starting with firstPoint, point 0 is the start of the path
+            static int32 GetLastPointInPacket(MoveSpline const& mov, int32 firstPoint);
             // returns the index of the last added point, or -1 if the path is complete
             static int FillMonsterMove(MoveSpline const& mov, WorldPackets::Movement::MonsterMove& packet, int firstPoint = 1);
             static void WriteCreate(MoveSpline const& mov, ByteBuffer& data);
