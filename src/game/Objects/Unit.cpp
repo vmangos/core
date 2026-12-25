@@ -6729,6 +6729,19 @@ bool Unit::HasPendingMovementChange(MovementChangeType changeType) const
     }) != m_pendingMovementChanges.end();
 }
 
+// MOVEFLAG_ROOT only changes with the client's ack. A packet sent now reaches the client after the pending
+// changes, so the last of them decides.
+bool Unit::IsRootedAfterPendingChanges() const
+{
+    auto const lastRootChange = std::find_if(m_pendingMovementChanges.rbegin(), m_pendingMovementChanges.rend(),
+        [](PlayerMovementPendingChange const& pendingChange)
+    {
+        return pendingChange.movementChangeType == ROOT;
+    });
+
+    return lastRootChange != m_pendingMovementChanges.rend() ? lastRootChange->apply : IsRooted();
+}
+
 void Unit::ResolvePendingMovementChanges(bool sendToClient, bool includingTeleport)
 {
     while (!m_pendingMovementChanges.empty())
@@ -10053,6 +10066,10 @@ void Unit::KnockBackFrom(WorldObject const* target, float horizontalSpeed, float
 void Unit::KnockBack(float angle, float horizontalSpeed, float verticalSpeed)
 {
     if (HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_ROOT) || !movespline->Finalized())
+        return;
+
+    // Rooted without a unit state (logout timer): the client drops the knockback and never acks it
+    if (IsMovedByPlayer() && IsRootedAfterPendingChanges())
         return;
 
     InterruptNonMeleeSpells(false);
