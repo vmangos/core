@@ -7626,10 +7626,10 @@ void SpellAuraHolder::UpdateAuraDuration() const
 
     if (m_target->GetTypeId() == TYPEID_PLAYER)
     {
-        WorldPacket data(SMSG_UPDATE_AURA_DURATION, 5);
-        data << uint8(GetAuraSlot());
-        data << uint32(GetAuraDuration());
-        ((Player*)m_target)->SendDirectMessage(&data);
+        auto packet = std::make_unique<WorldPackets::Spell::UpdateAuraDuration>();
+        packet->auraSlot = GetAuraSlot();
+        packet->duration = GetAuraDuration();
+        ((Player*)m_target)->GetSession()->SendPacket(std::move(packet));
     }
 }
 

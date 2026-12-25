@@ -2,7 +2,9 @@
 #define MANGOS_PACKETS_CHAT_H
 
 #include "Packet.h"
+#include "ObjectGuid.h"
 #include "SharedDefines.h"
+#include <string>
 
 namespace WorldPackets { namespace Chat
 {
@@ -43,6 +45,27 @@ namespace WorldPackets { namespace Chat
         std::string name;
 
         explicit ChatPlayerNotFound() : ServerPacket(SMSG_CHAT_PLAYER_NOT_FOUND) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class ChatMessageNotification final : public ServerPacket
+    {
+    public:
+        uint8 type = 0; // ChatMsg
+        uint32 language = 0;
+        std::string message;
+        uint8 chatTag = 0; // PlayerChatTag
+
+        // Which of the fields below are sent depends on the type.
+        ObjectGuid speechBubbleGuid; // unit that shows the speech bubble, only SAY, PARTY, YELL, MONSTER_SAY and MONSTER_YELL
+        ObjectGuid senderGuid;       // author of the message, not sent for monster and raid boss types
+        std::string senderName;      // only monster and raid boss types
+        ObjectGuid targetGuid;       // only monster and raid boss types
+        std::string channelName;     // only CHANNEL, max 0x80 bytes in the client, including null terminator
+        uint32 channelRank = 0;      // only CHANNEL after 1.5.1, honor rank of the author
+
+        explicit ChatMessageNotification() : ServerPacket(SMSG_MESSAGECHAT) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };

@@ -3,8 +3,11 @@
 
 #include "Packet.h"
 #include "ObjectGuid.h"
+#include "nonstd/expected.hpp"
 #include <string>
 #include <vector>
+
+struct ItemPrototype;
 
 namespace WorldPackets { namespace Item
 {
@@ -255,6 +258,17 @@ namespace WorldPackets { namespace Item
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    class ItemTimeUpdate final : public ServerPacket
+    {
+    public:
+        ObjectGuid itemGuid;
+        uint32 duration = 0; // remaining time in seconds
+
+        explicit ItemTimeUpdate() : ServerPacket(SMSG_ITEM_TIME_UPDATE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
     class ItemEnchantTimeUpdate final : public ServerPacket
     {
     public:
@@ -276,6 +290,29 @@ namespace WorldPackets { namespace Item
         ObjectGuid itemGuid; // guid of the container to open in the UI
 
         explicit OpenContainer() : ServerPacket(SMSG_OPEN_CONTAINER) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    struct ListInventoryItem
+    {
+        uint32 index = 0; // starts at 1
+        uint32 itemId = 0;
+        uint32 displayId = 0;
+        uint32 currentStock = 0; // 0xFFFFFFFF = unlimited
+        uint32 price = 0;
+        uint32 maxDurability = 0;
+        uint32 buyCount = 0;
+    };
+
+    class ListInventoryResponse final : public ServerPacket
+    {
+    public:
+        ObjectGuid vendorGuid;
+        std::vector<ListInventoryItem> items; // max 128 in the client
+        uint8 emptyReason = 0; // only sent if there are no items: 0 = no inventory, 1 = vendor dislikes you, 2 = too far away, 3 = vendor is dead, 4 = you are dead
+
+        explicit ListInventoryResponse() : ServerPacket(SMSG_LIST_INVENTORY) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
@@ -375,6 +412,17 @@ namespace WorldPackets { namespace Item
         bool showAffiliation = false; // only used if casterGuid is not empty
 
         explicit EnchantmentLog() : ServerPacket(SMSG_ENCHANTMENTLOG) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class ItemQuerySingleResponse final : public ServerPacket
+    {
+    public:
+        int sessionDbLocaleIndex = -1;
+        nonstd::expected<ItemPrototype const*, uint32> maybeItemPrototype = nonstd::make_unexpected(uint32(0)); // item prototype OR if not found, the queried entry id
+
+        explicit ItemQuerySingleResponse() : ServerPacket(SMSG_ITEM_QUERY_SINGLE_RESPONSE) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };

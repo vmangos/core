@@ -3,6 +3,7 @@
 
 #include "Packet.h"
 #include "ObjectGuid.h"
+#include <array>
 #include <string>
 #include <vector>
 
@@ -159,6 +160,50 @@ namespace WorldPackets { namespace Npc
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    struct GossipMessageOption
+    {
+        uint32 index = 0;
+        uint8 icon = 0;
+        bool isCoded = false; // shows a popup box to enter a password, only sent after 1.5.1
+        std::string message;  // max 0x800 bytes in the client, including null terminator
+    };
+
+    struct GossipMessageQuest
+    {
+        uint32 questId = 0;
+        uint32 icon = 0;
+        uint32 level = 0;
+        std::string title; // max 0x200 bytes in the client, including null terminator
+    };
+
+    class GossipMessage final : public ServerPacket
+    {
+    public:
+        ObjectGuid npcGuid; // can also be a game object or an item
+        uint32 textId = 0;
+        std::vector<GossipMessageOption> options; // max 15 in the client
+        std::vector<GossipMessageQuest> quests;   // max 32 in the client
+
+        explicit GossipMessage() : ServerPacket(SMSG_GOSSIP_MESSAGE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class GossipPoi final : public ServerPacket
+    {
+    public:
+        uint32 flags = 0;
+        float x = 0.0f;
+        float y = 0.0f;
+        uint32 icon = 0;
+        uint32 data = 0;  // importance
+        std::string name; // max 0x40 bytes in the client, including null terminator
+
+        explicit GossipPoi() : ServerPacket(SMSG_GOSSIP_POI) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
     class ShowBank final : public ServerPacket
     {
     public:
@@ -169,12 +214,60 @@ namespace WorldPackets { namespace Npc
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    struct StabledPet
+    {
+        uint32 petNumber = 0;
+        uint32 creatureEntry = 0;
+        uint32 level = 0;
+        std::string name; // max 0x50 bytes in the client, including null terminator
+        uint32 loyaltyLevel = 0;
+        uint8 slot = 0; // 1 = current pet, 2 and higher = stable slots
+    };
+
+    class ListStabledPetsResponse final : public ServerPacket
+    {
+    public:
+        ObjectGuid stableMasterGuid;
+        uint8 stableSlots = 0; // number of bought slots
+        std::vector<StabledPet> pets;
+
+        explicit ListStabledPetsResponse() : ServerPacket(MSG_LIST_STABLED_PETS) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
     class StableResult final : public ServerPacket
     {
     public:
         uint8 result = 0;
 
         explicit StableResult() : ServerPacket(SMSG_STABLE_RESULT) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    struct TrainerListSpell
+    {
+        uint32 spellId = 0;
+        uint8 state = 0; // 0 = available, 1 = unavailable, 2 = already known
+        uint32 moneyCost = 0;
+        uint32 characterPointCost1 = 0;
+        uint32 characterPointCost2 = 0; // learning is confirmed in a dialog if set
+        uint8 requiredLevel = 0;
+        uint32 requiredSkill = 0;
+        uint32 requiredSkillValue = 0;
+        std::array<uint32, 3> requiredSpells = {}; // 0 if unused
+    };
+
+    class TrainerListResponse final : public ServerPacket
+    {
+    public:
+        ObjectGuid trainerGuid;
+        uint32 trainerType = 0;
+        std::vector<TrainerListSpell> spells;
+        std::string greeting; // max 0x200 bytes in the client, including null terminator
+
+        explicit TrainerListResponse() : ServerPacket(SMSG_TRAINER_LIST) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
@@ -208,6 +301,16 @@ namespace WorldPackets { namespace Npc
         ObjectGuid tabardVendorNpcGuid;
 
         explicit TabardVendorActivateResponse() : ServerPacket(MSG_TABARDVENDOR_ACTIVATE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class SpiritHealerConfirm final : public ServerPacket
+    {
+    public:
+        ObjectGuid spiritHealerGuid;
+
+        explicit SpiritHealerConfirm() : ServerPacket(SMSG_SPIRIT_HEALER_CONFIRM) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };

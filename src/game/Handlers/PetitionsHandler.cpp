@@ -134,6 +134,22 @@ void WorldSession::HandlePetitionBuyOpcode(WorldPackets::Petition::PetitionBuy c
     _player->SaveInventoryAndGoldToDB();
 }
 
+static std::unique_ptr<ServerPacket> BuildPetitionSignaturesPacket(Petition const* petition, ObjectGuid itemGuid, ObjectGuid ownerGuid)
+{
+    auto packet = std::make_unique<WorldPackets::Petition::PetitionShowSignaturesResponse>();
+    packet->itemGuid = itemGuid;
+    packet->ownerGuid = ownerGuid;
+    packet->petitionId = petition->GetId();
+    packet->signatures.reserve(petition->GetSignatureCount());
+    for (auto const signature : petition->GetSignatureList())
+    {
+        WorldPackets::Petition::PetitionSignatureEntry entry;
+        entry.signerGuid = signature->GetSignatureGuid();
+        packet->signatures.push_back(entry);
+    }
+    return packet;
+}
+
 void WorldSession::HandlePetitionShowSignOpcode(WorldPackets::Petition::PetitionShowSignatures const& packet)
 {
     // if guild petition and has guild => error, return;
@@ -155,17 +171,7 @@ void WorldSession::HandlePetitionShowSignOpcode(WorldPackets::Petition::Petition
         return;
     }
 
-    uint8 signs = petition->GetSignatureCount();
-
-    WorldPacket data(SMSG_PETITION_SHOW_SIGNATURES, (8 + 8 + 4 + 1 + signs * 12));
-    data << packet.itemGuid;                        // item guid
-    data << _player->GetObjectGuid();               // owner guid
-    data << petitionGuid;                           // petition guid
-    data << signs;                                  // sign's count
-
-    petition->BuildSignatureData(data);
-
-    SendPacket(&data);
+    SendPacket(BuildPetitionSignaturesPacket(petition, packet.itemGuid, _player->GetObjectGuid()));
 }
 
 void WorldSession::HandlePetitionQueryOpcode(WorldPackets::Petition::QueryPetition const& packet)
@@ -392,18 +398,8 @@ void WorldSession::HandleOfferPetitionOpcode(WorldPackets::Petition::OfferPetiti
 
     sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "OFFER PETITION: petition %u to %s", petitionGuid, player->GetName());
 
-    // Get petition signs count
-    uint8 signs = petition->GetSignatureCount();
-
     // Send response
-    WorldPacket data(SMSG_PETITION_SHOW_SIGNATURES, (8 + 8 + 4 + 1 + signs * 12));
-    data << charter->GetObjectGuid();                       // item guid
-    data << _player->GetObjectGuid();                       // owner guid
-    data << uint32(petitionGuid);                           // petition guid
-    data << uint8(signs);                                   // sign's count
-
-    petition->BuildSignatureData(data);
-    player->GetSession()->SendPacket(&data);
+    player->GetSession()->SendPacket(BuildPetitionSignaturesPacket(petition, charter->GetObjectGuid(), _player->GetObjectGuid()));
 }
 
 void WorldSession::HandleTurnInPetitionOpcode(WorldPackets::Petition::TurnInPetition const& packet)

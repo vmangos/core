@@ -86,6 +86,16 @@ namespace WorldPackets { namespace Character
     };
     // --- Server Packets ---
 
+    class CharEnumResponse final : public ServerPacket
+    {
+    public:
+        std::vector<CharEnumData> characters; // max 10 in the client
+
+        explicit CharEnumResponse() : ServerPacket(SMSG_CHAR_ENUM) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
     class CharCreateResponse final : public ServerPacket
     {
     public:

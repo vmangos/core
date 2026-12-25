@@ -2,6 +2,9 @@
 #define MANGOS_PACKETS_CHANNEL_H
 
 #include "Packet.h"
+#include "ObjectGuid.h"
+#include <string>
+#include <vector>
 
 namespace WorldPackets { namespace Channel
 {
@@ -164,13 +167,41 @@ namespace WorldPackets { namespace Channel
     class ChannelNotify final : public ServerPacket
     {
     public:
-        uint8 type = 0;
+        uint8 type = 0; // ChatNotify enum value
         std::string channelName;
+
+        // Which of the fields below are sent depends on the type.
+        ObjectGuid playerGuid;    // player the notice is about
+        ObjectGuid sourceGuid;    // player who kicked, banned or unbanned
+        std::string playerName;
+        uint32 channelFlags = 0;  // ChannelFlags
+        std::string topic;        // shown in chat after joining, optional
+        uint8 oldMemberFlags = 0; // ChannelMemberFlags before the change
+        uint8 newMemberFlags = 0; // ChannelMemberFlags after the change
 
         explicit ChannelNotify() : ServerPacket(SMSG_CHANNEL_NOTIFY) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
+
+    struct ChannelListMember
+    {
+        ObjectGuid guid;
+        uint8 flags = 0; // ChannelMemberFlags
+    };
+
+    class ChannelListResponse final : public ServerPacket
+    {
+    public:
+        std::string channelName;
+        uint8 channelFlags = 0; // ChannelFlags
+        std::vector<ChannelListMember> members;
+
+        explicit ChannelListResponse() : ServerPacket(SMSG_CHANNEL_LIST) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
 }} // namespace WorldPackets::Channel
 
 #endif // MANGOS_PACKETS_CHANNEL_H

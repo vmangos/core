@@ -516,14 +516,10 @@ void Unit::SendHeartBeat(bool includingSelf)
 void Unit::SendMovementPacket(uint16 opcode, bool includingSelf)
 {
     m_movementInfo.SetAsServerSide();
-    WorldPacket data(opcode);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << GetPackGUID();
-#else
-    data << GetGUID();
-#endif
-    data << m_movementInfo;
-    SendMovementMessageToSet(std::move(data), includingSelf);
+    auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(opcode);
+    packet->moverGuid = GetObjectGuid();
+    packet->movementInfo = m_movementInfo;
+    SendMovementMessageToSet(std::move(packet), includingSelf);
 }
 
 void Unit::ResetAttackTimer(WeaponAttackType type)
@@ -4210,48 +4206,43 @@ void Unit::SendPeriodicAuraLog(SpellPeriodicAuraLogInfo const* pInfo, AuraType a
     Modifier* mod = aura->GetModifier();
     AuraType auraType = auraTypeOverride ? auraTypeOverride : mod->m_auraname;
 
-    WorldPacket data(SMSG_PERIODICAURALOG, 30);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << aura->GetTarget()->GetPackGUID();
-    data << aura->GetRealCasterGuid().WriteAsPacked();
-#else
-    data << aura->GetTarget()->GetGUID();
-    data << aura->GetCasterGuid().GetRawValue();
-#endif
-    data << uint32(aura->GetId());                          // spellId
-    data << uint32(1);                                      // count
-    data << uint32(auraType);                               // auraId
+    WorldPackets::Spell::PeriodicAuraLogEffect effect;
+    effect.auraType = auraType;
+    effect.amount = pInfo->damage;
     switch (auraType)
     {
         case SPELL_AURA_PERIODIC_DAMAGE:
         case SPELL_AURA_PERIODIC_DAMAGE_PERCENT:
-            data << uint32(pInfo->damage);                  // damage
-            data << uint32(aura->GetSpellProto()->School);
-            data << uint32(pInfo->absorb);                  // absorb
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
-            data << int32(pInfo->resist);                   // resist
-#endif
+            effect.school = aura->GetSpellProto()->School;
+            effect.absorb = pInfo->absorb;
+            effect.resist = pInfo->resist;
             break;
         case SPELL_AURA_PERIODIC_HEAL:
         case SPELL_AURA_OBS_MOD_HEALTH:
-            data << uint32(pInfo->damage);                  // damage
             break;
         case SPELL_AURA_OBS_MOD_MANA:
         case SPELL_AURA_PERIODIC_ENERGIZE:
-            data << uint32(mod->m_miscvalue);               // power type
-            data << uint32(pInfo->damage);                  // damage
+            effect.powerType = mod->m_miscvalue;
             break;
         case SPELL_AURA_PERIODIC_MANA_LEECH:
-            data << uint32(mod->m_miscvalue);               // power type
-            data << uint32(pInfo->damage);                  // amount
-            data << float(pInfo->multiplier);               // gain multiplier
+            effect.powerType = mod->m_miscvalue;
+            effect.multiplier = pInfo->multiplier;
             break;
         default:
             sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Unit::SendPeriodicAuraLog: unknown aura %u", uint32(auraType));
             return;
     }
 
-    aura->GetTarget()->SendObjectMessageToSet(&data, true);
+    auto packet = std::make_unique<WorldPackets::Spell::PeriodicAuraLog>();
+    packet->targetGuid = aura->GetTarget()->GetObjectGuid();
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+    packet->casterGuid = aura->GetRealCasterGuid();
+#else
+    packet->casterGuid = aura->GetCasterGuid();
+#endif
+    packet->spellId = aura->GetId();
+    packet->effects.push_back(effect);
+    aura->GetTarget()->SendObjectMessageToSet(std::move(packet), true);
 }
 
 class RemovedSpellData
@@ -9949,14 +9940,10 @@ void Unit::NearLandTo(float x, float y, float z, float orientation)
     m_movementInfo.ChangePosition(x, y, z, orientation);
     m_movementInfo.SetAsServerSide();
 
-    WorldPacket data(MSG_MOVE_FALL_LAND, 41);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << GetPackGUID();
-#else
-    data << GetGUID();
-#endif
-    data << m_movementInfo;
-    SendMovementMessageToSet(std::move(data), true);
+    auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(MSG_MOVE_FALL_LAND);
+    packet->moverGuid = GetObjectGuid();
+    packet->movementInfo = m_movementInfo;
+    SendMovementMessageToSet(std::move(packet), true);
     TeleportPositionRelocation(x, y, z, orientation);
     DisableSpline();
 }
@@ -10765,14 +10752,10 @@ void Unit::UpdateSplineMovement(uint32 t_diff)
     }
     else if (!movespline->isCyclic() && movespline->getLastPointSent() >= 0 && movespline->getLastPointSent() < (movespline->currentPathIdx() + 3))
     {
-        WorldPacket data(SMSG_MONSTER_MOVE, 64);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-        data << GetPackGUID();
-#else
-        data << GetGUID();
-#endif
-        movespline->setLastPointSent(Movement::PacketBuilder::WriteMonsterMove(*movespline, data, movespline->getLastPointSent() + 1));
-        SendMovementMessageToSet(std::move(data), true);
+        auto packet = std::make_unique<WorldPackets::Movement::MonsterMove>(SMSG_MONSTER_MOVE);
+        packet->moverGuid = GetObjectGuid();
+        movespline->setLastPointSent(Movement::PacketBuilder::FillMonsterMove(*movespline, *packet, movespline->getLastPointSent() + 1));
+        SendMovementMessageToSet(std::move(packet), true);
     }
 
     Movement::Location loc = movespline->ComputePosition();
@@ -10832,27 +10815,14 @@ void Unit::DisableSpline()
 
 void Unit::SendSpellGo(Unit* target, uint32 spellId) const
 {
-    SpellCastTargets targets;
-    targets.setUnitTarget(target);
-
-    WorldPacket data(SMSG_SPELL_GO, 53);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << GetPackGUID();
-    data << GetPackGUID();
-#else
-    data << GetGUID();
-    data << GetGUID();
-#endif
-    data << uint32(spellId);
-    data << uint16(CAST_FLAG_UNKNOWN9);
-
-    //WriteSpellGoTargets(&data);
-    data << uint8(1);
-    data << target->GetObjectGuid();
-    data << uint8(0);
-
-    data << targets;
-    SendMessageToSet(&data, true);
+    auto packet = std::make_unique<WorldPackets::Spell::SpellGo>();
+    packet->casterGuid = GetObjectGuid();
+    packet->unitCasterGuid = GetObjectGuid();
+    packet->spellId = spellId;
+    packet->castFlags = CAST_FLAG_UNKNOWN9;
+    packet->hitTargets.push_back(target->GetObjectGuid());
+    packet->targets.setUnitTarget(target);
+    SendMessageToSet(std::move(packet), true);
 }
 
 void Unit::SendPlaySpellVisualKit(uint32 id) const

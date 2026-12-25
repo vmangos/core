@@ -158,9 +158,7 @@ void WorldSession::HandleCorpseQueryOpcode(NullClientPacket const& /*packet*/)
 
     if (!corpse)
     {
-        WorldPacket data(MSG_CORPSE_QUERY, 1);
-        data << uint8(0);                                   // corpse not found
-        SendPacket(&data);
+        SendPacket(std::make_unique<WorldPackets::Query::CorpseQueryResponse>()); // corpse not found
         return;
     }
 
@@ -190,72 +188,22 @@ void WorldSession::HandleCorpseQueryOpcode(NullClientPacket const& /*packet*/)
         }
     }
 
-    WorldPacket data(MSG_CORPSE_QUERY, 1 + (5 * 4));
-    data << uint8(1);                                       // corpse found
-    data << int32(mapid);
-    data << float(x);
-    data << float(y);
-    data << float(z);
-    data << uint32(corpsemapid);
-    SendPacket(&data);
+    auto response = std::make_unique<WorldPackets::Query::CorpseQueryResponse>();
+    response->found = true;
+    response->mapId = mapid;
+    response->x = x;
+    response->y = y;
+    response->z = z;
+    response->corpseMapId = corpsemapid;
+    SendPacket(std::move(response));
 }
 
 void WorldSession::HandleNpcTextQueryOpcode(WorldPackets::Npc::NpcTextQuery const& packet)
 {
-    NpcText const* pGossip = sObjectMgr.GetNpcText(packet.textID);
-
     auto response = std::make_unique<WorldPackets::Query::NpcTextUpdate>();
     response->textId = packet.textID;
-
-    if (!pGossip)
-    {
-        for (uint32 i = 0; i < 8; ++i)
-        {
-            response->options[i].probability = 0.0f;
-            response->options[i].maleText = "Greetings $N";
-            response->options[i].femaleText = "Greetings $N";
-        }
-    }
-    else
-    {
-        int loc_idx = GetSessionDbLocaleIndex();
-        for (int i = 0; i < 8; ++i)
-        {
-            BroadcastText const* bct = sObjectMgr.GetBroadcastTextLocale(pGossip->Options[i].BroadcastTextID);
-            if (bct)
-            {
-                std::string const& maleText = bct->GetText(loc_idx, GENDER_MALE, true);
-                std::string const& femaleText = bct->GetText(loc_idx, GENDER_FEMALE, true);
-
-                response->options[i].probability = pGossip->Options[i].Probability;
-
-                if (maleText.empty())
-                    response->options[i].maleText = femaleText;
-                else
-                    response->options[i].maleText = maleText;
-
-                if (femaleText.empty())
-                    response->options[i].femaleText = maleText;
-                else
-                    response->options[i].femaleText = femaleText;
-
-                response->options[i].language = bct->languageId;
-
-                response->options[i].emoteDelay1 = bct->emoteDelay1;
-                response->options[i].emote1 = bct->emoteId1;
-                response->options[i].emoteDelay2 = bct->emoteDelay2;
-                response->options[i].emote2 = bct->emoteId2;
-                response->options[i].emoteDelay3 = bct->emoteDelay3;
-                response->options[i].emote3 = bct->emoteId3;
-            }
-            else
-            {
-                response->options[i].probability = 0.0f;
-                response->options[i].maleText = "Greetings $N";
-                response->options[i].femaleText = "Greetings $N";
-            }
-        }
-    }
+    response->pNpcText = sObjectMgr.GetNpcText(packet.textID);
+    response->sessionDbLocaleIndex = GetSessionDbLocaleIndex();
 
     SendPacket(std::move(response));
 }

@@ -74,6 +74,39 @@ namespace WorldPackets { namespace Trade
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    struct TradeWindowItem
+    {
+        uint8 slot = 0;
+        uint32 itemId = 0;
+        uint32 displayId = 0;
+        uint32 stackCount = 0;
+        uint32 isWrapped = 0; // hides the stats and shows the gift creator
+        ObjectGuid giftCreatorGuid;
+        uint32 enchantmentId = 0;
+        ObjectGuid creatorGuid;
+        int32 spellCharges = 0;
+        uint32 suffixFactor = 0;
+        int32 randomPropertyId = 0;
+        uint32 lockId = 0;
+        uint32 maxDurability = 0;
+        uint32 durability = 0;
+    };
+
+    class TradeStatusExtended final : public ServerPacket
+    {
+    public:
+        bool isTraderData = false;    // true = offer of the trade partner, false = own offer
+        uint32 ownOfferCounter = 0;   // the client ignores the own offer if this is lower than its count of money and item changes
+        uint32 stateIndex = 0;        // the one from the partner's offer is sent back in CMSG_ACCEPT_TRADE
+        uint32 money = 0;
+        uint32 spellId = 0;           // spell cast on the item in the lowest slot
+        std::vector<TradeWindowItem> items; // no count is sent, the client reads until the end of the packet
+
+        explicit TradeStatusExtended() : ServerPacket(SMSG_TRADE_STATUS_EXTENDED) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
 }} // namespace WorldPackets::Trade
 
 #endif // MANGOS_PACKETS_TRADE_H

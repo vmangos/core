@@ -1,6 +1,9 @@
 #include "Item.h"
 #include "ItemDefines.h"
+#include "ItemPrototype.h"
+#include "ObjectMgr.h"
 #include "SpellEntry.h"
+#include "SpellMgr.h"
 
 void WorldPackets::Item::QueryItem::ReadFromWorldPacket(WorldPacket& recv_data)
 {
@@ -180,6 +183,18 @@ void WorldPackets::Item::ReadItemFailed::AppendBodyTo(ByteBuffer& buffer) const
     buffer << itemGuid;
 }
 
+size_t WorldPackets::Item::ItemTimeUpdate::EstimateFinalSize() const
+{
+    return sizeof(itemGuid) +
+           sizeof(duration);
+}
+
+void WorldPackets::Item::ItemTimeUpdate::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << itemGuid;
+    buffer << duration;
+}
+
 size_t WorldPackets::Item::ItemEnchantTimeUpdate::EstimateFinalSize() const
 {
     return sizeof(itemGuid) +
@@ -209,6 +224,42 @@ size_t WorldPackets::Item::OpenContainer::EstimateFinalSize() const
 void WorldPackets::Item::OpenContainer::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << itemGuid;
+}
+
+size_t WorldPackets::Item::ListInventoryResponse::EstimateFinalSize() const
+{
+    return sizeof(vendorGuid) +
+           sizeof(uint8) + /*items count*/
+           sizeof(emptyReason) +
+           items.size() * (sizeof(ListInventoryItem::index) +
+                           sizeof(ListInventoryItem::itemId) +
+                           sizeof(ListInventoryItem::displayId) +
+                           sizeof(ListInventoryItem::currentStock) +
+                           sizeof(ListInventoryItem::price) +
+                           sizeof(ListInventoryItem::maxDurability) +
+                           sizeof(ListInventoryItem::buyCount));
+}
+
+void WorldPackets::Item::ListInventoryResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << vendorGuid;
+    buffer << uint8(items.size());
+    if (items.empty())
+    {
+        buffer << emptyReason;
+        return;
+    }
+
+    for (auto const& item : items)
+    {
+        buffer << item.index;
+        buffer << item.itemId;
+        buffer << item.displayId;
+        buffer << item.currentStock;
+        buffer << item.price;
+        buffer << item.maxDurability;
+        buffer << item.buyCount;
+    }
 }
 
 size_t WorldPackets::Item::BuyFailed::EstimateFinalSize() const
@@ -345,4 +396,218 @@ void WorldPackets::Item::EnchantmentLog::AppendBodyTo(ByteBuffer& buffer) const
     buffer << itemEntry;
     buffer << spellId;
     buffer << uint8(showAffiliation ? 1 : 0);
+}
+
+size_t WorldPackets::Item::ItemQuerySingleResponse::EstimateFinalSize() const
+{
+    if (!maybeItemPrototype.has_value())
+        return sizeof(uint32);
+
+    // Only an estimate, the localized strings may have a different length.
+    ItemPrototype const* itemPrototype = maybeItemPrototype.value();
+
+    return sizeof(ItemPrototype::ItemId) +
+           sizeof(ItemPrototype::Class) +
+           sizeof(ItemPrototype::SubClass) +
+           strlen(itemPrototype->Name1) + sizeof(char) + /*null terminator*/
+           sizeof(char) + /*name2*/
+           sizeof(char) + /*name3*/
+           sizeof(char) + /*name4*/
+           sizeof(ItemPrototype::DisplayInfoID) +
+           sizeof(ItemPrototype::Quality) +
+           sizeof(ItemPrototype::Flags) +
+           sizeof(ItemPrototype::BuyPrice) +
+           sizeof(ItemPrototype::SellPrice) +
+           sizeof(ItemPrototype::InventoryType) +
+           sizeof(ItemPrototype::AllowableClass) +
+           sizeof(ItemPrototype::AllowableRace) +
+           sizeof(ItemPrototype::ItemLevel) +
+           sizeof(ItemPrototype::RequiredLevel) +
+           sizeof(ItemPrototype::RequiredSkill) +
+           sizeof(ItemPrototype::RequiredSkillRank) +
+           sizeof(ItemPrototype::RequiredSpell) +
+           sizeof(ItemPrototype::RequiredHonorRank) +
+           sizeof(ItemPrototype::RequiredCityRank) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+           sizeof(ItemPrototype::RequiredReputationFaction) +
+           sizeof(ItemPrototype::RequiredReputationRank) +
+#endif
+           sizeof(ItemPrototype::MaxCount) +
+           sizeof(ItemPrototype::Stackable) +
+           sizeof(ItemPrototype::ContainerSlots) +
+           sizeof(ItemPrototype::ItemStat) +
+           sizeof(ItemPrototype::Damage) +
+           sizeof(ItemPrototype::Armor) +
+           sizeof(ItemPrototype::HolyRes) +
+           sizeof(ItemPrototype::FireRes) +
+           sizeof(ItemPrototype::NatureRes) +
+           sizeof(ItemPrototype::FrostRes) +
+           sizeof(ItemPrototype::ShadowRes) +
+           sizeof(ItemPrototype::ArcaneRes) +
+           sizeof(ItemPrototype::Delay) +
+           sizeof(ItemPrototype::AmmoType) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
+           sizeof(ItemPrototype::RangedModRange) +
+#endif
+           sizeof(ItemPrototype::Spells) +
+           sizeof(ItemPrototype::Bonding) +
+           strlen(itemPrototype->Description) + sizeof(char) + /*null terminator*/
+           sizeof(ItemPrototype::PageText) +
+           sizeof(ItemPrototype::LanguageID) +
+           sizeof(ItemPrototype::PageMaterial) +
+           sizeof(ItemPrototype::StartQuest) +
+           sizeof(ItemPrototype::LockID) +
+           sizeof(ItemPrototype::Material) +
+           sizeof(ItemPrototype::Sheath) +
+           sizeof(ItemPrototype::RandomProperty) +
+           sizeof(ItemPrototype::Block) +
+           sizeof(ItemPrototype::ItemSet) +
+           sizeof(ItemPrototype::MaxDurability) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+           sizeof(ItemPrototype::Area) +
+#endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+           sizeof(ItemPrototype::Map) +
+#endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+           sizeof(ItemPrototype::BagFamily) +
+#endif
+           0;
+}
+
+void WorldPackets::Item::ItemQuerySingleResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    if (!maybeItemPrototype.has_value())
+    {
+        uint32 const entry = maybeItemPrototype.error();
+        buffer << (entry | 0x80000000);
+        return;
+    }
+
+    ItemPrototype const* itemPrototype = maybeItemPrototype.value();
+    char const* name = itemPrototype->Name1;
+    char const* description = itemPrototype->Description;
+
+    int const locIdx = sessionDbLocaleIndex;
+    if (locIdx >= 0)
+    {
+        if (ItemLocale const* itemLocale = sObjectMgr.GetItemLocale(itemPrototype->ItemId))
+        {
+            if (itemLocale->Name.size() > static_cast<size_t>(locIdx) && !itemLocale->Name[locIdx].empty())
+                name = itemLocale->Name[locIdx].c_str();
+            if (itemLocale->Description.size() > static_cast<size_t>(locIdx) && !itemLocale->Description[locIdx].empty())
+                description = itemLocale->Description[locIdx].c_str();
+        }
+    }
+
+    buffer << itemPrototype->ItemId;
+    buffer << itemPrototype->Class;
+    // client known only 0 subclass (and 1-2 obsolute subclasses)
+    buffer << (itemPrototype->Class == ITEM_CLASS_CONSUMABLE ? uint32(0) : itemPrototype->SubClass);
+    buffer << name; // max length of any of 4 names: 256 bytes
+    buffer << ""; // name2
+    buffer << ""; // name3
+    buffer << ""; // name4
+    buffer << itemPrototype->DisplayInfoID;
+    buffer << itemPrototype->Quality;
+    buffer << itemPrototype->Flags;
+    buffer << itemPrototype->BuyPrice;
+    buffer << itemPrototype->SellPrice;
+    buffer << itemPrototype->InventoryType;
+    buffer << itemPrototype->AllowableClass;
+    buffer << itemPrototype->AllowableRace;
+    buffer << itemPrototype->ItemLevel;
+    buffer << itemPrototype->RequiredLevel;
+    buffer << itemPrototype->RequiredSkill;
+    buffer << itemPrototype->RequiredSkillRank;
+    buffer << itemPrototype->RequiredSpell;
+    buffer << itemPrototype->RequiredHonorRank;
+    buffer << itemPrototype->RequiredCityRank;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+    buffer << itemPrototype->RequiredReputationFaction;
+    buffer << (itemPrototype->RequiredReputationFaction > 0 ? itemPrototype->RequiredReputationRank : uint32(0)); // send value only if reputation faction id setted (needed for some items)
+#endif
+    buffer << itemPrototype->MaxCount;
+    buffer << itemPrototype->Stackable;
+    buffer << itemPrototype->ContainerSlots;
+    for (auto const& stat : itemPrototype->ItemStat)
+    {
+        buffer << stat.ItemStatType;
+        buffer << stat.ItemStatValue;
+    }
+    for (auto const& damage : itemPrototype->Damage)
+    {
+        buffer << damage.DamageMin;
+        buffer << damage.DamageMax;
+        buffer << damage.DamageType;
+    }
+    buffer << itemPrototype->Armor;
+    buffer << itemPrototype->HolyRes;
+    buffer << itemPrototype->FireRes;
+    buffer << itemPrototype->NatureRes;
+    buffer << itemPrototype->FrostRes;
+    buffer << itemPrototype->ShadowRes;
+    buffer << itemPrototype->ArcaneRes;
+    buffer << itemPrototype->Delay;
+    buffer << itemPrototype->AmmoType;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
+    buffer << itemPrototype->RangedModRange;
+#endif
+    for (auto const& itemSpell : itemPrototype->Spells)
+    {
+        // send DBC data for cooldowns in same way as it used in Spell::SendSpellCooldown
+        // use `item_template` or if not set then only use spell cooldowns
+        if (SpellEntry const* spellEntry = sSpellMgr.GetSpellEntry(itemSpell.SpellId))
+        {
+            buffer << itemSpell.SpellId;
+            buffer << itemSpell.SpellTrigger;
+
+            // let the database control the sign here.  negative means that the item should be consumed once the charges are consumed.
+            buffer << itemSpell.SpellCharges;
+
+            if (itemSpell.SpellCooldown >= 0 || itemSpell.SpellCategoryCooldown >= 0)
+            {
+                buffer << uint32(itemSpell.SpellCooldown);
+                buffer << uint32(itemSpell.SpellCategory);
+                buffer << uint32(itemSpell.SpellCategoryCooldown);
+            }
+            else
+            {
+                buffer << uint32(spellEntry->RecoveryTime);
+                buffer << uint32(spellEntry->Category);
+                buffer << uint32(spellEntry->CategoryRecoveryTime);
+            }
+        }
+        else
+        {
+            buffer << uint32(0);
+            buffer << uint32(0);
+            buffer << uint32(0);
+            buffer << uint32(-1);
+            buffer << uint32(0);
+            buffer << uint32(-1);
+        }
+    }
+    buffer << itemPrototype->Bonding;
+    buffer << description;
+    buffer << itemPrototype->PageText;
+    buffer << itemPrototype->LanguageID;
+    buffer << itemPrototype->PageMaterial;
+    buffer << itemPrototype->StartQuest;
+    buffer << itemPrototype->LockID;
+    buffer << itemPrototype->Material;
+    buffer << itemPrototype->Sheath;
+    buffer << itemPrototype->RandomProperty;
+    buffer << itemPrototype->Block;
+    buffer << itemPrototype->ItemSet;
+    buffer << itemPrototype->MaxDurability;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+    buffer << itemPrototype->Area;
+#endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+    buffer << itemPrototype->Map;
+#endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+    buffer << itemPrototype->BagFamily;
+#endif
 }

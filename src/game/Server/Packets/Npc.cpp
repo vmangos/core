@@ -96,6 +96,82 @@ void WorldPackets::Npc::GossipComplete::AppendBodyTo(ByteBuffer& /*buffer*/) con
 {
 }
 
+size_t WorldPackets::Npc::GossipMessage::EstimateFinalSize() const
+{
+    size_t size = sizeof(npcGuid) +
+                  sizeof(textId) +
+                  sizeof(uint32) + /*options count*/
+                  sizeof(uint32);  /*quests count*/
+
+    for (auto const& option : options)
+    {
+        size += sizeof(option.index) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
+                sizeof(option.icon) +
+                sizeof(uint8) + /*isCoded*/
+#else
+                sizeof(uint32) + /*icon*/
+#endif
+                option.message.size() + sizeof(char); /*null terminator*/
+    }
+
+    for (auto const& quest : quests)
+    {
+        size += sizeof(quest.questId) +
+                sizeof(quest.icon) +
+                sizeof(quest.level) +
+                quest.title.size() + sizeof(char); /*null terminator*/
+    }
+
+    return size;
+}
+
+void WorldPackets::Npc::GossipMessage::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << npcGuid;
+    buffer << textId;
+    buffer << uint32(options.size());
+    for (auto const& option : options)
+    {
+        buffer << option.index;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
+        buffer << option.icon;
+        buffer << uint8(option.isCoded ? 1 : 0);
+#else
+        buffer << uint32(option.icon);
+#endif
+        buffer << option.message;
+    }
+    buffer << uint32(quests.size());
+    for (auto const& quest : quests)
+    {
+        buffer << quest.questId;
+        buffer << quest.icon;
+        buffer << quest.level;
+        buffer << quest.title;
+    }
+}
+
+size_t WorldPackets::Npc::GossipPoi::EstimateFinalSize() const
+{
+    return sizeof(flags) +
+           sizeof(x) +
+           sizeof(y) +
+           sizeof(icon) +
+           sizeof(data) +
+           name.size() + sizeof(char) /*null terminator*/;
+}
+
+void WorldPackets::Npc::GossipPoi::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << flags;
+    buffer << x;
+    buffer << y;
+    buffer << icon;
+    buffer << data;
+    buffer << name;
+}
+
 size_t WorldPackets::Npc::ShowBank::EstimateFinalSize() const
 {
     return sizeof(bankerGuid);
@@ -106,6 +182,41 @@ void WorldPackets::Npc::ShowBank::AppendBodyTo(ByteBuffer& buffer) const
     buffer << bankerGuid;
 }
 
+size_t WorldPackets::Npc::ListStabledPetsResponse::EstimateFinalSize() const
+{
+    size_t size = sizeof(stableMasterGuid) +
+                  sizeof(uint8) + /*pets count*/
+                  sizeof(stableSlots);
+
+    for (auto const& pet : pets)
+    {
+        size += sizeof(pet.petNumber) +
+                sizeof(pet.creatureEntry) +
+                sizeof(pet.level) +
+                pet.name.size() + sizeof(char) + /*null terminator*/
+                sizeof(pet.loyaltyLevel) +
+                sizeof(pet.slot);
+    }
+
+    return size;
+}
+
+void WorldPackets::Npc::ListStabledPetsResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << stableMasterGuid;
+    buffer << uint8(pets.size());
+    buffer << stableSlots;
+    for (auto const& pet : pets)
+    {
+        buffer << pet.petNumber;
+        buffer << pet.creatureEntry;
+        buffer << pet.level;
+        buffer << pet.name;
+        buffer << pet.loyaltyLevel;
+        buffer << pet.slot;
+    }
+}
+
 size_t WorldPackets::Npc::StableResult::EstimateFinalSize() const
 {
     return sizeof(result);
@@ -114,6 +225,44 @@ size_t WorldPackets::Npc::StableResult::EstimateFinalSize() const
 void WorldPackets::Npc::StableResult::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << result;
+}
+
+size_t WorldPackets::Npc::TrainerListResponse::EstimateFinalSize() const
+{
+    return sizeof(trainerGuid) +
+           sizeof(trainerType) +
+           sizeof(uint32) + /*spells count*/
+           spells.size() * (sizeof(TrainerListSpell::spellId) +
+                            sizeof(TrainerListSpell::state) +
+                            sizeof(TrainerListSpell::moneyCost) +
+                            sizeof(TrainerListSpell::characterPointCost1) +
+                            sizeof(TrainerListSpell::characterPointCost2) +
+                            sizeof(TrainerListSpell::requiredLevel) +
+                            sizeof(TrainerListSpell::requiredSkill) +
+                            sizeof(TrainerListSpell::requiredSkillValue) +
+                            sizeof(TrainerListSpell::requiredSpells)) +
+           greeting.size() + sizeof(char) /*null terminator*/;
+}
+
+void WorldPackets::Npc::TrainerListResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << trainerGuid;
+    buffer << trainerType;
+    buffer << uint32(spells.size());
+    for (auto const& spell : spells)
+    {
+        buffer << spell.spellId;
+        buffer << spell.state;
+        buffer << spell.moneyCost;
+        buffer << spell.characterPointCost1;
+        buffer << spell.characterPointCost2;
+        buffer << spell.requiredLevel;
+        buffer << spell.requiredSkill;
+        buffer << spell.requiredSkillValue;
+        for (uint32 requiredSpell : spell.requiredSpells)
+            buffer << requiredSpell;
+    }
+    buffer << greeting;
 }
 
 size_t WorldPackets::Npc::TrainerBuySucceeded::EstimateFinalSize() const
@@ -150,6 +299,16 @@ size_t WorldPackets::Npc::TabardVendorActivateResponse::EstimateFinalSize() cons
 void WorldPackets::Npc::TabardVendorActivateResponse::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << tabardVendorNpcGuid;
+}
+
+size_t WorldPackets::Npc::SpiritHealerConfirm::EstimateFinalSize() const
+{
+    return sizeof(spiritHealerGuid);
+}
+
+void WorldPackets::Npc::SpiritHealerConfirm::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << spiritHealerGuid;
 }
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2

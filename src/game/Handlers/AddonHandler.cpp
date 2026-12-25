@@ -22,6 +22,7 @@
 #include "AddonHandler.h"
 #include "Database/DatabaseEnv.h"
 #include "Opcodes.h"
+#include "Packets/Misc.h"
 #include "WorldPacket.h"
 #include "Log.h"
 #include "Policies/SingletonImp.h"
@@ -81,10 +82,8 @@ bool AddonHandler::BuildAddonPacket(WorldPacket* sourcePacket, WorldPacket* targ
     if (!uncompress(const_cast<uint8*>(decompressedPacket.contents()), &addonRealSize, const_cast<uint8*>((*sourcePacket).contents() + currentPosition), (*sourcePacket).size() - currentPosition) != Z_OK)
     {
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
-        targetPacket->Initialize(SMSG_ADDON_INFO);
-
-        static constexpr uint8 tdata[256] =
-        {
+        static constexpr WorldPackets::Misc::AddonPublicKey tdata =
+        {{
             0xC3, 0x5B, 0x50, 0x84, 0xB9, 0x3E, 0x32, 0x42, 0x8C, 0xD0, 0xC7, 0x48, 0xFA, 0x0E, 0x5D, 0x54,
             0x5A, 0xA3, 0x0E, 0x14, 0xBA, 0x9E, 0x0D, 0xB9, 0x5D, 0x8B, 0xEE, 0xB6, 0x84, 0x93, 0x45, 0x75,
             0xFF, 0x31, 0xFE, 0x2F, 0x64, 0x3F, 0x3D, 0x6D, 0x07, 0xD9, 0x44, 0x9B, 0x40, 0x85, 0x59, 0x34,
@@ -101,17 +100,16 @@ bool AddonHandler::BuildAddonPacket(WorldPacket* sourcePacket, WorldPacket* targ
             0x45, 0x6E, 0xD5, 0x64, 0x79, 0x0F, 0x17, 0xFC, 0x64, 0xDD, 0x10, 0x6F, 0xF3, 0xF5, 0xE0, 0xA6,
             0xC3, 0xFB, 0x1B, 0x8C, 0x29, 0xEF, 0x8E, 0xE5, 0x34, 0xCB, 0xD1, 0x2A, 0xCE, 0x79, 0xC3, 0x9A,
             0x0D, 0x36, 0xEA, 0x01, 0xE0, 0xAA, 0x91, 0x20, 0x54, 0xF0, 0x72, 0xD8, 0x1E, 0xC7, 0x89, 0xD2
-        };
+        }};
         static constexpr uint32 correctModulusCRC = 0x4C1C776D;
+
+        WorldPackets::Misc::AddonInfo packet;
 
 #if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_10_2
         uint8 unknown0;
         uint32 unknown1;
         decompressedPacket >> unknown0;
         decompressedPacket >> unknown1;
-
-        // wowdev.pub
-        *targetPacket << uint8(0);
 #endif
 
         while (decompressedPacket.rpos() < decompressedPacket.size())
@@ -126,27 +124,21 @@ bool AddonHandler::BuildAddonPacket(WorldPacket* sourcePacket, WorldPacket* targ
 
             //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "ADDON: Name: %s Flags %u Modulus CRC: %u URL CRC %u", addonName.c_str(), flags, modulusCRC, urlCRC);
 
+            WorldPackets::Misc::AddonInfoEntry entry;
             if (addonName.find("Blizzard") != std::string::npos) // hide standard addons
             {
-                *targetPacket << uint8(ADDON_STATUS_HIDDEN);
-                *targetPacket << uint8(1);  // InfoProvided
+                entry.status = ADDON_STATUS_HIDDEN;
+                entry.hasInfo = true;
                 if (modulusCRC != correctModulusCRC)
-                {
-                    *targetPacket << uint8(1);  // KeyProvided
-                    targetPacket->append(tdata, sizeof(tdata)); // KeyData
-                }
-                else
-                {
-                    *targetPacket << uint8(0);  // KeyProvided
-                }
-                *targetPacket << uint32(0); // Revision
-                *targetPacket << uint8(0); // UrlProvided
+                    entry.publicKey = tdata;
             }
             else // if addon is custom
-                *targetPacket << uint8(ADDON_STATUS_VISIBLE)
-                              << uint8(0)  // InfoProvided
-                              << uint8(0); // UrlProvided
+                entry.status = ADDON_STATUS_VISIBLE;
+
+            packet.addons.push_back(std::move(entry));
         }
+
+        packet.WritePacket(*targetPacket);
 #endif
     }
     else

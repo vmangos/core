@@ -29,6 +29,8 @@
 
 using UpdatePacket = WorldPackets::ObjectUpdate::UpdateObject::UpdatePacket;
 
+namespace WorldPackets { namespace Movement { class CompressedMoves; } }
+
 class WorldPacket;
 class WorldSession;
 class WorldObject;
@@ -96,7 +98,7 @@ class MovementData
         ~MovementData() {}
         bool CanAddPacket(WorldPacket const& data);
         void AddPacket(WorldPacket const& data);
-        bool BuildPacket(WorldPacket& data);
+        bool BuildPacket(WorldPackets::Movement::CompressedMoves& packet);
         bool HasData() const { return m_buffer.wpos() != 0; }
         void ClearBuffer() { m_buffer.clear(); }
     protected:

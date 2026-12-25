@@ -322,15 +322,13 @@ void World::AddSession_(WorldSession* s)
     }
 
     // Checked for 1.12.2
-    WorldPacket packet(SMSG_AUTH_RESPONSE, 1 + 4 + 1 + 4);
-    packet << uint8(AUTH_OK);
-    packet << uint32(0);                                    // BillingTimeRemaining
-                                                            // BillingPlanFlags
-    packet << uint8(s->HasTrialRestrictions() ? (BILLING_FLAG_TRIAL | BILLING_FLAG_RESTRICTED) : BILLING_FLAG_NONE);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
-    packet << uint32(0);                                    // BillingTimeRested
-#endif
-    s->SendPacket(&packet);
+    WorldPackets::Auth::AuthBillingInfo billingInfo;
+    billingInfo.planFlags = s->HasTrialRestrictions() ? (BILLING_FLAG_TRIAL | BILLING_FLAG_RESTRICTED) : BILLING_FLAG_NONE;
+
+    auto packet = std::make_unique<WorldPackets::Auth::AuthResponse>();
+    packet->result = AUTH_OK;
+    packet->billingInfo = billingInfo;
+    s->SendPacket(std::move(packet));
 
     UpdateMaxSessionCounters();
 
@@ -371,16 +369,14 @@ void World::AddQueuedSession(WorldSession* sess)
 
     // [-ZERO] Possible wrong
     // The 1st SMSG_AUTH_RESPONSE needs to contain other info too.
-    WorldPacket packet(SMSG_AUTH_RESPONSE, 1 + 4 + 1 + 4 + 4);
-    packet << uint8(AUTH_WAIT_QUEUE);
-    packet << uint32(0);                                    // BillingTimeRemaining
-                                                            // BillingPlanFlags
-    packet << uint8(sess->HasTrialRestrictions() ? (BILLING_FLAG_TRIAL | BILLING_FLAG_RESTRICTED) : BILLING_FLAG_NONE);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
-    packet << uint32(0);                                    // BillingTimeRested
-#endif
-    packet << uint32(GetQueuedSessionPos(sess));            // position in queue
-    sess->SendPacket(&packet);
+    WorldPackets::Auth::AuthBillingInfo billingInfo;
+    billingInfo.planFlags = sess->HasTrialRestrictions() ? (BILLING_FLAG_TRIAL | BILLING_FLAG_RESTRICTED) : BILLING_FLAG_NONE;
+
+    auto packet = std::make_unique<WorldPackets::Auth::AuthResponse>();
+    packet->result = AUTH_WAIT_QUEUE;
+    packet->billingInfo = billingInfo;
+    packet->queuePosition = GetQueuedSessionPos(sess);
+    sess->SendPacket(std::move(packet));
 
     //sess->SendAuthWaitQue (GetQueuePos (sess));
 }

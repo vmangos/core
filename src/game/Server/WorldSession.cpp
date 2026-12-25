@@ -257,9 +257,9 @@ void WorldSession::SendCompressedMovementPackets()
 {
     if (m_movementPacketCompressor.HasData())
     {
-        WorldPacket packet;
-        if (m_movementPacketCompressor.BuildPacket(packet))
-            SendPacket(&packet);
+        auto packet = std::make_unique<WorldPackets::Movement::CompressedMoves>();
+        if (m_movementPacketCompressor.BuildPacket(*packet))
+            SendPacket(std::move(packet));
         else
             sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Movement packet compression failed! Packets lost!");
         m_movementPacketCompressor.ClearBuffer();
@@ -889,11 +889,9 @@ void WorldSession::SendAreaTriggerMessage(char const* Text, ...)
     vsnprintf(szStr, 1024, Text, ap);
     va_end(ap);
 
-    uint32 length = strlen(szStr) + 1;
-    WorldPacket data(SMSG_AREA_TRIGGER_MESSAGE, 4 + length);
-    data << length;
-    data << szStr;
-    SendPacket(&data);
+    auto packet = std::make_unique<WorldPackets::Misc::AreaTriggerMessage>();
+    packet->message = szStr;
+    SendPacket(std::move(packet));
 }
 
 void WorldSession::SendNotification(char const* format, ...)
@@ -907,9 +905,9 @@ void WorldSession::SendNotification(char const* format, ...)
         vsnprintf(szStr, 1024, format, ap);
         va_end(ap);
 
-        WorldPacket data(SMSG_NOTIFICATION, (strlen(szStr) + 1));
-        data << szStr;
-        SendPacket(&data);
+        auto packet = std::make_unique<WorldPackets::Misc::Notification>();
+        packet->message = szStr;
+        SendPacket(std::move(packet));
     }
 }
 
@@ -925,9 +923,9 @@ void WorldSession::SendNotification(int32 string_id, ...)
         vsnprintf(szStr, 1024, format, ap);
         va_end(ap);
 
-        WorldPacket data(SMSG_NOTIFICATION, (strlen(szStr) + 1));
-        data << szStr;
-        SendPacket(&data);
+        auto packet = std::make_unique<WorldPackets::Misc::Notification>();
+        packet->message = szStr;
+        SendPacket(std::move(packet));
     }
 }
 
@@ -959,19 +957,10 @@ void WorldSession::Handle_ServerSide(WorldPacket& recvPacket)
 
 void WorldSession::SendAuthWaitQue(uint32 position)
 {
-    if (position == 0)
-    {
-        WorldPacket packet(SMSG_AUTH_RESPONSE, 1);
-        packet << uint8(AUTH_OK);
-        SendPacket(&packet);
-    }
-    else
-    {
-        WorldPacket packet(SMSG_AUTH_RESPONSE, 5);
-        packet << uint8(AUTH_WAIT_QUEUE);
-        packet << uint32(position);
-        SendPacket(&packet);
-    }
+    auto packet = std::make_unique<WorldPackets::Auth::AuthResponse>();
+    packet->result = position == 0 ? AUTH_OK : AUTH_WAIT_QUEUE;
+    packet->queuePosition = position;
+    SendPacket(std::move(packet));
 }
 
 void WorldSession::LoadGlobalAccountData()
@@ -1062,7 +1051,9 @@ void WorldSession::SendAccountDataTimes()
     uint32 const dataCount = isOldClient
                 ? static_cast<uint32>(OldAccountData::NUM_ACCOUNT_DATA_TYPES)
                 : static_cast<uint32>(NewAccountData::NUM_ACCOUNT_DATA_TYPES);
-    WorldPacket data(SMSG_ACCOUNT_DATA_MD5, dataCount * MD5::Digest::size());
+
+    auto packet = std::make_unique<WorldPackets::Misc::AccountDataMd5>();
+    packet->hashes.reserve(dataCount);
     for (uint32 index = 0; index < NewAccountData::NUM_ACCOUNT_DATA_TYPES; ++index)
     {
         // Skip indexes that dont exist in old clients
@@ -1074,10 +1065,9 @@ void WorldSession::SendAccountDataTimes()
         }
 
         std::string const& accountData = m_accountData[index].data;
-        MD5::Digest hash = accountData.empty() ? MD5::CreateEmpty() : MD5::ComputeFrom(accountData);
-        data.append(hash.data(), hash.size());
+        packet->hashes.push_back(accountData.empty() ? MD5::CreateEmpty() : MD5::ComputeFrom(accountData));
     }
-    SendPacket(&data);
+    SendPacket(std::move(packet));
 }
 
 void WorldSession::LoadTutorialsData()
@@ -1107,10 +1097,12 @@ void WorldSession::LoadTutorialsData()
 
 void WorldSession::SendTutorialsData()
 {
-    WorldPacket data(SMSG_TUTORIAL_FLAGS, 4 * 8);
-    for (uint32 tutorial : m_tutorials)
-        data << tutorial;
-    SendPacket(&data);
+    static_assert(WorldPackets::Misc::TutorialFlags::MAX_TUTORIAL_FLAGS_COUNT == ACCOUNT_TUTORIALS_COUNT, "tutorial flags count must match");
+
+    auto packet = std::make_unique<WorldPackets::Misc::TutorialFlags>();
+    for (uint32 i = 0; i < ACCOUNT_TUTORIALS_COUNT; ++i)
+        packet->flags[i] = m_tutorials[i];
+    SendPacket(std::move(packet));
 }
 
 void WorldSession::SaveTutorialsData()

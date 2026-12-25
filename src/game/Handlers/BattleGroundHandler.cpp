@@ -271,10 +271,7 @@ void WorldSession::HandleBattleGroundPlayerPositionsOpcode(NullClientPacket cons
     if (!bg)                                                // can't be received if player not in battleground
         return;
 
-    WorldPacket data(MSG_BATTLEGROUND_PLAYER_POSITIONS);
-    size_t countPos = data.wpos();
-    uint32 count = 0;
-    data << uint32(0);
+    auto packet = std::make_unique<WorldPackets::Battleground::BattlegroundPlayerPositions>();
     if (_player->GetGroup() != bg->GetBgRaid(_player->GetTeam()))
     {
         for (auto const& itr : bg->GetPlayers())
@@ -283,15 +280,15 @@ void WorldSession::HandleBattleGroundPlayerPositionsOpcode(NullClientPacket cons
             {
                 if (Player const* pPlayer = sObjectMgr.GetPlayer(itr.first))
                 {
-                    data << ObjectGuid(pPlayer->GetObjectGuid());
-                    data << float(pPlayer->GetPositionX());
-                    data << float(pPlayer->GetPositionY());
-                    count++;
+                    WorldPackets::Battleground::BattlegroundPlayerPosition position;
+                    position.playerGuid = pPlayer->GetObjectGuid();
+                    position.x = pPlayer->GetPositionX();
+                    position.y = pPlayer->GetPositionY();
+                    packet->players.push_back(position);
                 }
             }
         }
     }
-    data.put<uint32>(countPos, count);
 
     switch (bg->GetTypeID())
     {
@@ -303,25 +300,24 @@ void WorldSession::HandleBattleGroundPlayerPositionsOpcode(NullClientPacket cons
             else
                 pFlagCarrier = sObjectMgr.GetPlayer(((BattleGroundWS*)bg)->GetAllianceFlagPickerGuid());
 
-            data << uint8(pFlagCarrier ? 1 : 0);
-
             if (pFlagCarrier)
             {
-                data << ObjectGuid(pFlagCarrier->GetObjectGuid());
-                data << float(pFlagCarrier->GetPositionX());
-                data << float(pFlagCarrier->GetPositionY());
+                WorldPackets::Battleground::BattlegroundPlayerPosition position;
+                position.playerGuid = pFlagCarrier->GetObjectGuid();
+                position.x = pFlagCarrier->GetPositionX();
+                position.y = pFlagCarrier->GetPositionY();
+                packet->flagCarrier = position;
             }
             break;
         }
         default:
         {
             // other battlegrounds don't have flag carriers
-            data << uint8(0);
             break;
         }
     }
 
-    SendPacket(&data);
+    SendPacket(std::move(packet));
 #endif
 }
 

@@ -3,6 +3,8 @@
 
 #include "Packet.h"
 #include "ObjectGuid.h"
+#include "nonstd/optional.hpp"
+#include <vector>
 
 namespace WorldPackets { namespace Battleground
 {
@@ -97,6 +99,24 @@ namespace WorldPackets { namespace Battleground
     };
     // --- Server Packets ---
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+    struct BattlegroundPlayerPosition
+    {
+        ObjectGuid playerGuid;
+        float x = 0.0f;
+        float y = 0.0f;
+    };
+
+    class BattlegroundPlayerPositions final : public ServerPacket
+    {
+    public:
+        std::vector<BattlegroundPlayerPosition> players; // team members outside of the own raid group, max 40 in the client
+        nonstd::optional<BattlegroundPlayerPosition> flagCarrier;
+
+        explicit BattlegroundPlayerPositions() : ServerPacket(MSG_BATTLEGROUND_PLAYER_POSITIONS) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
     class GroupJoinedBattleground final : public ServerPacket
     {
     public:

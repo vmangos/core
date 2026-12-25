@@ -1100,10 +1100,10 @@ void Item::SendTimeUpdate(Player const* owner) const
     if (!duration)
         return;
 
-    WorldPacket data(SMSG_ITEM_TIME_UPDATE, (8 + 4));
-    data << ObjectGuid(GetObjectGuid());
-    data << uint32(duration);
-    owner->GetSession()->SendPacket(&data);
+    auto packet = std::make_unique<WorldPackets::Item::ItemTimeUpdate>();
+    packet->itemGuid = GetObjectGuid();
+    packet->duration = duration;
+    owner->GetSession()->SendPacket(std::move(packet));
 }
 
 Item* Item::CreateItem(uint32 item, uint32 count, ObjectGuid playerGuid)

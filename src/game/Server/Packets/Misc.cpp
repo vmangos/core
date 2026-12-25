@@ -1,5 +1,5 @@
 #include "Misc.h"
-
+#include "SharedDefines.h"
 #include "SpellEntry.h"
 
 void WorldPackets::Misc::WorldTeleport::ReadFromWorldPacket(WorldPacket& recv_data)
@@ -265,6 +265,28 @@ void WorldPackets::Misc::LogoutCancelAck::AppendBodyTo(ByteBuffer& /*buffer*/) c
 {
 }
 
+size_t WorldPackets::Misc::TutorialFlags::EstimateFinalSize() const
+{
+    return sizeof(flags);
+}
+
+void WorldPackets::Misc::TutorialFlags::AppendBodyTo(ByteBuffer& buffer) const
+{
+    for (uint32 flag : flags)
+        buffer << flag;
+}
+
+size_t WorldPackets::Misc::ActionButtons::EstimateFinalSize() const
+{
+    return sizeof(buttons);
+}
+
+void WorldPackets::Misc::ActionButtons::AppendBodyTo(ByteBuffer& buffer) const
+{
+    for (uint32 button : buttons)
+        buffer << button;
+}
+
 size_t WorldPackets::Misc::StandStateUpdate::EstimateFinalSize() const
 {
     return sizeof(standState);
@@ -322,6 +344,45 @@ void WorldPackets::Misc::InspectResponse::AppendBodyTo(ByteBuffer& buffer) const
     buffer << guid;
 }
 
+size_t WorldPackets::Misc::WhoResponse::EstimateFinalSize() const
+{
+    size_t size = sizeof(uint32) + /*listed count*/
+                  sizeof(onlineCount);
+
+    for (auto const& player : players)
+    {
+        size += player.playerName.size() + sizeof(char) + /*null terminator*/
+                player.guildName.size() + sizeof(char) + /*null terminator*/
+                sizeof(player.level) +
+                sizeof(player.classId) +
+                sizeof(player.raceId) +
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
+                sizeof(player.partyStatus) +
+#endif
+                sizeof(player.zoneId);
+    }
+
+    return size;
+}
+
+void WorldPackets::Misc::WhoResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << uint32(players.size());
+    buffer << onlineCount;
+    for (auto const& player : players)
+    {
+        buffer << player.playerName;
+        buffer << player.guildName;
+        buffer << player.level;
+        buffer << player.classId;
+        buffer << player.raceId;
+        buffer << player.zoneId;
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
+        buffer << player.partyStatus;
+#endif
+    }
+}
+
 size_t WorldPackets::Misc::WhoisResponse::EstimateFinalSize() const
 {
     return message.size() + sizeof(char) /*null terminator*/;
@@ -344,6 +405,17 @@ void WorldPackets::Misc::UpdateAccountDataResponse::AppendBodyTo(ByteBuffer& buf
     buffer << type;
     buffer << decompressedLength;
     buffer.append(compressedData.data(), compressedData.size());
+}
+
+size_t WorldPackets::Misc::AccountDataMd5::EstimateFinalSize() const
+{
+    return hashes.size() * 16;
+}
+
+void WorldPackets::Misc::AccountDataMd5::AppendBodyTo(ByteBuffer& buffer) const
+{
+    for (auto const& hash : hashes)
+        buffer.append(hash.data(), hash.size());
 }
 
 size_t WorldPackets::Misc::InspectHonorStatsResponse::EstimateFinalSize() const
@@ -467,6 +539,41 @@ void WorldPackets::Misc::MeetingstoneSetQueue::AppendBodyTo(ByteBuffer& buffer) 
 #else
     buffer << idempotencyToken;
     buffer << areaId;
+#endif
+}
+
+size_t WorldPackets::Misc::LookingForGroupResult::EstimateFinalSize() const
+{
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+    return sizeof(uint32) + /*listed players count*/
+           sizeof(totalCount) +
+           players.size() * 
+          (MAX_PLAYER_NAME + sizeof(char) + /*null terminator*/
+           sizeof(PlayerEntry::level) +
+           sizeof(PlayerEntry::classId) +
+           sizeof(PlayerEntry::slots) +
+           24 + sizeof(char)); /*null terminator*/
+#else
+    return sizeof(isLookingForGroup);
+#endif
+}
+
+void WorldPackets::Misc::LookingForGroupResult::AppendBodyTo(ByteBuffer& buffer) const
+{
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+    buffer << uint32(players.size());
+    buffer << totalCount;
+    for (auto const& player : players)
+    {
+        buffer << player.name;
+        buffer << player.level;
+        buffer << player.classId;
+        for (uint32 slot : player.slots)
+            buffer << slot;
+        buffer << player.comment;
+    }
+#else
+    buffer << isLookingForGroup;
 #endif
 }
 
@@ -600,6 +707,18 @@ void WorldPackets::Misc::Notification::AppendBodyTo(ByteBuffer& buffer) const
     buffer << message;
 }
 
+size_t WorldPackets::Misc::AreaTriggerMessage::EstimateFinalSize() const
+{
+    return sizeof(uint32) + /*message length*/
+           message.size() + sizeof(char) /*null terminator*/;
+}
+
+void WorldPackets::Misc::AreaTriggerMessage::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << uint32(message.length() + 1);
+    buffer << message;
+}
+
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
 size_t WorldPackets::Misc::InvalidatePlayer::EstimateFinalSize() const
 {
@@ -633,6 +752,22 @@ void WorldPackets::Misc::ZoneUnderAttack::AppendBodyTo(ByteBuffer& buffer) const
     buffer << areaId;
 }
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+size_t WorldPackets::Misc::DefenseMessage::EstimateFinalSize() const
+{
+    return sizeof(zoneId) +
+           sizeof(uint32) + /*message length*/
+           message.size() + sizeof(char) /*null terminator*/;
+}
+
+void WorldPackets::Misc::DefenseMessage::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << zoneId;
+    buffer << uint32(message.length() + 1);
+    buffer << message;
+}
+#endif
+
 size_t WorldPackets::Misc::PlayObjectSound::EstimateFinalSize() const
 {
     return sizeof(soundId) +
@@ -663,6 +798,56 @@ size_t WorldPackets::Misc::GameObjectDespawnAnim::EstimateFinalSize() const
 void WorldPackets::Misc::GameObjectDespawnAnim::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << gameObjectGuid;
+}
+
+size_t WorldPackets::Misc::GameObjectCustomAnim::EstimateFinalSize() const
+{
+    return sizeof(gameObjectGuid) +
+           sizeof(animId);
+}
+
+void WorldPackets::Misc::GameObjectCustomAnim::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << gameObjectGuid;
+    buffer << animId;
+}
+
+size_t WorldPackets::Misc::GameObjectResetState::EstimateFinalSize() const
+{
+    return sizeof(gameObjectGuid);
+}
+
+void WorldPackets::Misc::GameObjectResetState::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << gameObjectGuid;
+}
+
+size_t WorldPackets::Misc::GameObjectPageText::EstimateFinalSize() const
+{
+    return sizeof(gameObjectGuid);
+}
+
+void WorldPackets::Misc::GameObjectPageText::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << gameObjectGuid;
+}
+
+size_t WorldPackets::Misc::FishNotHooked::EstimateFinalSize() const
+{
+    return 0;
+}
+
+void WorldPackets::Misc::FishNotHooked::AppendBodyTo(ByteBuffer& /*buffer*/) const
+{
+}
+
+size_t WorldPackets::Misc::FishEscaped::EstimateFinalSize() const
+{
+    return 0;
+}
+
+void WorldPackets::Misc::FishEscaped::AppendBodyTo(ByteBuffer& /*buffer*/) const
+{
 }
 
 size_t WorldPackets::Misc::StartMirrorTimer::EstimateFinalSize() const
@@ -989,6 +1174,24 @@ void WorldPackets::Misc::EmoteNotify::AppendBodyTo(ByteBuffer& buffer) const
     buffer << unitGuid;
 }
 
+size_t WorldPackets::Misc::TextEmoteNotify::EstimateFinalSize() const
+{
+    return sizeof(sourceGuid) +
+           sizeof(textEmote) +
+           sizeof(emoteNum) +
+           sizeof(uint32) + /*targetName length*/
+           targetName.size() + sizeof(char) /*null terminator*/;
+}
+
+void WorldPackets::Misc::TextEmoteNotify::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << sourceGuid;
+    buffer << textEmote;
+    buffer << emoteNum;
+    buffer << uint32(targetName.size() + 1); // length including null terminator
+    buffer << targetName;
+}
+
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
 size_t WorldPackets::Misc::ClientControlUpdate::EstimateFinalSize() const
 {
@@ -1057,3 +1260,61 @@ void WorldPackets::Misc::InitWorldStates::AppendBodyTo(ByteBuffer& buffer) const
 #endif
     }
 }
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+size_t WorldPackets::Misc::AddonInfo::EstimateFinalSize() const
+{
+    size_t size = 0;
+
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_10_2
+    size += sizeof(uint8); /*useDefaultPublicKey*/
+    if (useDefaultPublicKey)
+        size += sizeof(uint8) + /*has key*/
+                (defaultPublicKey ? defaultPublicKey->size() : 0);
+#endif
+
+    for (auto const& addon : addons)
+    {
+        size += sizeof(addon.status) +
+                sizeof(uint8) + /*hasInfo*/
+                sizeof(uint8); /*has url*/
+        if (addon.hasInfo)
+            size += sizeof(uint8) + /*has key*/
+                    (addon.publicKey ? addon.publicKey->size() : 0) +
+                    sizeof(addon.revision);
+        if (addon.url)
+            size += addon.url->size() + sizeof(char); /*null terminator*/
+    }
+
+    return size;
+}
+
+void WorldPackets::Misc::AddonInfo::AppendBodyTo(ByteBuffer& buffer) const
+{
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_10_2
+    buffer << uint8(useDefaultPublicKey ? 1 : 0);
+    if (useDefaultPublicKey)
+    {
+        buffer << uint8(defaultPublicKey ? 1 : 0);
+        if (defaultPublicKey)
+            buffer.append(defaultPublicKey->data(), defaultPublicKey->size());
+    }
+#endif
+
+    for (auto const& addon : addons)
+    {
+        buffer << addon.status;
+        buffer << uint8(addon.hasInfo ? 1 : 0);
+        if (addon.hasInfo)
+        {
+            buffer << uint8(addon.publicKey ? 1 : 0);
+            if (addon.publicKey)
+                buffer.append(addon.publicKey->data(), addon.publicKey->size());
+            buffer << addon.revision;
+        }
+        buffer << uint8(addon.url ? 1 : 0);
+        if (addon.url)
+            buffer << *addon.url;
+    }
+}
+#endif

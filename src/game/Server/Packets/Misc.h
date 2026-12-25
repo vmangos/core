@@ -406,6 +406,28 @@ namespace WorldPackets { namespace Misc
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    class TutorialFlags final : public ServerPacket
+    {
+    public:
+        static constexpr uint32 MAX_TUTORIAL_FLAGS_COUNT = 8;
+        std::array<uint32, MAX_TUTORIAL_FLAGS_COUNT> flags {}; // bitmask of the tutorials already seen
+
+        explicit TutorialFlags() : ServerPacket(SMSG_TUTORIAL_FLAGS) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class ActionButtons final : public ServerPacket
+    {
+    public:
+        static constexpr uint32 MAX_ACTION_BUTTONS_COUNT = 120;
+        std::array<uint32, MAX_ACTION_BUTTONS_COUNT> buttons {}; // packed action and type, 0 if the button is empty
+
+        explicit ActionButtons() : ServerPacket(SMSG_ACTION_BUTTONS) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
     class StandStateUpdate final : public ServerPacket
     {
     public:
@@ -461,6 +483,30 @@ namespace WorldPackets { namespace Misc
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    struct WhoListEntry
+    {
+        std::string playerName; // max 0x30 bytes in the client, including null terminator
+        std::string guildName;  // max 0x60 bytes in the client, including null terminator
+        uint32 level = 0;
+        uint32 classId = 0;
+        uint32 raceId = 0;
+        uint32 zoneId = 0;
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
+        uint32 partyStatus = 0; // not actually displayed anywhere
+#endif
+    };
+
+    class WhoResponse final : public ServerPacket
+    {
+    public:
+        std::vector<WhoListEntry> players; // max 50 in the client
+        uint32 onlineCount = 0;
+
+        explicit WhoResponse() : ServerPacket(SMSG_WHO) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
     class WhoisResponse final : public ServerPacket
     {
     public:
@@ -479,6 +525,16 @@ namespace WorldPackets { namespace Misc
         std::vector<uint8> compressedData;
 
         explicit UpdateAccountDataResponse() : ServerPacket(SMSG_UPDATE_ACCOUNT_DATA) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class AccountDataMd5 final : public ServerPacket
+    {
+    public:
+        std::vector<std::array<uint8, 16>> hashes; // one per account data type: 5 up to 1.8.4, 8 in later clients
+
+        explicit AccountDataMd5() : ServerPacket(SMSG_ACCOUNT_DATA_MD5) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
@@ -566,6 +622,32 @@ namespace WorldPackets { namespace Misc
 #endif
 
         explicit MeetingstoneSetQueue() : ServerPacket(SMSG_MEETINGSTONE_SETQUEUE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class LookingForGroupResult final : public ServerPacket
+    {
+    public:
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+        struct PlayerEntry
+        {
+            static constexpr uint32 MAX_SLOTS_COUNT = 3;
+
+            std::string name;     // client reads at most 48 bytes, including null terminator
+            uint32 level = 0;
+            uint32 classId = 0;
+            std::array<uint32, MAX_SLOTS_COUNT> slots {}; // (type << 24) | entry, 0 if the slot is empty. Entry is a quest id for type 3, otherwise an id from LfgDungeons.dbc
+            std::string comment;  // client reads at most 128 bytes, including null terminator
+        };
+
+        uint32 totalCount = 0;            // total number of matching players, can be more than are listed
+        std::vector<PlayerEntry> players; // client shows at most 50
+#else
+        uint32 isLookingForGroup = 0; // own status of the player, 0 or 1. Checked for 1.8.4
+#endif
+
+        explicit LookingForGroupResult() : ServerPacket(MSG_LOOKING_FOR_GROUP) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
@@ -671,6 +753,16 @@ namespace WorldPackets { namespace Misc
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    class AreaTriggerMessage final : public ServerPacket
+    {
+    public:
+        std::string message;
+
+        explicit AreaTriggerMessage() : ServerPacket(SMSG_AREA_TRIGGER_MESSAGE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
     /** Tell a client to invalidate all cached entries for a given player (like the name) */
     class InvalidatePlayer final : public ServerPacket
@@ -705,6 +797,19 @@ namespace WorldPackets { namespace Misc
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+    class DefenseMessage final : public ServerPacket
+    {
+    public:
+        uint32 zoneId = 0;
+        std::string message;
+
+        explicit DefenseMessage() : ServerPacket(SMSG_DEFENSE_MESSAGE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
+
     class PlayObjectSound final : public ServerPacket
     {
     public:
@@ -732,6 +837,53 @@ namespace WorldPackets { namespace Misc
         ObjectGuid gameObjectGuid;
 
         explicit GameObjectDespawnAnim() : ServerPacket(SMSG_GAMEOBJECT_DESPAWN_ANIM) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class GameObjectCustomAnim final : public ServerPacket
+    {
+    public:
+        ObjectGuid gameObjectGuid;
+        uint32 animId = 0; // custom animation index (0-3)
+
+        explicit GameObjectCustomAnim() : ServerPacket(SMSG_GAMEOBJECT_CUSTOM_ANIM) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class GameObjectResetState final : public ServerPacket
+    {
+    public:
+        ObjectGuid gameObjectGuid;
+
+        explicit GameObjectResetState() : ServerPacket(SMSG_GAMEOBJECT_RESET_STATE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class GameObjectPageText final : public ServerPacket
+    {
+    public:
+        ObjectGuid gameObjectGuid;
+
+        explicit GameObjectPageText() : ServerPacket(SMSG_GAMEOBJECT_PAGETEXT) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class FishNotHooked final : public ServerPacket
+    {
+    public:
+        explicit FishNotHooked() : ServerPacket(SMSG_FISH_NOT_HOOKED) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class FishEscaped final : public ServerPacket
+    {
+    public:
+        explicit FishEscaped() : ServerPacket(SMSG_FISH_ESCAPED) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
@@ -1009,6 +1161,20 @@ namespace WorldPackets { namespace Misc
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    // SMSG_TEXT_EMOTE: sent to show the chat text of an emote to nearby clients
+    class TextEmoteNotify final : public ServerPacket
+    {
+    public:
+        ObjectGuid sourceGuid;  // player who does the emote
+        uint32 textEmote = 0;   // id from EmotesText.dbc
+        uint32 emoteNum = 0;
+        std::string targetName; // empty if there is no target
+
+        explicit TextEmoteNotify() : ServerPacket(SMSG_TEXT_EMOTE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
     class ClientControlUpdate final : public ServerPacket
     {
@@ -1045,6 +1211,33 @@ namespace WorldPackets { namespace Misc
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+    using AddonPublicKey = std::array<uint8, 256>;
+
+    struct AddonInfoEntry
+    {
+        uint8 status = 0; // AddonStatus
+        bool hasInfo = false; // the public key and revision are only sent if this is set
+        nonstd::optional<AddonPublicKey> publicKey;
+        uint32 revision = 0;
+        nonstd::optional<std::string> url; // max 0x100 bytes in the client, including null terminator
+    };
+
+    class AddonInfo final : public ServerPacket
+    {
+    public:
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_10_2
+        bool useDefaultPublicKey = false; // for addons without an own key
+        nonstd::optional<AddonPublicKey> defaultPublicKey; // only sent if the above is set, the client saves it and keeps the saved one if empty
+#endif
+        std::vector<AddonInfoEntry> addons; // in the order of CMSG_AUTH_SESSION, no count is sent
+
+        explicit AddonInfo() : ServerPacket(SMSG_ADDON_INFO) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
 
 }} // namespace WorldPackets::Misc
 

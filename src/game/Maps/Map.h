@@ -456,6 +456,7 @@ class Map : public GridRefManager<NGridType>
         void SendMonsterTextToMap(int32 textId, Language language, ChatMsg chatMsg, uint32 creatureId, WorldObject const* pSource = nullptr, Unit const* pTarget = nullptr);
 
         // Send a Packet to all players in a zone
+        bool SendToPlayersInZone(std::unique_ptr<ServerPacket const> packet, uint32 zoneId) const; // return false if no player found
         bool SendToPlayersInZone(WorldPacket const* data, uint32 zoneId) const; // return false if no player found
         void PlayDirectSoundToMap(uint32 soundId, uint32 zoneId = 0) const;
 

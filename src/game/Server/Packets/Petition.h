@@ -94,6 +94,25 @@ namespace WorldPackets { namespace Petition
     };
     // --- Server Packets ---
 
+    struct PetitionSignatureEntry
+    {
+        ObjectGuid signerGuid;
+        int32 choice = 0; // stored by the client, always 0 for guild charters
+    };
+
+    class PetitionShowSignaturesResponse final : public ServerPacket
+    {
+    public:
+        ObjectGuid itemGuid;
+        ObjectGuid ownerGuid;
+        uint32 petitionId = 0;
+        std::vector<PetitionSignatureEntry> signatures;
+
+        explicit PetitionShowSignaturesResponse() : ServerPacket(SMSG_PETITION_SHOW_SIGNATURES) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
     class PetitionSignResults final : public ServerPacket
     {
     public:

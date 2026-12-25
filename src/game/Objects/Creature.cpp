@@ -3694,11 +3694,11 @@ void Creature::OnEnterCombat(Unit* pWho, bool notInCombat)
         {
             if (Player* pOwner = GetOwnerPlayer())
             {
-                WorldPacket data(MSG_MINIMAP_PING, (8 + 4 + 4));
-                data << GetObjectGuid();
-                data << float(GetPositionX());
-                data << float(GetPositionY());
-                pOwner->SendDirectMessage(&data);
+                auto packet = std::make_unique<WorldPackets::Group::MinimapPingNotification>();
+                packet->senderGuid = GetObjectGuid();
+                packet->x = GetPositionX();
+                packet->y = GetPositionY();
+                pOwner->GetSession()->SendPacket(std::move(packet));
             }
         }
     }

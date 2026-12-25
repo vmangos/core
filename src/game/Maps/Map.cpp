@@ -1834,6 +1834,14 @@ void Map::SendToPlayers(WorldPacket const* data, Team team) const
     }
 }
 
+bool Map::SendToPlayersInZone(std::unique_ptr<ServerPacket const> packet, uint32 zoneId) const
+{
+    // TODO Use broadcaster which does the binary conversion automatically
+    WorldPacket data;
+    packet->WritePacket(data);
+    return SendToPlayersInZone(&data, zoneId);
+}
+
 bool Map::SendToPlayersInZone(WorldPacket const* data, uint32 zoneId) const
 {
     bool foundPlayer = false;
@@ -1856,12 +1864,10 @@ void Map::SendDefenseMessage(int32 textId, uint32 zoneId) const
         Player* pPlayer = itr.getSource();
         char const* text = textId > 0 ? sObjectMgr.GetBroadcastText(textId, pPlayer->GetSession()->GetSessionDbLocaleIndex(), pPlayer->GetGender()) : sObjectMgr.GetMangosString(textId, pPlayer->GetSession()->GetSessionDbLocaleIndex());
 
-        WorldPacket data(SMSG_DEFENSE_MESSAGE);
-        data << uint32(zoneId);
-        data << uint32(strlen(text) + 1);
-        data << text;
-
-        pPlayer->GetSession()->SendPacket(&data);
+        auto packet = std::make_unique<WorldPackets::Misc::DefenseMessage>();
+        packet->zoneId = zoneId;
+        packet->message = text;
+        pPlayer->GetSession()->SendPacket(std::move(packet));
     }
 #endif
 }
@@ -3106,13 +3112,13 @@ void Map::SendMonsterTextToMap(int32 textId, Language language, ChatMsg chatMsg,
 */
 void Map::PlayDirectSoundToMap(uint32 soundId, uint32 zoneId /*=0*/) const
 {
-    WorldPacket data(SMSG_PLAY_SOUND, 4);
-    data << uint32(soundId);
+    auto packet = std::make_unique<WorldPackets::Misc::PlaySound>();
+    packet->soundId = soundId;
 
-    Map::PlayerList const& pList = GetPlayers();
-    for (const auto& itr : pList)
-        if (!zoneId || itr.getSource()->GetZoneId() == zoneId)
-            itr.getSource()->SendDirectMessage(&data);
+    if (zoneId)
+        SendToPlayersInZone(std::move(packet), zoneId);
+    else
+        SendToPlayers(std::move(packet));
 }
 
 bool Map::isInLineOfSight(float x1, float y1, float z1, float x2, float y2, float z2, bool checkDynLos, bool ignoreM2Model) const
@@ -3612,9 +3618,7 @@ void Map::RemoveCorpses(bool unload)
                 if (looterGuid)
                 {
                     // Notify the client that the corpse is gone
-                    WorldPacket cdata(MSG_CORPSE_QUERY, 1);
-                    cdata << uint8(0);
-                    owner->GetSession()->SendPacket(&cdata);
+                    owner->GetSession()->SendPacket(std::make_unique<WorldPackets::Query::CorpseQueryResponse>());
                 }
             }
 

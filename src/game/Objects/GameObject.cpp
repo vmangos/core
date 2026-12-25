@@ -409,8 +409,7 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
                             {
                                 caster->FinishSpell(CURRENT_CHANNELED_SPELL);
 
-                                WorldPacket data(SMSG_FISH_NOT_HOOKED, 0);
-                                caster->GetSession()->SendPacket(&data);
+                                caster->GetSession()->SendPacket(std::make_unique<WorldPackets::Misc::FishNotHooked>());
                             }
                             // can be deleted
                             m_lootState = GO_JUST_DEACTIVATED;
@@ -1570,9 +1569,9 @@ void GameObject::Use(Unit* user)
 
                 if (info->goober.pageId)                    // show page...
                 {
-                    WorldPacket data(SMSG_GAMEOBJECT_PAGETEXT, 8);
-                    data << ObjectGuid(GetObjectGuid());
-                    player->GetSession()->SendPacket(&data);
+                    auto packet = std::make_unique<WorldPackets::Misc::GameObjectPageText>();
+                    packet->gameObjectGuid = GetObjectGuid();
+                    player->GetSession()->SendPacket(std::move(packet));
                 }
                 else if (info->goober.gossipID)             // ...or gossip, if page does not exist
                 {
@@ -1732,8 +1731,7 @@ void GameObject::Use(Unit* user)
                         // fish escaped, can be deleted now
                         SetLootState(GO_JUST_DEACTIVATED);
 
-                        WorldPacket data(SMSG_FISH_ESCAPED, 0);
-                        player->GetSession()->SendPacket(&data);
+                        player->GetSession()->SendPacket(std::make_unique<WorldPackets::Misc::FishEscaped>());
                     }
                     break;
                 }
@@ -1743,8 +1741,7 @@ void GameObject::Use(Unit* user)
                 {
                     SetLootState(GO_JUST_DEACTIVATED);
 
-                    WorldPacket data(SMSG_FISH_NOT_HOOKED, 0);
-                    player->GetSession()->SendPacket(&data);
+                    player->GetSession()->SendPacket(std::make_unique<WorldPackets::Misc::FishNotHooked>());
                     break;
                 }
             }
@@ -2473,17 +2470,17 @@ bool GameObject::HasCustomAnim() const
 
 void GameObject::SendGameObjectCustomAnim(uint32 animId /*= 0*/)
 {
-    WorldPacket data(SMSG_GAMEOBJECT_CUSTOM_ANIM, 8 + 4);
-    data << GetObjectGuid();
-    data << uint32(animId);
-    SendMessageToSet(&data, true);
+    auto packet = std::make_unique<WorldPackets::Misc::GameObjectCustomAnim>();
+    packet->gameObjectGuid = GetObjectGuid();
+    packet->animId = animId;
+    SendMessageToSet(std::move(packet), true);
 }
 
 void GameObject::SendGameObjectReset()
 {
-    WorldPacket data(SMSG_GAMEOBJECT_RESET_STATE, 8);
-    data << GetObjectGuid();
-    SendMessageToSet(&data, true);
+    auto packet = std::make_unique<WorldPackets::Misc::GameObjectResetState>();
+    packet->gameObjectGuid = GetObjectGuid();
+    SendMessageToSet(std::move(packet), true);
 }
 
 void GameObject::Despawn()

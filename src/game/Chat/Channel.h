@@ -26,10 +26,12 @@
 #include "ObjectGuid.h"
 #include "WorldPacket.h"
 #include "Opcodes.h"
+#include "Packet.h"
 #include "Chat/AbstractPlayer.h"
 
 #include <list>
 #include <map>
+#include <memory>
 #include <string>
 
 enum ChatNotify
@@ -201,46 +203,45 @@ class Channel
         * This creates the packet informing client that the player is not on requested \ref name channel.
         * See also \ref MakeNotMember for non-static version.
         */
-        static void MakeNotOnPacket(WorldPacket* data, std::string const& name);
+        static std::unique_ptr<ServerPacket> MakeNotOnPacket(std::string const& name);
     private:
-        // initial packet data (notify type and channel name)
-        void MakeNotifyPacket(WorldPacket* data, uint8 notify_type);
-        // type specific packet data
-        void MakeJoined(WorldPacket* data, ObjectGuid guid);                    //+ 0x00
-        void MakeLeft(WorldPacket* data, ObjectGuid guid);                      //+ 0x01
-        void MakeYouJoined(WorldPacket* data);                                  //+ 0x02
-        void MakeYouLeft(WorldPacket* data);                                    //+ 0x03
-        void MakeWrongPassword(WorldPacket* data);                              //+ 0x04
-        void MakeNotMember(WorldPacket* data);                                  //+ 0x05
-        void MakeNotModerator(WorldPacket* data);                               //+ 0x06
-        void MakePasswordChanged(WorldPacket* data, ObjectGuid guid);           //+ 0x07
-        void MakeOwnerChanged(WorldPacket* data, ObjectGuid guid);              //+ 0x08
-        void MakePlayerNotFound(WorldPacket* data, std::string const& name);    //+ 0x09
-        void MakeNotOwner(WorldPacket* data);                                   //+ 0x0A
-        void MakeChannelOwner(WorldPacket* data);                               //+ 0x0B
-        void MakeModeChange(WorldPacket* data, ObjectGuid guid, uint8 oldflags);//+ 0x0C
-        void MakeAnnouncementsOn(WorldPacket* data, ObjectGuid guid);           //+ 0x0D
-        void MakeAnnouncementsOff(WorldPacket* data, ObjectGuid guid);          //+ 0x0E
-        void MakeModerationOn(WorldPacket* data, ObjectGuid guid);              //+ 0x0F
-        void MakeModerationOff(WorldPacket* data, ObjectGuid guid);             //+ 0x10
-        void MakeMuted(WorldPacket* data);                                      //+ 0x11
-        void MakePlayerKicked(WorldPacket* data, ObjectGuid target, ObjectGuid source);//+ 0x12
-        void MakeBanned(WorldPacket* data);                                     //+ 0x13
-        void MakePlayerBanned(WorldPacket* data, ObjectGuid target, ObjectGuid source);//+ 0x14
-        void MakePlayerUnbanned(WorldPacket* data, ObjectGuid target, ObjectGuid source);//+ 0x15
-        void MakePlayerNotBanned(WorldPacket* data, std::string const& name);   //+ 0x16
-        void MakePlayerAlreadyMember(WorldPacket* data, ObjectGuid guid);       //+ 0x17
-        void MakeInvite(WorldPacket* data, ObjectGuid guid);                    //+ 0x18
-        void MakeInviteWrongFaction(WorldPacket* data);                         //+ 0x19
-        void MakeWrongFaction(WorldPacket* data);                               //+ 0x1A
-        void MakeInvalidName(WorldPacket* data);                                //+ 0x1B
-        void MakeNotModerated(WorldPacket* data);                               //+ 0x1C
-        void MakePlayerInvited(WorldPacket* data, std::string const& name);     //+ 0x1D
-        void MakePlayerInviteBanned(WorldPacket* data, std::string const& name);//+ 0x1E
-        void MakeThrottled(WorldPacket* data);                                  //+ 0x1F
+        // type specific packets
+        std::unique_ptr<ServerPacket> MakeJoined(ObjectGuid guid);                                //+ 0x00
+        std::unique_ptr<ServerPacket> MakeLeft(ObjectGuid guid);                                  //+ 0x01
+        std::unique_ptr<ServerPacket> MakeYouJoined();                                            //+ 0x02
+        std::unique_ptr<ServerPacket> MakeYouLeft();                                              //+ 0x03
+        std::unique_ptr<ServerPacket> MakeWrongPassword();                                        //+ 0x04
+        std::unique_ptr<ServerPacket> MakeNotMember();                                            //+ 0x05
+        std::unique_ptr<ServerPacket> MakeNotModerator();                                         //+ 0x06
+        std::unique_ptr<ServerPacket> MakePasswordChanged(ObjectGuid guid);                       //+ 0x07
+        std::unique_ptr<ServerPacket> MakeOwnerChanged(ObjectGuid guid);                          //+ 0x08
+        std::unique_ptr<ServerPacket> MakePlayerNotFound(std::string const& name);                //+ 0x09
+        std::unique_ptr<ServerPacket> MakeNotOwner();                                             //+ 0x0A
+        std::unique_ptr<ServerPacket> MakeChannelOwner();                                         //+ 0x0B
+        std::unique_ptr<ServerPacket> MakeModeChange(ObjectGuid guid, uint8 oldflags);            //+ 0x0C
+        std::unique_ptr<ServerPacket> MakeAnnouncementsOn(ObjectGuid guid);                       //+ 0x0D
+        std::unique_ptr<ServerPacket> MakeAnnouncementsOff(ObjectGuid guid);                      //+ 0x0E
+        std::unique_ptr<ServerPacket> MakeModerationOn(ObjectGuid guid);                          //+ 0x0F
+        std::unique_ptr<ServerPacket> MakeModerationOff(ObjectGuid guid);                         //+ 0x10
+        std::unique_ptr<ServerPacket> MakeMuted();                                                //+ 0x11
+        std::unique_ptr<ServerPacket> MakePlayerKicked(ObjectGuid target, ObjectGuid source);     //+ 0x12
+        std::unique_ptr<ServerPacket> MakeBanned();                                               //+ 0x13
+        std::unique_ptr<ServerPacket> MakePlayerBanned(ObjectGuid target, ObjectGuid source);     //+ 0x14
+        std::unique_ptr<ServerPacket> MakePlayerUnbanned(ObjectGuid target, ObjectGuid source);   //+ 0x15
+        std::unique_ptr<ServerPacket> MakePlayerNotBanned(std::string const& name);               //+ 0x16
+        std::unique_ptr<ServerPacket> MakePlayerAlreadyMember(ObjectGuid guid);                   //+ 0x17
+        std::unique_ptr<ServerPacket> MakeInvite(ObjectGuid guid);                                //+ 0x18
+        std::unique_ptr<ServerPacket> MakeInviteWrongFaction();                                   //+ 0x19
+        std::unique_ptr<ServerPacket> MakeWrongFaction();                                         //+ 0x1A
+        std::unique_ptr<ServerPacket> MakeInvalidName();                                          //+ 0x1B
+        std::unique_ptr<ServerPacket> MakeNotModerated();                                         //+ 0x1C
+        std::unique_ptr<ServerPacket> MakePlayerInvited(std::string const& name);                 //+ 0x1D
+        std::unique_ptr<ServerPacket> MakePlayerInviteBanned(std::string const& name);            //+ 0x1E
+        std::unique_ptr<ServerPacket> MakeThrottled();                                            //+ 0x1F
 
+        void SendToAll(std::unique_ptr<ServerPacket const> packet, ObjectGuid guid = ObjectGuid());
         void SendToAll(WorldPacket* data, ObjectGuid guid = ObjectGuid());
-        void SendToOne(WorldPacket* data, ObjectGuid who);
+        void SendToOne(std::unique_ptr<ServerPacket const> packet, ObjectGuid who);
 
         bool IsOn(ObjectGuid who) const { return m_players.find(who) != m_players.end(); }
         bool IsBanned(ObjectGuid guid) const { return m_banned.find(guid) != m_banned.end(); }
@@ -261,9 +262,7 @@ class Channel
                 uint8 oldFlag = GetPlayerFlags(guid);
                 m_players[guid].SetModerator(set);
 
-                WorldPacket data;
-                MakeModeChange(&data, guid, oldFlag);
-                SendToAll(&data);
+                SendToAll(MakeModeChange(guid, oldFlag));
             }
         }
 
@@ -274,9 +273,7 @@ class Channel
                 uint8 oldFlag = GetPlayerFlags(guid);
                 m_players[guid].SetMuted(set);
 
-                WorldPacket data;
-                MakeModeChange(&data, guid, oldFlag);
-                SendToAll(&data);
+                SendToAll(MakeModeChange(guid, oldFlag));
             }
         }
 

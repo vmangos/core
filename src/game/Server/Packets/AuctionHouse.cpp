@@ -183,3 +183,46 @@ void WorldPackets::AuctionHouse::AuctionCommandResult::AppendBodyTo(ByteBuffer& 
             break;
     }
 }
+
+size_t WorldPackets::AuctionHouse::AuctionListResult::EstimateFinalSize() const
+{
+    return sizeof(uint32) + /*auctions count*/
+           auctions.size() * (sizeof(AuctionListEntry::auctionId) +
+                              sizeof(AuctionListEntry::itemId) +
+                              sizeof(AuctionListEntry::enchantmentId) +
+                              sizeof(AuctionListEntry::randomPropertyId) +
+                              sizeof(AuctionListEntry::suffixFactor) +
+                              sizeof(AuctionListEntry::stackCount) +
+                              sizeof(AuctionListEntry::spellCharges) +
+                              sizeof(AuctionListEntry::ownerGuid) +
+                              sizeof(AuctionListEntry::startBid) +
+                              sizeof(AuctionListEntry::outBid) +
+                              sizeof(AuctionListEntry::buyout) +
+                              sizeof(AuctionListEntry::timeLeftMs) +
+                              sizeof(AuctionListEntry::bidderGuid) +
+                              sizeof(AuctionListEntry::currentBid)) +
+           sizeof(totalCount);
+}
+
+void WorldPackets::AuctionHouse::AuctionListResult::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << uint32(auctions.size());
+    for (auto const& auction : auctions)
+    {
+        buffer << auction.auctionId;
+        buffer << auction.itemId;
+        buffer << auction.enchantmentId;
+        buffer << auction.randomPropertyId;
+        buffer << auction.suffixFactor;
+        buffer << auction.stackCount;
+        buffer << auction.spellCharges;
+        buffer << auction.ownerGuid;
+        buffer << auction.startBid;
+        buffer << auction.outBid;
+        buffer << auction.buyout;
+        buffer << auction.timeLeftMs;
+        buffer << auction.bidderGuid;
+        buffer << auction.currentBid;
+    }
+    buffer << totalCount;
+}

@@ -766,7 +766,7 @@ class Player final: public Unit
         void Update(uint32 update_diff, uint32 time) override;
         void Heartbeat() override;
 
-        static bool BuildEnumData(const std::unique_ptr<QueryResult>& result,  WorldPacket* pData);
+        static bool BuildEnumData(const std::unique_ptr<QueryResult>& result, WorldPackets::Character::CharEnumData& character);
 
         /**
          * @brief Can only be called from Master server (or ASSERT will fail)

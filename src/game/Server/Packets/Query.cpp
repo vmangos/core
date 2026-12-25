@@ -234,9 +234,12 @@ void WorldPackets::Query::GameObjectQueryResponse::AppendBodyTo(ByteBuffer& buff
 #endif
 }
 
+#define NPCTEXT_PH "Greetings $N"
+#define NPCTEXT_LEN_PH 256
+
 size_t WorldPackets::Query::NpcTextUpdate::EstimateFinalSize() const
 {
-    return sizeof(textId) +
+    return sizeof(uint32) + /*entry*/
            sizeof(float) * 8 + /*probability*/
            sizeof(char) * 8 + /*maleText null terminators*/
            sizeof(char) * 8 + /*femaleText null terminators*/
@@ -247,38 +250,106 @@ size_t WorldPackets::Query::NpcTextUpdate::EstimateFinalSize() const
            sizeof(uint32) * 8 + /*emote2*/
            sizeof(uint32) * 8 + /*emoteDelay3*/
            sizeof(uint32) * 8 + /*emote3*/
-           options[0].maleText.size() + 
-           options[0].femaleText.size() +
-           options[1].maleText.size() +
-           options[1].femaleText.size() +
-           options[2].maleText.size() +
-           options[2].femaleText.size() +
-           options[3].maleText.size() +
-           options[3].femaleText.size() +
-           options[4].maleText.size() +
-           options[4].femaleText.size() +
-           options[5].maleText.size() +
-           options[5].femaleText.size() +
-           options[6].maleText.size() +
-           options[6].femaleText.size() +
-           options[7].maleText.size() +
-           options[7].femaleText.size();
+          (pNpcText ? (pNpcText->Options[0].BroadcastTextID ? NPCTEXT_LEN_PH : 1) : sizeof(NPCTEXT_PH) * 2) +
+          (pNpcText ? (pNpcText->Options[1].BroadcastTextID ? NPCTEXT_LEN_PH : 1) : sizeof(NPCTEXT_PH) * 2) +
+          (pNpcText ? (pNpcText->Options[2].BroadcastTextID ? NPCTEXT_LEN_PH : 1) : sizeof(NPCTEXT_PH) * 2) +
+          (pNpcText ? (pNpcText->Options[3].BroadcastTextID ? NPCTEXT_LEN_PH : 1) : sizeof(NPCTEXT_PH) * 2) +
+          (pNpcText ? (pNpcText->Options[4].BroadcastTextID ? NPCTEXT_LEN_PH : 1) : sizeof(NPCTEXT_PH) * 2) +
+          (pNpcText ? (pNpcText->Options[5].BroadcastTextID ? NPCTEXT_LEN_PH : 1) : sizeof(NPCTEXT_PH) * 2) +
+          (pNpcText ? (pNpcText->Options[6].BroadcastTextID ? NPCTEXT_LEN_PH : 1) : sizeof(NPCTEXT_PH) * 2) +
+          (pNpcText ? (pNpcText->Options[7].BroadcastTextID ? NPCTEXT_LEN_PH : 1) : sizeof(NPCTEXT_PH) * 2);
 }
 
 void WorldPackets::Query::NpcTextUpdate::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << textId;
-    for (auto const& option : options)
+
+    if (!pNpcText)
     {
-        buffer << option.probability;
-        buffer << option.maleText;
-        buffer << option.femaleText;
-        buffer << option.language;
-        buffer << option.emoteDelay1;
-        buffer << option.emote1;
-        buffer << option.emoteDelay2;
-        buffer << option.emote2;
-        buffer << option.emoteDelay3;
-        buffer << option.emote3;
+        for (uint32 i = 0; i < 8; ++i)
+        {
+            buffer << float(0);
+            buffer << NPCTEXT_PH;
+            buffer << NPCTEXT_PH;
+            buffer << uint32(0);
+            buffer << uint32(0);
+            buffer << uint32(0);
+            buffer << uint32(0);
+            buffer << uint32(0);
+            buffer << uint32(0);
+            buffer << uint32(0);
+        }
+    }
+    else
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            BroadcastText const* bct = sObjectMgr.GetBroadcastTextLocale(pNpcText->Options[i].BroadcastTextID);
+            if (bct)
+            {
+                std::string const& maleText = bct->GetText(sessionDbLocaleIndex, GENDER_MALE, true);
+                std::string const& femaleText = bct->GetText(sessionDbLocaleIndex, GENDER_FEMALE, true);
+
+                buffer << pNpcText->Options[i].Probability;
+
+                if (maleText.empty())
+                    buffer << femaleText;
+                else
+                    buffer << maleText;
+
+                if (femaleText.empty())
+                    buffer << maleText;
+                else
+                    buffer << femaleText;
+
+                buffer << bct->languageId;
+
+                buffer << bct->emoteDelay1;
+                buffer << bct->emoteId1;
+                buffer << bct->emoteDelay2;
+                buffer << bct->emoteId2;
+                buffer << bct->emoteDelay3;
+                buffer << bct->emoteId3;
+            }
+            else
+            {
+                buffer << float(0);
+                buffer << "";
+                buffer << "";
+                buffer << uint32(0);
+                buffer << uint32(0);
+                buffer << uint32(0);
+                buffer << uint32(0);
+                buffer << uint32(0);
+                buffer << uint32(0);
+                buffer << uint32(0);
+            }
+        }
+    }
+}
+
+size_t WorldPackets::Query::CorpseQueryResponse::EstimateFinalSize() const
+{
+    if (!found)
+        return sizeof(found);
+
+    return sizeof(found) +
+           sizeof(mapId) +
+           sizeof(x) +
+           sizeof(y) +
+           sizeof(z) +
+           sizeof(corpseMapId);
+}
+
+void WorldPackets::Query::CorpseQueryResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << found;
+    if (found)
+    {
+        buffer << mapId;
+        buffer << x;
+        buffer << y;
+        buffer << z;
+        buffer << corpseMapId;
     }
 }

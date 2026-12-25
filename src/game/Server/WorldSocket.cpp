@@ -236,7 +236,7 @@ WorldSocket::HandlerResult WorldSocket::_HandleAuthSession(WorldPacket& recvPack
     LocaleConstant locale;
     std::string account, os, platform;
     BigNumber K;
-    WorldPacket packet, addonPacket;
+    WorldPacket addonPacket;
     static std::set<std::string> const serverAddressList = GetServerAddresses();
 
     // Read the content of the packet
@@ -256,10 +256,9 @@ WorldSocket::HandlerResult WorldSocket::_HandleAuthSession(WorldPacket& recvPack
     // Check the version of client trying to connect
     if (!IsAcceptableClientBuild(clientBuild))
     {
-        packet.Initialize(SMSG_AUTH_RESPONSE, 1);
-        packet << uint8(AUTH_VERSION_MISMATCH);
-
-        SendPacket(packet);
+        auto response = std::make_unique<WorldPackets::Auth::AuthResponse>();
+        response->result = AUTH_VERSION_MISMATCH;
+        SendPacket(std::move(response));
 
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "WorldSocket::HandleAuthSession: Sent Auth Response (version mismatch).");
         return HandlerResult::Fail;
@@ -293,10 +292,9 @@ WorldSocket::HandlerResult WorldSocket::_HandleAuthSession(WorldPacket& recvPack
     // Stop if the account is not found
     if (!accountQueryResult)
     {
-        packet.Initialize(SMSG_AUTH_RESPONSE, 1);
-        packet << uint8(AUTH_UNKNOWN_ACCOUNT);
-
-        SendPacket(packet);
+        auto response = std::make_unique<WorldPackets::Auth::AuthResponse>();
+        response->result = AUTH_UNKNOWN_ACCOUNT;
+        SendPacket(std::move(response));
 
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "WorldSocket::HandleAuthSession: Sent Auth Response (unknown account).");
         return HandlerResult::Fail;
@@ -308,9 +306,9 @@ WorldSocket::HandlerResult WorldSocket::_HandleAuthSession(WorldPacket& recvPack
     // that same ip connected to realmd previously.
     if (fields[3].GetCppString() != GetRemoteIpString() && serverAddressList.find(GetRemoteIpString()) == serverAddressList.end())
     {
-        packet.Initialize(SMSG_AUTH_RESPONSE, 1);
-        packet << uint8(AUTH_FAILED);
-        SendPacket(packet);
+        auto response = std::make_unique<WorldPackets::Auth::AuthResponse>();
+        response->result = AUTH_FAILED;
+        SendPacket(std::move(response));
 
         sLog.Out(LOG_BASIC, LOG_LVL_BASIC, "WorldSocket::HandleAuthSession: Sent Auth Response (Account IP differs from realmd).");
         return HandlerResult::Fail;
@@ -328,9 +326,9 @@ WorldSocket::HandlerResult WorldSocket::_HandleAuthSession(WorldPacket& recvPack
     K.SetHexStr(sessionKeyStr.c_str());
     if (sessionKeyStr.size() != 80 || K.AsByteArray().empty())
     {
-        packet.Initialize(SMSG_AUTH_RESPONSE, 1);
-        packet << uint8(AUTH_FAILED);
-        SendPacket(packet);
+        auto response = std::make_unique<WorldPackets::Auth::AuthResponse>();
+        response->result = AUTH_FAILED;
+        SendPacket(std::move(response));
 
         sLog.Out(LOG_BASIC, LOG_LVL_BASIC, "WorldSocket::HandleAuthSession: Sent Auth Response (invalid session key for account %s).", account.c_str());
         return HandlerResult::Fail;
@@ -349,9 +347,9 @@ WorldSocket::HandlerResult WorldSocket::_HandleAuthSession(WorldPacket& recvPack
 
     if (isBanned || sAccountMgr.IsIPBanned(GetRemoteIpString()))
     {
-        packet.Initialize(SMSG_AUTH_RESPONSE, 1);
-        packet << uint8(AUTH_BANNED);
-        SendPacket(packet);
+        auto response = std::make_unique<WorldPackets::Auth::AuthResponse>();
+        response->result = AUTH_BANNED;
+        SendPacket(std::move(response));
 
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "WorldSocket::HandleAuthSession: Sent Auth Response (Account banned).");
         return HandlerResult::Fail;
@@ -362,9 +360,9 @@ WorldSocket::HandlerResult WorldSocket::_HandleAuthSession(WorldPacket& recvPack
 
     if (allowedAccountType > SEC_PLAYER && security < allowedAccountType)
     {
-        packet.Initialize(SMSG_AUTH_RESPONSE, 1);
-        packet << uint8(AUTH_UNAVAILABLE);
-        SendPacket(packet);
+        auto response = std::make_unique<WorldPackets::Auth::AuthResponse>();
+        response->result = AUTH_UNAVAILABLE;
+        SendPacket(std::move(response));
 
         sLog.Out(LOG_BASIC, LOG_LVL_BASIC, "WorldSocket::HandleAuthSession: User tries to login but his security level is not enough");
         return HandlerResult::Fail;
@@ -385,9 +383,9 @@ WorldSocket::HandlerResult WorldSocket::_HandleAuthSession(WorldPacket& recvPack
 
     if (digest != expectedDigest)
     {
-        packet.Initialize(SMSG_AUTH_RESPONSE, 1);
-        packet << uint8(AUTH_FAILED);
-        SendPacket(packet);
+        auto response = std::make_unique<WorldPackets::Auth::AuthResponse>();
+        response->result = AUTH_FAILED;
+        SendPacket(std::move(response));
 
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "WorldSocket::HandleAuthSession: Sent Auth Response (authentification failed), account ID: %u.", accountId);
         return HandlerResult::Fail;
@@ -517,9 +515,9 @@ WorldSocket::HandlerResult WorldSocket::_HandlePing(WorldPacket& recvPacket)
         }
     }
 
-    WorldPacket packet(SMSG_PONG, 4);
-    packet << ping;
-    SendPacket(packet);
+    auto response = std::make_unique<WorldPackets::Auth::Pong>();
+    response->ping = ping;
+    SendPacket(std::move(response));
 
     return HandlerResult::Okay;
 }
@@ -527,12 +525,18 @@ WorldSocket::HandlerResult WorldSocket::_HandlePing(WorldPacket& recvPacket)
 void WorldSocket::SendInitialPacketAndStartRecvLoop()
 {
     // Send startup packet.
-    WorldPacket packet(SMSG_AUTH_CHALLENGE, 4);
-    packet << m_authSeed;
-
-    SendPacket(packet);
+    auto packet = std::make_unique<WorldPackets::Auth::AuthChallenge>();
+    packet->serverSeed = m_authSeed;
+    SendPacket(std::move(packet));
 
     DoRecvIncomingData();
+}
+
+void WorldSocket::SendPacket(std::unique_ptr<ServerPacket const> packet)
+{
+    WorldPacket buffer;
+    packet->WritePacket(buffer);
+    SendPacket(std::move(buffer));
 }
 
 void WorldSocket::SendPacket(WorldPacket packet)

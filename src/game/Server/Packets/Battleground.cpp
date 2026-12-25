@@ -58,6 +58,37 @@ void WorldPackets::Battleground::BattlefieldJoin::ReadFromWorldPacket(WorldPacke
 }
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+size_t WorldPackets::Battleground::BattlegroundPlayerPositions::EstimateFinalSize() const
+{
+    constexpr size_t positionSize = sizeof(BattlegroundPlayerPosition::playerGuid) +
+                                    sizeof(BattlegroundPlayerPosition::x) +
+                                    sizeof(BattlegroundPlayerPosition::y);
+
+    return sizeof(uint32) + /*players count*/
+           players.size() * positionSize +
+           sizeof(uint8) + /*has flag carrier*/
+           (flagCarrier ? positionSize : 0);
+}
+
+void WorldPackets::Battleground::BattlegroundPlayerPositions::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << uint32(players.size());
+    for (auto const& player : players)
+    {
+        buffer << player.playerGuid;
+        buffer << player.x;
+        buffer << player.y;
+    }
+
+    buffer << uint8(flagCarrier ? 1 : 0);
+    if (flagCarrier)
+    {
+        buffer << flagCarrier->playerGuid;
+        buffer << flagCarrier->x;
+        buffer << flagCarrier->y;
+    }
+}
+
 size_t WorldPackets::Battleground::GroupJoinedBattleground::EstimateFinalSize() const
 {
     return sizeof(result);

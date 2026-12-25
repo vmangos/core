@@ -21,17 +21,18 @@
 #define MANGOSSERVER_PACKET_BUILDER_H
 
 class ByteBuffer;
-class WorldPacket;
+
+namespace WorldPackets { namespace Movement { class MonsterMove; } }
 
 namespace Movement
 {
     class MoveSpline;
     class PacketBuilder
     {
-            static void WriteCommonMonsterMovePart(MoveSpline const& mov, WorldPacket& data);
         public:
 
-            static int WriteMonsterMove(MoveSpline const& mov, WorldPacket& data, int firstPoint = 1);
+            // returns the index of the last added point, or -1 if the path is complete
+            static int FillMonsterMove(MoveSpline const& mov, WorldPackets::Movement::MonsterMove& packet, int firstPoint = 1);
             static void WriteCreate(MoveSpline const& mov, ByteBuffer& data);
     };
 }

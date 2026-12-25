@@ -37,6 +37,7 @@
 #include "UpdateData.h"
 #include "LockedQueue.h"
 #include "Packets/AuctionHouse.h"
+#include "Packets/Auth.h"
 #include "Packets/Battleground.h"
 #include "Packets/Channel.h"
 #include "Packets/Character.h"
@@ -469,8 +470,7 @@ class WorldSession
         void SendMeetingstoneSetqueue(uint32 areaid, uint8 status);
 
         // Group
-        void BuildPartyMemberStatsChangedPacket(Player* player, WorldPacket* data);
-        void BuildPartyMemberStatsPacket(Player* player, WorldPacket* data, uint32 updateMask, bool sendAllAuras);
+        std::unique_ptr<ServerPacket> BuildPartyMemberStatsChangedPacket(Player* player);
     public:                                                 // opcodes handlers
         template<typename TClientPacket>
         static std::unique_ptr<ClientPacket> Handle_GenericRead(WorldPacket& recvPacket)

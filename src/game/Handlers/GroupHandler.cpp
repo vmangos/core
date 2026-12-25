@@ -393,11 +393,11 @@ void WorldSession::HandleMinimapPingOpcode(WorldPackets::Group::MinimapPing cons
     if (!GetPlayer()->GetGroup())
         return;
 
-    WorldPacket data(MSG_MINIMAP_PING, (8 + 4 + 4));
-    data << GetPlayer()->GetObjectGuid();
-    data << float(packet.x);
-    data << float(packet.y);
-    GetPlayer()->GetGroup()->BroadcastPacket(&data, true, -1, GetPlayer()->GetObjectGuid());
+    auto response = std::make_unique<WorldPackets::Group::MinimapPingNotification>();
+    response->senderGuid = GetPlayer()->GetObjectGuid();
+    response->x = packet.x;
+    response->y = packet.y;
+    GetPlayer()->GetGroup()->BroadcastPacket(std::move(response), true, -1, GetPlayer()->GetObjectGuid());
 }
 
 void WorldSession::HandleRandomRollOpcode(WorldPackets::Group::RandomRoll const& packet)
@@ -412,22 +412,22 @@ void WorldSession::HandleRandomRollOpcode(WorldPackets::Group::RandomRoll const&
 
     //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "ROLL: MIN: %u, MAX: %u, ROLL: %u", packet.minimum, packet.maximum, roll);
 
-    WorldPacket data(MSG_RANDOM_ROLL, 4 + 4 + 4 + 8);
-    data << uint32(packet.minimum);
-    data << uint32(packet.maximum);
-    data << uint32(roll);
-    data << GetPlayer()->GetObjectGuid();
+    auto response = std::make_unique<WorldPackets::Group::RandomRollResult>();
+    response->minimum = packet.minimum;
+    response->maximum = packet.maximum;
+    response->result = roll;
+    response->playerGuid = GetPlayer()->GetObjectGuid();
 
     // World of Warcraft Client Patch 1.7.0 (2005-09-13)
     // - Using /random will now send the text to your party or raid wherever
     //   they are instead of the local area around the player that used /random.
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
     if (GetPlayer()->GetGroup())
-        GetPlayer()->GetGroup()->BroadcastPacket(&data, false);
+        GetPlayer()->GetGroup()->BroadcastPacket(std::move(response), false);
     else
-        SendPacket(&data);
+        SendPacket(std::move(response));
 #else
-    GetPlayer()->SendObjectMessageToSet(&data, true);
+    GetPlayer()->SendObjectMessageToSet(std::move(response), true);
 #endif
 }
 
@@ -596,165 +596,69 @@ void WorldSession::HandleRaidReadyCheckOpcode(WorldPackets::Group::RaidReadyChec
 }
 #endif
 
-void WorldSession::BuildPartyMemberStatsPacket(Player* player, WorldPacket* data, uint32 mask, bool sendAllAuras)
+static std::vector<WorldPackets::Group::PartyMemberAura> GetPartyMemberAuras(Unit const* unit, uint64 auraMask, uint8 firstSlot, uint8 endSlot)
 {
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    *data << player->GetPackGUID();
-#else
-    *data << player->GetGUID();
-#endif
-    *data << uint32(mask);
-
-    if (mask & GROUP_UPDATE_FLAG_STATUS)
-        *data << uint8(GetGroupMemberStatus(player));
-
-    if (mask & GROUP_UPDATE_FLAG_CUR_HP)
-        *data << uint16(player->GetHealth());
-
-    if (mask & GROUP_UPDATE_FLAG_MAX_HP)
-        *data << uint16(player->GetMaxHealth());
-
-    Powers powerType = player->GetPowerType();
-    if (mask & GROUP_UPDATE_FLAG_POWER_TYPE)
-        *data << uint8(powerType);
-
-    if (mask & GROUP_UPDATE_FLAG_CUR_POWER)
-        *data << uint16(player->GetPower(powerType));
-
-    if (mask & GROUP_UPDATE_FLAG_MAX_POWER)
-        *data << uint16(player->GetMaxPower(powerType));
-
-    if (mask & GROUP_UPDATE_FLAG_LEVEL)
-        *data << uint16(player->GetLevel());
-
-    if (mask & GROUP_UPDATE_FLAG_ZONE)
-        *data << uint16(player->GetCachedAreaId());
-
-    if (mask & GROUP_UPDATE_FLAG_POSITION)
-        *data << int16(player->GetPositionX()) << int16(player->GetPositionY());
-
-    if (mask & GROUP_UPDATE_FLAG_AURAS)
+    std::vector<WorldPackets::Group::PartyMemberAura> auras;
+    for (uint8 i = firstSlot; i < endSlot; ++i)
     {
-        uint64 auramask = sendAllAuras ? player->GetAuraApplicationMask() : player->GetAuraUpdateMask();
-        *data << uint32(auramask);
-        for (uint32 i = 0; i < MAX_POSITIVE_AURAS; ++i)
-            if (auramask & (uint64(1) << i))
-                *data << uint16(player->GetUInt32Value(UNIT_FIELD_AURA + i));
-    }
-
-    if (mask & GROUP_UPDATE_FLAG_AURAS_NEGATIVE)
-    {
-        uint64 auramask = sendAllAuras ? player->GetNegativeAuraApplicationMask() : player->GetAuraUpdateMask();
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
-        uint16 maskForClient = uint16(auramask >> 32);
-#else
-        uint8 maskForClient = uint8(auramask >> 32);
-#endif
-        *data << maskForClient;
-        for (uint64 i = MAX_POSITIVE_AURAS; i < MAX_AURAS; ++i)
-            if (auramask & (uint64(1) << i))
-                *data << uint16(player->GetUInt32Value(UNIT_FIELD_AURA + i));
-    }
-
-    Pet* pet = player->GetPet();
-    if (mask & GROUP_UPDATE_FLAG_PET_GUID)
-        *data << (pet ? pet->GetObjectGuid() : ObjectGuid());
-
-    if (mask & GROUP_UPDATE_FLAG_PET_NAME)
-    {
-        if (pet)
-            *data << pet->GetName();
-        else
-            *data << uint8(0);
-    }
-
-    if (mask & GROUP_UPDATE_FLAG_PET_MODEL_ID)
-    {
-        if (pet)
-            *data << uint16(pet->GetDisplayId());
-        else
-            *data << uint16(0);
-    }
-
-    if (mask & GROUP_UPDATE_FLAG_PET_CUR_HP)
-    {
-        if (pet)
-            *data << uint16(pet->GetHealth());
-        else
-            *data << uint16(0);
-    }
-
-    if (mask & GROUP_UPDATE_FLAG_PET_MAX_HP)
-    {
-        if (pet)
-            *data << uint16(pet->GetMaxHealth());
-        else
-            *data << uint16(0);
-    }
-
-    if (mask & GROUP_UPDATE_FLAG_PET_POWER_TYPE)
-    {
-        if (pet)
-            *data << uint8(pet->GetPowerType());
-        else
-            *data << uint8(0);
-    }
-
-    if (mask & GROUP_UPDATE_FLAG_PET_CUR_POWER)
-    {
-        if (pet)
-            *data << uint16(pet->GetPower(pet->GetPowerType()));
-        else
-            *data << uint16(0);
-    }
-
-    if (mask & GROUP_UPDATE_FLAG_PET_MAX_POWER)
-    {
-        if (pet)
-            *data << uint16(pet->GetMaxPower(pet->GetPowerType()));
-        else
-            *data << uint16(0);
-    }
-
-    if (mask & GROUP_UPDATE_FLAG_PET_AURAS)
-    {
-        if (pet)
+        if (auraMask & (uint64(1) << i))
         {
-            uint64 auramask = sendAllAuras ? pet->GetAuraApplicationMask() : pet->GetAuraUpdateMask();
-            *data << uint32(auramask);
-            for (uint32 i = 0; i < MAX_POSITIVE_AURAS; ++i)
-            {
-                if (auramask & (uint64(1) << i))
-                    *data << uint16(pet->GetUInt32Value(UNIT_FIELD_AURA + i));
-            }
+            WorldPackets::Group::PartyMemberAura aura;
+            aura.slot = i;
+            aura.spellId = uint16(unit->GetUInt32Value(UNIT_FIELD_AURA + i));
+            auras.push_back(aura);
         }
-        else
-            *data << uint32(0);
     }
-
-    if (mask & GROUP_UPDATE_FLAG_PET_AURAS_NEGATIVE)
-    {
-        if (pet)
-        {
-            uint64 auramask = sendAllAuras ? pet->GetNegativeAuraApplicationMask() : pet->GetAuraUpdateMask();
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
-            uint16 maskForClient = uint16(auramask >> 32);
-#else
-            uint8 maskForClient = uint8(auramask >> 32);
-#endif
-            *data << maskForClient;
-            for (uint32 i = MAX_POSITIVE_AURAS; i < MAX_AURAS; ++i)
-            {
-                if (auramask & (uint64(1) << i))
-                    *data << uint16(pet->GetUInt32Value(UNIT_FIELD_AURA + i));
-            }
-        }
-        else
-            *data << uint16(0);
-    }
+    return auras;
 }
 
-void WorldSession::BuildPartyMemberStatsChangedPacket(Player* player, WorldPacket* data)
+static std::unique_ptr<ServerPacket> BuildPartyMemberStatsPacket(uint16 opcode, Player* player, uint32 mask, bool sendAllAuras)
+{
+    auto packet = std::make_unique<WorldPackets::Group::PartyMemberStats>(opcode);
+    packet->playerGuid = player->GetObjectGuid();
+    packet->updateMask = mask;
+
+    Powers powerType = player->GetPowerType();
+    packet->status = uint8(GetGroupMemberStatus(player));
+    packet->currentHealth = uint16(player->GetHealth());
+    packet->maxHealth = uint16(player->GetMaxHealth());
+    packet->powerType = uint8(powerType);
+    packet->currentPower = uint16(player->GetPower(powerType));
+    packet->maxPower = uint16(player->GetMaxPower(powerType));
+    packet->level = uint16(player->GetLevel());
+    packet->areaId = uint16(player->GetCachedAreaId());
+    packet->x = int16(player->GetPositionX());
+    packet->y = int16(player->GetPositionY());
+
+    if (mask & GROUP_UPDATE_FLAG_AURAS)
+        packet->positiveAuras = GetPartyMemberAuras(player, sendAllAuras ? player->GetAuraApplicationMask() : player->GetAuraUpdateMask(), 0, MAX_POSITIVE_AURAS);
+
+    if (mask & GROUP_UPDATE_FLAG_AURAS_NEGATIVE)
+        packet->negativeAuras = GetPartyMemberAuras(player, sendAllAuras ? player->GetNegativeAuraApplicationMask() : player->GetAuraUpdateMask(), MAX_POSITIVE_AURAS, MAX_AURAS);
+
+    if (Pet* pet = player->GetPet())
+    {
+        Powers petPowerType = pet->GetPowerType();
+        packet->petGuid = pet->GetObjectGuid();
+        packet->petName = pet->GetName();
+        packet->petDisplayId = uint16(pet->GetDisplayId());
+        packet->petCurrentHealth = uint16(pet->GetHealth());
+        packet->petMaxHealth = uint16(pet->GetMaxHealth());
+        packet->petPowerType = uint8(petPowerType);
+        packet->petCurrentPower = uint16(pet->GetPower(petPowerType));
+        packet->petMaxPower = uint16(pet->GetMaxPower(petPowerType));
+
+        if (mask & GROUP_UPDATE_FLAG_PET_AURAS)
+            packet->petPositiveAuras = GetPartyMemberAuras(pet, sendAllAuras ? pet->GetAuraApplicationMask() : pet->GetAuraUpdateMask(), 0, MAX_POSITIVE_AURAS);
+
+        if (mask & GROUP_UPDATE_FLAG_PET_AURAS_NEGATIVE)
+            packet->petNegativeAuras = GetPartyMemberAuras(pet, sendAllAuras ? pet->GetNegativeAuraApplicationMask() : pet->GetAuraUpdateMask(), MAX_POSITIVE_AURAS, MAX_AURAS);
+    }
+
+    return packet;
+}
+
+std::unique_ptr<ServerPacket> WorldSession::BuildPartyMemberStatsChangedPacket(Player* player)
 {
     uint32 mask = player->GetGroupUpdateFlag();
 
@@ -764,45 +668,31 @@ void WorldSession::BuildPartyMemberStatsChangedPacket(Player* player, WorldPacke
     if (mask & GROUP_UPDATE_FLAG_PET_POWER_TYPE) // same for pets
         mask |= (GROUP_UPDATE_FLAG_PET_CUR_POWER | GROUP_UPDATE_FLAG_PET_MAX_POWER);
 
-    uint32 byteCount = 0;
-    for (int i = 0; i < GROUP_UPDATE_FLAGS_COUNT; ++i)
-        if (mask & (1 << i))
-            byteCount += GroupUpdateLength[i];
-
-    data->Initialize(SMSG_PARTY_MEMBER_STATS, 8 + 4 + byteCount);
-    BuildPartyMemberStatsPacket(player, data, mask, false);
+    return BuildPartyMemberStatsPacket(SMSG_PARTY_MEMBER_STATS, player, mask, false);
 }
 
 /*this procedure handles clients CMSG_REQUEST_PARTY_MEMBER_STATS request*/
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
 void WorldSession::HandleRequestPartyMemberStatsOpcode(WorldPackets::Group::RequestPartyMemberStats const& packet)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
+    uint16 const opcode = SMSG_PARTY_MEMBER_STATS_FULL;
+#else
+    uint16 const opcode = SMSG_PARTY_MEMBER_STATS;
+#endif
+
     Player* player = HashMapHolder<Player>::Find(packet.guid);
 
     if (!player || !player->IsInSameRaidWith(_player))
     {
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
-        WorldPacket data(SMSG_PARTY_MEMBER_STATS_FULL, 3 + 4 + 1);
-#else
-        WorldPacket data(SMSG_PARTY_MEMBER_STATS, 8 + 4 + 1);
-#endif
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-        data << packet.guid.WriteAsPacked();
-#else
-        data << packet.guid;
-#endif
-        data << uint32(GROUP_UPDATE_FLAG_OFFLINE);
-        SendPacket(&data);
+        auto response = std::make_unique<WorldPackets::Group::PartyMemberStats>(opcode);
+        response->playerGuid = packet.guid;
+        response->updateMask = GROUP_UPDATE_FLAG_OFFLINE;
+        SendPacket(std::move(response));
         return;
     }
 
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
-    WorldPacket data(SMSG_PARTY_MEMBER_STATS_FULL, 4 + 2 + 2 + 2 + 1 + 2 * 6 + 8 + 1 + 8);
-#else
-    WorldPacket data(SMSG_PARTY_MEMBER_STATS, 4 + 2 + 2 + 2 + 1 + 2 * 6 + 8 + 1 + 8);
-#endif
-    BuildPartyMemberStatsPacket(player, &data, GROUP_UPDATE_FULL, true);
-    SendPacket(&data);
+    SendPacket(BuildPartyMemberStatsPacket(opcode, player, GROUP_UPDATE_FULL, true));
 }
 #endif
 

@@ -73,6 +73,17 @@ namespace WorldPackets { namespace Duel
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
+
+    class DuelRequested final : public ServerPacket
+    {
+    public:
+        ObjectGuid flagGuid; // duel flag game object
+        ObjectGuid challengerGuid; // player who started the duel
+
+        explicit DuelRequested() : ServerPacket(SMSG_DUEL_REQUESTED) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
 }} // namespace WorldPackets::Duel
 
 #endif // MANGOS_PACKETS_DUEL_H

@@ -155,59 +155,35 @@ bool PlayerMenu::GossipOptionCoded(unsigned int Selection) const
 
 void PlayerMenu::SendGossipMenu(uint32 textId, ObjectGuid objectGuid)
 {
-    constexpr size_t mainPartSize =
-        sizeof(ObjectGuid) + // objectGuid
-        sizeof(uint32) + // textId
-        sizeof(uint32) + // gossipOptionsCount
-        sizeof(uint32); // questOptionsCount
+    auto packet = std::make_unique<WorldPackets::Npc::GossipMessage>();
+    packet->npcGuid = objectGuid;
+    packet->textId = textId;
 
-    constexpr size_t gossipPartSize =
-        sizeof(uint32) + // index
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
-        sizeof(uint8) + // icon
-        sizeof(uint8) + // coded
-#else
-        sizeof(uint32) + // icon
-#endif
-        128; // message (average)
-
-    constexpr size_t questPartSize =
-        sizeof(uint32) + // questId
-        sizeof(uint32) + // icon
-        sizeof(uint32) + // level
-        64; // title (average)
-
-    WorldPacket data(SMSG_GOSSIP_MESSAGE, (mainPartSize + gossipPartSize * mGossipMenu.MenuItemCount() + questPartSize * mQuestMenu.MenuItemCount()));
-    data << ObjectGuid(objectGuid);
-    data << uint32(textId);
-    data << uint32(mGossipMenu.MenuItemCount());            // [ZERO] max count 15
-
+    packet->options.reserve(mGossipMenu.MenuItemCount());
     for (uint32 iI = 0; iI < mGossipMenu.MenuItemCount(); ++iI)
     {
         GossipMenuItem const& gItem = mGossipMenu.GetItem(iI);
-        data << uint32(iI);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
-        data << uint8(gItem.m_gIcon);
-        data << uint8(gItem.m_gCoded);                      // makes pop up box password
-#else
-        data << uint32(gItem.m_gIcon);
-#endif
-        data << gItem.m_gMessage;                           // text for gossip item, max 0x800
+
+        WorldPackets::Npc::GossipMessageOption option;
+        option.index = iI;
+        option.icon = gItem.m_gIcon;
+        option.isCoded = gItem.m_gCoded;
+        option.message = gItem.m_gMessage;
+        packet->options.push_back(std::move(option));
     }
 
-    data << uint32(mQuestMenu.MenuItemCount());             // max count 0x20
-
+    packet->quests.reserve(mQuestMenu.MenuItemCount());
     for (uint32 iI = 0; iI < mQuestMenu.MenuItemCount(); ++iI)
     {
         QuestMenuItem const& qItem = mQuestMenu.GetItem(iI);
         uint32 questID = qItem.m_qId;
         Quest const* pQuest = sObjectMgr.GetQuestTemplate(questID);
 
-        data << uint32(questID);
-        data << uint32(qItem.m_qIcon);
-        data << uint32(pQuest->GetQuestLevel());
-        char const* title = pQuest->GetTitle().c_str();
-        size_t titleLen = pQuest->GetTitle().length();
+        WorldPackets::Npc::GossipMessageQuest quest;
+        quest.questId = questID;
+        quest.icon = qItem.m_qIcon;
+        quest.level = pQuest->GetQuestLevel();
+        quest.title = pQuest->GetTitle();
 
         int loc_idx = GetMenuSession()->GetSessionDbLocaleIndex();
         if (loc_idx >= 0)
@@ -215,16 +191,13 @@ void PlayerMenu::SendGossipMenu(uint32 textId, ObjectGuid objectGuid)
             if (QuestLocale const* ql = sObjectMgr.GetQuestLocale(questID))
             {
                 if (ql->Title.size() > (size_t)loc_idx && !ql->Title[loc_idx].empty())
-                {
-                    title = ql->Title[loc_idx].c_str();
-                    titleLen = ql->Title[loc_idx].length();
-                }
+                    quest.title = ql->Title[loc_idx];
             }
         }
-        data.append(title, titleLen + 1); // max 0x200
+        packet->quests.push_back(std::move(quest));
     }
 
-    GetMenuSession()->SendPacket(&data);
+    GetMenuSession()->SendPacket(std::move(packet));
     //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: Sent SMSG_GOSSIP_MESSAGE NPCGuid=%u",GUID_LOPART(npcGUID));
 }
 
@@ -238,15 +211,15 @@ void PlayerMenu::CloseGossip()
 // Outdated
 void PlayerMenu::SendPointOfInterest(float X, float Y, uint32 Icon, uint32 Flags, uint32 Data, char const* locName)
 {
-    WorldPacket data(SMSG_GOSSIP_POI, (4 + 4 + 4 + 4 + 4 + 40)); // guess size
-    data << uint32(Flags);
-    data << float(X);
-    data << float(Y);
-    data << uint32(Icon);
-    data << uint32(Data);
-    data << locName;
+    auto packet = std::make_unique<WorldPackets::Npc::GossipPoi>();
+    packet->flags = Flags;
+    packet->x = X;
+    packet->y = Y;
+    packet->icon = Icon;
+    packet->data = Data;
+    packet->name = locName;
 
-    GetMenuSession()->SendPacket(&data);
+    GetMenuSession()->SendPacket(std::move(packet));
     //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: Sent SMSG_GOSSIP_POI");
 }
 
@@ -259,8 +232,13 @@ void PlayerMenu::SendPointOfInterest(uint32 poi_id)
         return;
     }
 
-    char const* iconName = poi->icon_name.c_str();
-    size_t iconNameLen = poi->icon_name.length();
+    auto packet = std::make_unique<WorldPackets::Npc::GossipPoi>();
+    packet->flags = poi->flags;
+    packet->x = poi->x;
+    packet->y = poi->y;
+    packet->icon = poi->icon;
+    packet->data = poi->data;
+    packet->name = poi->icon_name;
 
     int loc_idx = GetMenuSession()->GetSessionDbLocaleIndex();
     if (loc_idx >= 0)
@@ -268,128 +246,12 @@ void PlayerMenu::SendPointOfInterest(uint32 poi_id)
         if (PointOfInterestLocale const* pl = sObjectMgr.GetPointOfInterestLocale(poi_id))
         {
             if (pl->IconName.size() > size_t(loc_idx) && !pl->IconName[loc_idx].empty())
-            {
-                iconName = pl->IconName[loc_idx].c_str();
-                iconNameLen = pl->IconName[loc_idx].length();
-            }
+                packet->name = pl->IconName[loc_idx];
         }
     }
 
-    constexpr size_t fixedSize =
-        sizeof(uint32) + // flags
-        sizeof(float) + // x
-        sizeof(float) + // y
-        sizeof(uint32) + // icon
-        sizeof(uint32) + // data
-        sizeof(char); // icon name
-
-    WorldPacket data(SMSG_GOSSIP_POI, fixedSize + iconNameLen);
-    data << uint32(poi->flags);
-    data << float(poi->x);
-    data << float(poi->y);
-    data << uint32(poi->icon);
-    data << uint32(poi->data);
-    data.append(iconName, iconNameLen + 1);
-
-    GetMenuSession()->SendPacket(&data);
+    GetMenuSession()->SendPacket(std::move(packet));
     //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: Sent SMSG_GOSSIP_POI");
-}
-
-void PlayerMenu::SendTalking(uint32 textID)
-{
-    NpcText const* pGossip = sObjectMgr.GetNpcText(textID);
-
-    WorldPacket data(SMSG_NPC_TEXT_UPDATE, 512);            // guess size
-    data << textID;                                         // can be < 0
-
-    if (!pGossip)
-    {
-        for (uint32 i = 0; i < 8; ++i)
-        {
-            data << float(0);
-            data << "Greetings $N";
-            data << "Greetings $N";
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-        }
-    }
-    else
-    {
-        int loc_idx = GetMenuSession()->GetSessionDbLocaleIndex();
-        for (int i = 0; i < 8; ++i)
-        {
-            BroadcastText const* bct = sObjectMgr.GetBroadcastTextLocale(pGossip->Options[i].BroadcastTextID);
-            if (bct)
-            {
-                std::string const& maleText = bct->GetText(loc_idx, GENDER_MALE, true);
-                std::string const& femaleText = bct->GetText(loc_idx, GENDER_FEMALE, true);
-
-                data << pGossip->Options[i].Probability;
-
-                if (maleText.empty())
-                    data << femaleText;
-                else
-                    data << maleText;
-
-                if (femaleText.empty())
-                    data << maleText;
-                else
-                    data << femaleText;
-
-                data << bct->languageId;
-
-                data << bct->emoteDelay1;
-                data << bct->emoteId1;
-                data << bct->emoteDelay2;
-                data << bct->emoteId2;
-                data << bct->emoteDelay3;
-                data << bct->emoteId3;
-            }
-            else
-            {
-                data << float(0);
-                data << "Greetings $N";
-                data << "Greetings $N";
-                data << uint32(0);
-                data << uint32(0);
-                data << uint32(0);
-                data << uint32(0);
-                data << uint32(0);
-                data << uint32(0);
-                data << uint32(0);
-            }
-        }
-    }
-    GetMenuSession()->SendPacket(&data);
-}
-
-void PlayerMenu::SendTalking(char const* title, char const* text)
-{
-    size_t const titleLen = strlen(title) + 1;
-    size_t const textLen = strlen(text) + 1;
-
-    WorldPacket data(SMSG_NPC_TEXT_UPDATE, sizeof(uint32) + 8 * (8 * sizeof(uint32) + titleLen + textLen));
-    data << uint32(0);
-    for (uint32 i = 0; i < 8; ++i)
-    {
-        data << float(0);
-        data.append(title, titleLen);
-        data.append(text, textLen);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-    }
-
-    GetMenuSession()->SendPacket(&data);
 }
 
 /*********************************************************/

@@ -1,6 +1,7 @@
 #include "Spell.h"
 #include "Spells/Spell.h"
 #include "SpellDefines.h"
+#include "SpellAuraDefines.h"
 
 void WorldPackets::Spell::CastSpell::ReadFromWorldPacket(WorldPacket& recv_data)
 {
@@ -594,6 +595,60 @@ void WorldPackets::Spell::SpellFailedOther::AppendBodyTo(ByteBuffer& buffer) con
     buffer << spellId;
 }
 
+size_t WorldPackets::Spell::SpellDispelLog::EstimateFinalSize() const
+{
+#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_12_1
+    return sizeof(uint8) + sizeof(victimGuid) + /*packed*/
+           sizeof(uint8) + sizeof(casterGuid) + /*packed*/
+#else
+    return sizeof(victimGuid) +
+#endif
+           sizeof(uint32) + /*dispelled spells count*/
+           dispelledSpellIds.size() * sizeof(uint32);
+}
+
+void WorldPackets::Spell::SpellDispelLog::AppendBodyTo(ByteBuffer& buffer) const
+{
+#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_12_1
+    buffer << victimGuid.WriteAsPacked();
+    buffer << casterGuid.WriteAsPacked();
+#else
+    buffer << victimGuid;
+#endif
+    buffer << uint32(dispelledSpellIds.size());
+    for (uint32 spellId : dispelledSpellIds)
+        buffer << spellId;
+}
+
+size_t WorldPackets::Spell::DispelFailed::EstimateFinalSize() const
+{
+    return sizeof(casterGuid) +
+           sizeof(victimGuid) +
+           failedSpellIds.size() * sizeof(uint32);
+}
+
+void WorldPackets::Spell::DispelFailed::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << casterGuid;
+    buffer << victimGuid;
+    for (uint32 spellId : failedSpellIds)
+        buffer << spellId;
+}
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+size_t WorldPackets::Spell::SpellInstakillLog::EstimateFinalSize() const
+{
+    return sizeof(victimGuid) +
+           sizeof(spellId);
+}
+
+void WorldPackets::Spell::SpellInstakillLog::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << victimGuid;
+    buffer << spellId;
+}
+#endif
+
 size_t WorldPackets::Spell::ChannelStart::EstimateFinalSize() const
 {
     return sizeof(spellId) +
@@ -613,6 +668,18 @@ size_t WorldPackets::Spell::ChannelUpdate::EstimateFinalSize() const
 
 void WorldPackets::Spell::ChannelUpdate::AppendBodyTo(ByteBuffer& buffer) const
 {
+    buffer << duration;
+}
+
+size_t WorldPackets::Spell::UpdateAuraDuration::EstimateFinalSize() const
+{
+    return sizeof(auraSlot) +
+           sizeof(duration);
+}
+
+void WorldPackets::Spell::UpdateAuraDuration::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << auraSlot;
     buffer << duration;
 }
 
@@ -696,5 +763,57 @@ void WorldPackets::Spell::InitialSpells::AppendBodyTo(ByteBuffer& buffer) const
         buffer << itr.category;
         buffer << itr.recoveryTime;
         buffer << itr.categoryRecoveryTime;
+    }
+}
+
+size_t WorldPackets::Spell::PeriodicAuraLog::EstimateFinalSize() const
+{
+    // Only an estimate, not all fields are sent for every aura type.
+    return sizeof(uint8) + sizeof(targetGuid) + /*packed*/
+           sizeof(uint8) + sizeof(casterGuid) + /*packed*/
+           sizeof(spellId) +
+           sizeof(uint32) + /*effects count*/
+           effects.size() * (sizeof(PeriodicAuraLogEffect::auraType) +
+                             sizeof(PeriodicAuraLogEffect::amount) +
+                             sizeof(PeriodicAuraLogEffect::school) +
+                             sizeof(PeriodicAuraLogEffect::absorb) +
+                             sizeof(PeriodicAuraLogEffect::resist));
+}
+
+void WorldPackets::Spell::PeriodicAuraLog::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << targetGuid.WriteAsPackedClientBuildAware();
+    buffer << casterGuid.WriteAsPackedClientBuildAware();
+    buffer << spellId;
+    buffer << uint32(effects.size());
+    for (auto const& effect : effects)
+    {
+        buffer << effect.auraType;
+        switch (effect.auraType)
+        {
+            case SPELL_AURA_PERIODIC_DAMAGE:
+            case SPELL_AURA_PERIODIC_DAMAGE_PERCENT:
+                buffer << effect.amount;
+                buffer << effect.school;
+                buffer << effect.absorb;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
+                buffer << effect.resist;
+#endif
+                break;
+            case SPELL_AURA_PERIODIC_HEAL:
+            case SPELL_AURA_OBS_MOD_HEALTH:
+                buffer << effect.amount;
+                break;
+            case SPELL_AURA_OBS_MOD_MANA:
+            case SPELL_AURA_PERIODIC_ENERGIZE:
+                buffer << effect.powerType;
+                buffer << effect.amount;
+                break;
+            case SPELL_AURA_PERIODIC_MANA_LEECH:
+                buffer << effect.powerType;
+                buffer << effect.amount;
+                buffer << effect.multiplier;
+                break;
+        }
     }
 }

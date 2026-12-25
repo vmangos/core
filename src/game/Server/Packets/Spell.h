@@ -440,6 +440,45 @@ namespace WorldPackets { namespace Spell
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    class SpellDispelLog final : public ServerPacket
+    {
+    public:
+        ObjectGuid victimGuid;
+#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_12_1
+        ObjectGuid casterGuid;
+#endif
+        std::vector<uint32> dispelledSpellIds;
+
+        explicit SpellDispelLog() : ServerPacket(SMSG_SPELLDISPELLOG) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class DispelFailed final : public ServerPacket
+    {
+    public:
+        ObjectGuid casterGuid;
+        ObjectGuid victimGuid;
+        std::vector<uint32> failedSpellIds; // no count is sent, the client reads until the end of the packet
+
+        explicit DispelFailed() : ServerPacket(SMSG_DISPEL_FAILED) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+    class SpellInstakillLog final : public ServerPacket
+    {
+    public:
+        ObjectGuid victimGuid;
+        uint32 spellId = 0;
+
+        explicit SpellInstakillLog() : ServerPacket(SMSG_SPELLINSTAKILLLOG) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
+
     class ChannelStart final : public ServerPacket
     {
     public:
@@ -457,6 +496,17 @@ namespace WorldPackets { namespace Spell
         uint32 duration = 0;
 
         explicit ChannelUpdate() : ServerPacket(MSG_CHANNEL_UPDATE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class UpdateAuraDuration final : public ServerPacket
+    {
+    public:
+        uint8 auraSlot = 0;
+        int32 duration = 0; // remaining time in ms
+
+        explicit UpdateAuraDuration() : ServerPacket(SMSG_UPDATE_AURA_DURATION) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
@@ -523,6 +573,31 @@ namespace WorldPackets { namespace Spell
         std::vector<CurrentCooldown> cooldowns;
 
         explicit InitialSpells() : ServerPacket(SMSG_INITIAL_SPELLS) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    struct PeriodicAuraLogEffect
+    {
+        // Which of the fields below are sent depends on the aura type, the client does not know other types than these.
+        uint32 auraType = 0;     // AuraType
+        uint32 amount = 0;
+        uint32 school = 0;       // only PERIODIC_DAMAGE and PERIODIC_DAMAGE_PERCENT
+        uint32 absorb = 0;       // only PERIODIC_DAMAGE and PERIODIC_DAMAGE_PERCENT
+        int32 resist = 0;        // only PERIODIC_DAMAGE and PERIODIC_DAMAGE_PERCENT after 1.5.1
+        uint32 powerType = 0;    // only OBS_MOD_MANA, PERIODIC_ENERGIZE and PERIODIC_MANA_LEECH
+        float multiplier = 0.0f; // only PERIODIC_MANA_LEECH, part of the amount that the caster gains
+    };
+
+    class PeriodicAuraLog final : public ServerPacket
+    {
+    public:
+        ObjectGuid targetGuid;
+        ObjectGuid casterGuid;
+        uint32 spellId = 0;
+        std::vector<PeriodicAuraLogEffect> effects;
+
+        explicit PeriodicAuraLog() : ServerPacket(SMSG_PERIODICAURALOG) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };

@@ -63,3 +63,15 @@ void WorldPackets::Duel::DuelCountdown::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << countdown; // seconds
 }
+
+size_t WorldPackets::Duel::DuelRequested::EstimateFinalSize() const
+{
+    return sizeof(flagGuid) +
+           sizeof(challengerGuid);
+}
+
+void WorldPackets::Duel::DuelRequested::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << flagGuid;
+    buffer << challengerGuid;
+}

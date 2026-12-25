@@ -66,6 +66,29 @@ void WorldPackets::Petition::PetitionBuy::ReadFromWorldPacket(WorldPacket& recv_
     recv_data.read_skip<uint32>();                          // 0
 }
 
+size_t WorldPackets::Petition::PetitionShowSignaturesResponse::EstimateFinalSize() const
+{
+    return sizeof(itemGuid) +
+           sizeof(ownerGuid) +
+           sizeof(petitionId) +
+           sizeof(uint8) + /*signatures count*/
+           signatures.size() * (sizeof(PetitionSignatureEntry::signerGuid) +
+                                sizeof(PetitionSignatureEntry::choice));
+}
+
+void WorldPackets::Petition::PetitionShowSignaturesResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << itemGuid;
+    buffer << ownerGuid;
+    buffer << petitionId;
+    buffer << uint8(signatures.size());
+    for (auto const& signature : signatures)
+    {
+        buffer << signature.signerGuid;
+        buffer << signature.choice;
+    }
+}
+
 size_t WorldPackets::Petition::PetitionSignResults::EstimateFinalSize() const
 {
     return sizeof(itemGuid) +

@@ -115,6 +115,7 @@ public:
     WorldSocket& operator=(WorldSocket&&) = delete;
 
     void SendPacket(WorldPacket packet);
+    void SendPacket(std::unique_ptr<ServerPacket const> packet);
 
     void FinalizeSession()
     {

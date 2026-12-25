@@ -274,10 +274,10 @@ void Spell::EffectInstaKill(SpellEffectIndex /*effIdx*/)
         finish();
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
-    WorldPacket data(SMSG_SPELLINSTAKILLLOG, (8 + 4));
-    data << unitTarget->GetObjectGuid();                    // Victim GUID
-    data << uint32(m_spellInfo->Id);
-    m_caster->SendMessageToSet(&data, true);
+    auto packet = std::make_unique<WorldPackets::Spell::SpellInstakillLog>();
+    packet->victimGuid = unitTarget->GetObjectGuid();
+    packet->spellId = m_spellInfo->Id;
+    m_caster->SendMessageToSet(std::move(packet), true);
 #endif
 
     m_caster->DealDamage(unitTarget, unitTarget->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, m_spellInfo, false, this);
@@ -851,9 +851,9 @@ void Spell::EffectDummy(SpellEffectIndex effIdx)
 
                     if (caster && caster->GetTypeId() == TYPEID_PLAYER)
                     {
-                        WorldPacket data(SMSG_SPIRIT_HEALER_CONFIRM, 8);
-                        data << unitTarget->GetObjectGuid();
-                        ((Player*)caster)->GetSession()->SendPacket(&data);
+                        auto packet = std::make_unique<WorldPackets::Npc::SpiritHealerConfirm>();
+                        packet->spiritHealerGuid = unitTarget->GetObjectGuid();
+                        ((Player*)caster)->GetSession()->SendPacket(std::move(packet));
                     }
                     return;
                 }
@@ -2559,22 +2559,19 @@ void Spell::EffectDispel(SpellEffectIndex effIdx)
         // Send success log and really remove auras
         if (!successList.empty())
         {
-            int32 count = successList.size();
-            WorldPacket data(SMSG_SPELLDISPELLOG, 8 + 8 + 4 + count * 4);
+            auto packet = std::make_unique<WorldPackets::Spell::SpellDispelLog>();
+            packet->victimGuid = unitTarget->GetObjectGuid();
 #if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_12_1
-            data << unitTarget->GetPackGUID();              // Victim GUID
-            data << m_caster->GetPackGUID();                // Caster GUID
-#else
-            data << unitTarget->GetGUID();                  // Victim GUID
+            packet->casterGuid = m_caster->GetObjectGuid();
 #endif
-            data << uint32(count);
+            packet->dispelledSpellIds.reserve(successList.size());
             for (const auto& j : successList)
             {
                 SpellAuraHolder* dispelledHolder = j.first;
-                data << uint32(dispelledHolder->GetId());   // Spell Id
+                packet->dispelledSpellIds.push_back(dispelledHolder->GetId());
                 unitTarget->RemoveAuraHolderDueToSpellByDispel(dispelledHolder->GetId(), j.second, dispelledHolder->GetCasterGuid());
             }
-            m_caster->SendMessageToSet(&data, true);
+            m_caster->SendMessageToSet(std::move(packet), true);
 
             // On success dispel
             if (m_spellScript)
@@ -2585,12 +2582,11 @@ void Spell::EffectDispel(SpellEffectIndex effIdx)
         if (!failList.empty())
         {
             // Failed to dispel
-            WorldPacket data(SMSG_DISPEL_FAILED, 8 + 8 + 4 * failList.size());
-            data << m_caster->GetObjectGuid();              // Caster GUID
-            data << unitTarget->GetObjectGuid();            // Victim GUID
-            for (const auto& j : failList)
-                data << uint32(j);                         // Spell Id
-            m_caster->SendMessageToSet(&data, true);
+            auto packet = std::make_unique<WorldPackets::Spell::DispelFailed>();
+            packet->casterGuid = m_caster->GetObjectGuid();
+            packet->victimGuid = unitTarget->GetObjectGuid();
+            packet->failedSpellIds = std::move(failList);
+            m_caster->SendMessageToSet(std::move(packet), true);
         }
     }
 
@@ -4736,11 +4732,13 @@ void Spell::EffectDuel(SpellEffectIndex effIdx)
     //END
 
     // Send request
-    WorldPacket data(SMSG_DUEL_REQUESTED, 8 + 8);
-    data << pGameObj->GetObjectGuid();
-    data << caster->GetObjectGuid();
-    caster->GetSession()->SendPacket(&data);
-    target->GetSession()->SendPacket(&data);
+    for (Player* receiver : { caster, target })
+    {
+        auto packet = std::make_unique<WorldPackets::Duel::DuelRequested>();
+        packet->flagGuid = pGameObj->GetObjectGuid();
+        packet->challengerGuid = caster->GetObjectGuid();
+        receiver->GetSession()->SendPacket(std::move(packet));
+    }
 
     // create duel-info
     DuelInfo* duel   = new DuelInfo;

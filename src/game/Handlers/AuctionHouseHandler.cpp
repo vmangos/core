@@ -660,43 +660,37 @@ public:
             if (!player || !player->IsInWorld())
                 return;
 
-            WorldPacket data(0, 12);
-            uint32 count = 0;
-            uint32 totalcount = 0;
-            size_t countPos = data.wpos();
-            data << uint32(count);
+            std::unique_ptr<WorldPackets::AuctionHouse::AuctionListResult> packet;
             switch (_queryType)
             {
                 case AUCTION_QUERY_LIST:
                 {
-                    data.SetOpcode(SMSG_AUCTION_LIST_RESULT);
-                    auctionHouse->BuildListAuctionItems(data, player, *this, count, totalcount);
-
+                    packet = std::make_unique<WorldPackets::AuctionHouse::AuctionListResult>(SMSG_AUCTION_LIST_RESULT);
+                    auctionHouse->BuildListAuctionItems(*packet, player, *this);
                     break;
                 }
                 case AUCTION_QUERY_LIST_BIDDER:
                 {
-                    data.SetOpcode(SMSG_AUCTION_BIDDER_LIST_RESULT);
+                    packet = std::make_unique<WorldPackets::AuctionHouse::AuctionListResult>(SMSG_AUCTION_BIDDER_LIST_RESULT);
                     for (const auto& outbiddedAuctionId : outbiddedAuctionIds)
                     {
                         AuctionEntry* auction = auctionHouse->GetAuction(outbiddedAuctionId);
                         if (auction)
                         {
-                            ++totalcount;
+                            ++packet->totalCount;
 
-                            if (count < 50 && totalcount > listfrom)
-                                if (auction->BuildAuctionInfo(data))
-                                    ++count;
+                            if (packet->auctions.size() < 50 && packet->totalCount > listfrom)
+                                auction->BuildAuctionInfo(*packet);
                         }
                     }
 
-                    auctionHouse->BuildListBidderItems(data, player, listfrom, count, totalcount);
+                    auctionHouse->BuildListBidderItems(*packet, player, listfrom);
                     break;
                 }
                 case AUCTION_QUERY_LIST_OWNER:
                 {
-                    data.SetOpcode(SMSG_AUCTION_OWNER_LIST_RESULT);
-                    auctionHouse->BuildListOwnerItems(data, player, listfrom, count, totalcount);
+                    packet = std::make_unique<WorldPackets::AuctionHouse::AuctionListResult>(SMSG_AUCTION_OWNER_LIST_RESULT);
+                    auctionHouse->BuildListOwnerItems(*packet, player, listfrom);
                     break;
                 }
                 default:
@@ -706,10 +700,7 @@ public:
                 }
             }
 
-            data.put<uint32>(countPos, count);
-            data << uint32(totalcount);
-
-            sess->SendPacket(&data);
+            sess->SendPacket(std::move(packet));
         }
     }
     AuctionHouseObject* auctionHouse;

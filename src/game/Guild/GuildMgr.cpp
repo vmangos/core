@@ -372,15 +372,6 @@ void Petition::Delete()
     }
 }
 
-void Petition::BuildSignatureData(WorldPacket& data) const
-{
-    for (const auto signature : m_signatures)
-    {
-        data << signature->GetSignatureGuid();
-        data << 0;
-    }
-}
-
 bool Petition::Rename(std::string const& newname)
 {
     std::string db_newname = newname;

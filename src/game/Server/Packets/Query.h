@@ -130,27 +130,31 @@ namespace WorldPackets { namespace Query
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
-    struct NpcTextOption
-    {
-        float probability = 0.0f;
-        std::string maleText;
-        std::string femaleText;
-        uint32 language = 0;
-        uint32 emoteDelay1 = 0;
-        uint32 emote1 = 0;
-        uint32 emoteDelay2 = 0;
-        uint32 emote2 = 0;
-        uint32 emoteDelay3 = 0;
-        uint32 emote3 = 0;
-    };
-
     class NpcTextUpdate final : public ServerPacket
     {
     public:
         uint32 textId = 0;
-        NpcTextOption options[8];
+        NpcText const* pNpcText = nullptr;
+        int sessionDbLocaleIndex = -1;
 
         NpcTextUpdate() : ServerPacket(SMSG_NPC_TEXT_UPDATE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class CorpseQueryResponse final : public ServerPacket
+    {
+    public:
+        bool found = false;
+
+        // Fields below are only sent when the corpse was found.
+        int32 mapId = 0;        // map of the position, the entrance map if the corpse is inside a dungeon
+        float x = 0.0f;
+        float y = 0.0f;
+        float z = 0.0f;
+        uint32 corpseMapId = 0; // map the corpse is really on
+
+        explicit CorpseQueryResponse() : ServerPacket(MSG_CORPSE_QUERY) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };

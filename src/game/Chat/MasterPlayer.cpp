@@ -329,17 +329,17 @@ Mail* MasterPlayer::GetMail(uint32 id)
 // ######################## ACTION BUTTONS ###########################
 void MasterPlayer::SendInitialActionButtons() const
 {
-    WorldPacket data(SMSG_ACTION_BUTTONS, (MAX_ACTION_BUTTONS * 4));
+    static_assert(WorldPackets::Misc::ActionButtons::MAX_ACTION_BUTTONS_COUNT == MAX_ACTION_BUTTONS, "action buttons count must match");
+
+    auto packet = std::make_unique<WorldPackets::Misc::ActionButtons>();
     for (int button = 0; button < MAX_ACTION_BUTTONS; ++button)
     {
         ActionButtonList::const_iterator itr = m_actionButtons.find(button);
         if (itr != m_actionButtons.end() && itr->second.uState != ACTIONBUTTON_DELETED)
-            data << uint32(itr->second.packedData);
-        else
-            data << uint32(0);
+            packet->buttons[button] = itr->second.packedData;
     }
 
-    GetSession()->SendPacket(&data);
+    GetSession()->SendPacket(std::move(packet));
 }
 
 ActionButton* MasterPlayer::addActionButton(uint8 button, uint32 action, uint8 type)

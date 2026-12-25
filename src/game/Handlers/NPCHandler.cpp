@@ -94,7 +94,7 @@ void WorldSession::HandleTrainerListOpcode(WorldPackets::Npc::TrainerList const&
     SendTrainerList(packet.guid);
 }
 
-static void SendTrainerSpellHelper(WorldPacket& data, TrainerSpell const* tSpell, uint32 triggerSpell, TrainerSpellState state, float fDiscountMod, bool can_learn_primary_prof)
+static void AddTrainerSpellHelper(std::vector<WorldPackets::Npc::TrainerListSpell>& spells, TrainerSpell const* tSpell, uint32 triggerSpell, TrainerSpellState state, float fDiscountMod, bool can_learn_primary_prof)
 {
     SpellEntry const* triggerInfo = sSpellMgr.GetSpellEntry(triggerSpell);
     uint32 spellLevel = 0;
@@ -109,33 +109,29 @@ static void SendTrainerSpellHelper(WorldPacket& data, TrainerSpell const* tSpell
 
     SpellChainNode const* chain_node = sSpellMgr.GetSpellChainNode(triggerSpell);
 
-    data << uint32(tSpell->spell);
-    data << uint8(state == TRAINER_SPELL_GREEN_DISABLED ? TRAINER_SPELL_GREEN : state);
-    data << uint32(tSpell->spellCost * fDiscountMod + 0.5f);
+    WorldPackets::Npc::TrainerListSpell spell;
+    spell.spellId = tSpell->spell;
+    spell.state = state == TRAINER_SPELL_GREEN_DISABLED ? TRAINER_SPELL_GREEN : state;
+    spell.moneyCost = uint32(tSpell->spellCost * fDiscountMod + 0.5f);
 
-    data << uint32(primary_prof_first_rank && can_learn_primary_prof ? 1 : 0);
+    spell.characterPointCost1 = primary_prof_first_rank && can_learn_primary_prof ? 1 : 0;
     // primary prof. learn confirmation dialog
-    data << uint32(primary_prof_first_rank ? 1 : 0);    // must be equal prev. field to have learn button in enabled state
-    data << uint8(spellLevel);
-    data << uint32(tSpell->reqSkill);
-    data << uint32(tSpell->reqSkillValue);
+    spell.characterPointCost2 = primary_prof_first_rank ? 1 : 0; // must be equal prev. field to have learn button in enabled state
+    spell.requiredLevel = uint8(spellLevel);
+    spell.requiredSkill = tSpell->reqSkill;
+    spell.requiredSkillValue = tSpell->reqSkillValue;
     // Nostalrius: le client veut spellreq1, spellreq2 avec spellreq2 != 0 seulement si spellreq1 != 0.
     if (chain_node)
     {
         if (chain_node->req)
         {
-            data << uint32(chain_node->req);
-            data << uint32(chain_node->prev);
+            spell.requiredSpells[0] = chain_node->req;
+            spell.requiredSpells[1] = chain_node->prev;
         }
         else
-        {
-            data << uint32(chain_node->prev);
-            data << uint32(0);
-        }
+            spell.requiredSpells[0] = chain_node->prev;
     }
-    else
-        data << uint32(0) << uint32(0);
-    data << uint32(0);
+    spells.push_back(spell);
 }
 
 void WorldSession::SendTrainerList(ObjectGuid guid)
@@ -185,18 +181,15 @@ void WorldSession::SendTrainerList(ObjectGuid guid)
         strTitle = GetMangosString(LANG_NPC_TAINER_HELLO);
     }
 
-    WorldPacket data(SMSG_TRAINER_LIST, 8 + 4 + 4 + maxcount * 38 + strTitle.size() + 1);
-    data << ObjectGuid(guid);
-    data << uint32(trainer_type);
-
-    size_t count_pos = data.wpos();
-    data << uint32(maxcount);
+    auto packet = std::make_unique<WorldPackets::Npc::TrainerListResponse>();
+    packet->trainerGuid = guid;
+    packet->trainerType = trainer_type;
+    packet->greeting = strTitle;
+    packet->spells.reserve(maxcount);
 
     // reputation discount
     float fDiscountMod = _player->GetReputationPriceDiscount(unit);
     bool can_learn_primary_prof = GetPlayer()->GetFreePrimaryProfessionPoints() > 0;
-
-    uint32 count = 0;
 
     if (cSpells)
     {
@@ -211,9 +204,7 @@ void WorldSession::SendTrainerList(ObjectGuid guid)
 
             TrainerSpellState state = _player->GetTrainerSpellState(tSpell);
 
-            SendTrainerSpellHelper(data, tSpell, triggerSpell, state, fDiscountMod, can_learn_primary_prof);
-
-            ++count;
+            AddTrainerSpellHelper(packet->spells, tSpell, triggerSpell, state, fDiscountMod, can_learn_primary_prof);
         }
     }
 
@@ -230,16 +221,11 @@ void WorldSession::SendTrainerList(ObjectGuid guid)
 
             TrainerSpellState state = _player->GetTrainerSpellState(tSpell);
 
-            SendTrainerSpellHelper(data, tSpell, triggerSpell, state, fDiscountMod, can_learn_primary_prof);
-
-            ++count;
+            AddTrainerSpellHelper(packet->spells, tSpell, triggerSpell, state, fDiscountMod, can_learn_primary_prof);
         }
     }
 
-    data << strTitle;
-
-    data.put<uint32>(count_pos, count);
-    SendPacket(&data);
+    SendPacket(std::move(packet));
 }
 
 void WorldSession::SendTrainingSuccess(ObjectGuid guid, uint32 spellId)
@@ -521,39 +507,35 @@ void WorldSession::HandleListStabledPetsOpcode(WorldPackets::Npc::ListStabledPet
 
 void WorldSession::SendStablePet(ObjectGuid guid)
 {
-    WorldPacket data(MSG_LIST_STABLED_PETS, 200);           // guess size
-    data << guid;
+    auto packet = std::make_unique<WorldPackets::Npc::ListStabledPetsResponse>();
+    packet->stableMasterGuid = guid;
+    packet->stableSlots = GetPlayer()->m_stableSlots;
 
     Pet* pet = _player->GetPet();
-
-    size_t wpos = data.wpos();
-    data << uint8(0);                                       // place holder for slot show number
-
-    data << uint8(GetPlayer()->m_stableSlots);
-
-    uint8 num = 0;                                          // counter for place holder
 
     // Send current summoned pet if alive
     if (pet && pet->IsAlive() && pet->GetPetType() == HUNTER_PET)
     {
-        data << uint32(pet->GetCharmInfo()->GetPetNumber());
-        data << uint32(pet->GetEntry());
-        data << uint32(pet->GetLevel());
-        data << pet->GetName();                             // petname
-        data << uint32(pet->GetLoyaltyLevel());             // loyalty
-        data << uint8(0x01);                                // client slot 1 == current pet (0)
-        ++num;
+        WorldPackets::Npc::StabledPet stabledPet;
+        stabledPet.petNumber = pet->GetCharmInfo()->GetPetNumber();
+        stabledPet.creatureEntry = pet->GetEntry();
+        stabledPet.level = pet->GetLevel();
+        stabledPet.name = pet->GetName();
+        stabledPet.loyaltyLevel = pet->GetLoyaltyLevel();
+        stabledPet.slot = 0x01;                             // client slot 1 == current pet (0)
+        packet->pets.push_back(std::move(stabledPet));
     }
     // Send current pet from DB if dismissed or dead
     else if (CharacterPetCache const* currentPetData = sCharacterDatabaseCache.GetCharacterPetByOwner(_player->GetGUIDLow()))
     {
-        data << uint32(currentPetData->id);
-        data << uint32(currentPetData->entry);
-        data << uint32(currentPetData->level);
-        data << currentPetData->name;                           // petname
-        data << uint32(currentPetData->loyalty);                // loyalty
-        data << uint8(0x01);                                    // client slot 1 == current pet (0)
-        ++num;
+        WorldPackets::Npc::StabledPet stabledPet;
+        stabledPet.petNumber = currentPetData->id;
+        stabledPet.creatureEntry = currentPetData->entry;
+        stabledPet.level = currentPetData->level;
+        stabledPet.name = currentPetData->name;
+        stabledPet.loyaltyLevel = currentPetData->loyalty;
+        stabledPet.slot = 0x01;                             // client slot 1 == current pet (0)
+        packet->pets.push_back(std::move(stabledPet));
     }
     CharPetMap const& pets = sCharacterDatabaseCache.GetCharPetsMap();
     CharPetMap::const_iterator myPets = pets.find(GetPlayer()->GetGUIDLow());
@@ -561,17 +543,17 @@ void WorldSession::SendStablePet(ObjectGuid guid)
         for (const auto it : myPets->second)
             if (it->slot >= PET_SAVE_FIRST_STABLE_SLOT && it->slot <= PET_SAVE_LAST_STABLE_SLOT)
             {
-                data << uint32(it->id);                 // pet number
-                data << uint32(it->entry);              // creature entry
-                data << uint32(it->level);              // level
-                data << it->name;                       // name
-                data << uint32(it->loyalty);            // loyalty
-                data << uint8(it->slot + 1);            // slot
-                ++num;
+                WorldPackets::Npc::StabledPet stabledPet;
+                stabledPet.petNumber = it->id;
+                stabledPet.creatureEntry = it->entry;
+                stabledPet.level = it->level;
+                stabledPet.name = it->name;
+                stabledPet.loyaltyLevel = it->loyalty;
+                stabledPet.slot = it->slot + 1;
+                packet->pets.push_back(std::move(stabledPet));
             }
 
-    data.put<uint8>(wpos, num);                             // set real data to placeholder
-    SendPacket(&data);
+    SendPacket(std::move(packet));
 }
 
 void WorldSession::SendStableResult(uint8 res)

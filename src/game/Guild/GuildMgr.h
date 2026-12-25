@@ -111,8 +111,6 @@ public:
     uint8 GetSignatureCount() const { return static_cast<uint8>(m_signatures.size()); }
     const PetitionSignatureList& GetSignatureList() const { return m_signatures; }
 
-    void BuildSignatureData(WorldPacket& data) const;
-
     bool Rename(std::string const& newname);
 
     PetitionSignature* GetSignatureForPlayerGuid(ObjectGuid const& player);

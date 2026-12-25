@@ -21,6 +21,7 @@
 
 #include "Common.h"
 #include "UpdateData.h"
+#include "Packets/Movement.h"
 #include "ByteBuffer.h"
 #include "WorldPacket.h"
 #include "Log.h"
@@ -194,9 +195,9 @@ void MovementData::AddPacket(WorldPacket const& data)
     m_buffer.append(data.contents(), data.wpos());
 }
 
-bool MovementData::BuildPacket(WorldPacket& packet)
+bool MovementData::BuildPacket(WorldPackets::Movement::CompressedMoves& packet)
 {
-    MANGOS_ASSERT(packet.empty()); // We want a clean packet !
+    MANGOS_ASSERT(packet.compressedData.empty()); // We want a clean packet !
 
     size_t pSize = m_buffer.wpos();                              // use real used data size
 
@@ -204,14 +205,13 @@ bool MovementData::BuildPacket(WorldPacket& packet)
         sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, "[CRASH-CLIENT] Too large packet size %u (SMSG_COMPRESSED_MOVES)", pSize);
 
     uint32 destsize = compressBound(pSize);
-    packet.resize(destsize + sizeof(uint32));
-    packet.put<uint32>(0, pSize);
-    PacketCompressor::Compress(const_cast<uint8*>(packet.contents()) + sizeof(uint32), &destsize, (void*)m_buffer.contents(), pSize);
+    packet.uncompressedSize = pSize;
+    packet.compressedData.resize(destsize);
+    PacketCompressor::Compress(const_cast<uint8*>(packet.compressedData.contents()), &destsize, (void*)m_buffer.contents(), pSize);
     if (destsize == 0)
         return false;
 
-    packet.resize(destsize + sizeof(uint32));
-    packet.SetOpcode(SMSG_COMPRESSED_MOVES);
+    packet.compressedData.resize(destsize);
     return true;
 }
 #endif

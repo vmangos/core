@@ -79,11 +79,7 @@ Channel *ChannelMgr::GetChannel(std::string const& name, PlayerPointer p, bool p
     if (i == channels.end())
     {
         if (pkt)
-        {
-            WorldPacket data;
-            Channel::MakeNotOnPacket(&data, name);
-            p->GetSession()->SendPacket(&data);
-        }
+            p->GetSession()->SendPacket(Channel::MakeNotOnPacket(name));
 
         return nullptr;
     }
