@@ -309,6 +309,7 @@ void WorldSession::HandleReadItemOpcode(WorldPackets::Item::ReadItem const& pack
         {
             auto readFailed = std::make_unique<WorldPackets::Item::ReadItemFailed>();
             readFailed->itemGuid = pItem->GetObjectGuid();
+            readFailed->reason = 2;
             SendPacket(std::move(readFailed));
             _player->SendEquipError(msg, pItem, nullptr);
         }

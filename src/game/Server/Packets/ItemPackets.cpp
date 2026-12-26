@@ -172,15 +172,17 @@ void WorldPackets::Item::ReadItemOk::AppendBodyTo(ByteBuffer& buffer) const
 
 size_t WorldPackets::Item::ReadItemFailed::EstimateFinalSize() const
 {
-    return sizeof(itemGuid) * 2 +
-           sizeof(reason);
+    return sizeof(itemGuid) +
+           sizeof(reason) +
+          (reason == 1 ? sizeof(delay) : 0);
 }
 
 void WorldPackets::Item::ReadItemFailed::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << itemGuid;
     buffer << reason;
-    buffer << itemGuid;
+    if (reason == 1)
+        buffer << delay;
 }
 
 size_t WorldPackets::Item::ItemTimeUpdate::EstimateFinalSize() const
