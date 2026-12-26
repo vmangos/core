@@ -1581,7 +1581,7 @@ bool HandlePartyBotUseGObjectHelper(Player* pTarget, GameObject* pGo)
     {
         if (PartyBotAI* pAI = dynamic_cast<PartyBotAI*>(pTarget->AI()))
         {
-            if (pTarget->IsWithinDist(pGo, INTERACTION_DISTANCE))
+            if (pTarget->IsWithinDist(pGo, pGo->GetGOInfo()->GetInteractionDistance(), true, SizeFactor::None))
             {
                 pGo->Use(pTarget);
                 return true;

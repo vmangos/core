@@ -2425,7 +2425,7 @@ Creature* Player::FindNearestInteractableNpcWithFlag(uint32 npcFlags) const
     MaNGOS::NearestInteractableNpcWithFlag u_check(this, npcFlags);
     MaNGOS::CreatureLastSearcher<MaNGOS::NearestInteractableNpcWithFlag> searcher(pCreature, u_check);
 
-    Cell::VisitGridObjects(this, searcher, INTERACTION_DISTANCE);
+    Cell::VisitGridObjects(this, searcher, TALK_DISTANCE);
 
     return pCreature;
 }
@@ -2495,7 +2495,7 @@ bool Player::CanInteractWithNPC(Creature const* pCreature, uint32 npcFlagMask) c
         return false;
 
     // not too far
-    if (!pCreature->IsWithinDistInMap(this, INTERACTION_DISTANCE))
+    if (!pCreature->IsWithinDistInMap(this, TALK_DISTANCE, true, SizeFactor::None))
         return false;
 
     return true;
@@ -17987,7 +17987,7 @@ bool Player::ActivateTaxiPathTo(std::vector<uint32> const& nodes, Creature const
                 (node->x - GetPositionX()) * (node->x - GetPositionX()) +
                 (node->y - GetPositionY()) * (node->y - GetPositionY()) +
                 (node->z - GetPositionZ()) * (node->z - GetPositionZ()) >
-                (2 * INTERACTION_DISTANCE) * (2 * INTERACTION_DISTANCE) * (2 * INTERACTION_DISTANCE))
+                (2 * TALK_DISTANCE) * (2 * TALK_DISTANCE) * (2 * TALK_DISTANCE))
         {
             auto packet = std::make_unique<WorldPackets::Taxi::ActivateTaxiReply>();
             packet->replyCode = ERR_TAXITOOFARAWAY;

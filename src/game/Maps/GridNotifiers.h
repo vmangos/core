@@ -1128,7 +1128,7 @@ namespace MaNGOS
     {
     public:
         NearestInteractableNpcWithFlag(Player const* obj, uint32 npcFlags)
-            : i_obj(obj), i_npcFlags(npcFlags), i_range(INTERACTION_DISTANCE) {}
+            : i_obj(obj), i_npcFlags(npcFlags), i_range(TALK_DISTANCE) {}
         WorldObject const& GetFocusObject() const { return *i_obj; }
         bool operator()(Creature const* u)
         {
@@ -1138,7 +1138,7 @@ namespace MaNGOS
             if (!i_obj->CanInteractWithNPC(u, i_npcFlags))
                 return false;
 
-            i_range = i_obj->GetDistance(u);            // use found unit range as new range limit for next check
+            i_range = i_obj->GetDistance(u, SizeFactor::None); // use found unit range as new range limit for next check
             return true;
         }
         float GetLastRange() const { return i_range; }
