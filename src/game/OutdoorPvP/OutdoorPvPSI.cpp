@@ -23,6 +23,7 @@
 #include "Language.h"
 #include "World.h"
 #include "GameEventMgr.h"
+#include "ScriptMgr.h"
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
 
@@ -35,12 +36,11 @@ OutdoorPvPSI::OutdoorPvPSI()
     m_LastController = 0;
 }
 
-uint32 OutdoorPvPSI::FillInitialWorldStates(WorldPacket& data)
+void OutdoorPvPSI::FillInitialWorldStates(std::vector<std::pair<uint32, int32>>& states)
 {
-    WriteInitialWorldStatePair(data, WS_OPVP_SI_GATHERED_A, m_Gathered_A);
-    WriteInitialWorldStatePair(data, WS_OPVP_SI_GATHERED_H, m_Gathered_H);
-    WriteInitialWorldStatePair(data, WS_OPVP_SI_SILITHYST_MAX, m_MaxRessources);
-    return 3;
+    FillInitialWorldState(states, WS_OPVP_SI_GATHERED_A, m_Gathered_A);
+    FillInitialWorldState(states, WS_OPVP_SI_GATHERED_H, m_Gathered_H);
+    FillInitialWorldState(states, WS_OPVP_SI_SILITHYST_MAX, m_MaxRessources);
 }
 
 void OutdoorPvPSI::SendRemoveWorldStates(Player* plr)
@@ -142,7 +142,7 @@ enum
     BCT_SILITHYST_HORDE_50     = 13477,
     BCT_SILITHYST_HORDE_75     = 13478,
     BCT_SILITHYST_HORDE_100    = 13469,
-    
+
     BCT_SILITHYST_ALLIANCE_25  = 13479,
     BCT_SILITHYST_ALLIANCE_50  = 13480,
     BCT_SILITHYST_ALLIANCE_75  = 13481,
@@ -243,7 +243,7 @@ bool OutdoorPvPSI::HandleAreaTrigger(Player* plr, uint32 trigger)
             return false;
     }
 
-    plr->RemoveAurasDueToSpell(SI_SILITHYST_FLAG); 
+    plr->RemoveAurasDueToSpell(SI_SILITHYST_FLAG);
     //plr->CastSpell(plr, SILLITHUS_FLAG_CAPTURE_TEST, true);
     plr->CastSpell(plr, SI_TRACES_OF_SILITHYST, true);
     plr->CastSpell(plr, HONOR_POINTS_199, true);                // Honor reward

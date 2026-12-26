@@ -27,6 +27,7 @@
 #include "Database/DatabaseEnv.h"
 #include "World.h"
 #include "ObjectMgr.h"
+#include "MapManager.h"
 
 Corpse::Corpse(CorpseType type) : WorldObject(), loot(this), lootRecipient(nullptr), m_faction(nullptr)
 {
@@ -229,7 +230,9 @@ bool Corpse::LoadFromDB(uint32 lowguid, Field* fields)
 
     SetUInt32Value(CORPSE_FIELD_GUILD, guildId);
 
-    uint32 flags = CORPSE_FLAG_UNK2;
+    uint32 flags = 0;
+    if (charFlags & CHARACTER_FLAG_PVP_ENABLED)
+        flags |= CORPSE_FLAG_PVP;
     if (charFlags & CHARACTER_FLAG_HIDE_HELM)
         flags |= CORPSE_FLAG_HIDE_HELM;
     if (charFlags & CHARACTER_FLAG_HIDE_CLOAK)
@@ -243,6 +246,10 @@ bool Corpse::LoadFromDB(uint32 lowguid, Field* fields)
     SetLocationInstanceId(instanceid);
     SetLocationMapId(mapid);
     Relocate(positionX, positionY, positionZ, orientation);
+    SetFloatValue(CORPSE_FIELD_POS_X, positionX);
+    SetFloatValue(CORPSE_FIELD_POS_Y, positionY);
+    SetFloatValue(CORPSE_FIELD_POS_Z, positionZ);
+    SetFloatValue(CORPSE_FIELD_FACING, orientation);
 
     if (!IsPositionValid())
     {
@@ -291,7 +298,7 @@ bool Corpse::IsExpired(time_t t) const
         return m_time < t - 3 * DAY;
 }
 
-uint32 Corpse::GetFactionTemplateId() const 
+uint32 Corpse::GetFactionTemplateId() const
 {
     return m_faction->ID;
 }

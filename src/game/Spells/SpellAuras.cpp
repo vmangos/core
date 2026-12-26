@@ -45,11 +45,12 @@
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "CellImpl.h"
-#include "MapManager.h"
+#include "Geometry.h"
 #include "MoveSpline.h"
 #include "MovementPacketSender.h"
 #include "ZoneScript.h"
 #include "LoveIsInTheAir.h"
+#include "Utilities/Random.h"
 
 using namespace Spells;
 
@@ -89,7 +90,7 @@ pAuraHandler AuraHandler[TOTAL_AURAS] =
     &Aura::HandleAuraModPacify,                             // 25 SPELL_AURA_MOD_PACIFY
     &Aura::HandleAuraModRoot,                               // 26 SPELL_AURA_MOD_ROOT
     &Aura::HandleAuraModSilence,                            // 27 SPELL_AURA_MOD_SILENCE
-    &Aura::HandleNoImmediateEffect,                         // 28 SPELL_AURA_REFLECT_SPELLS        implement in Unit::SpellHitResult
+    &Aura::HandleNoImmediateEffect,                         // 28 SPELL_AURA_REFLECT_SPELLS        implement in SpellCaster::SpellHitResult
     &Aura::HandleAuraModStat,                               // 29 SPELL_AURA_MOD_STAT
     &Aura::HandleAuraModSkill,                              // 30 SPELL_AURA_MOD_SKILL
     &Aura::HandleAuraModIncreaseSpeed,                      // 31 SPELL_AURA_MOD_INCREASE_SPEED
@@ -115,7 +116,7 @@ pAuraHandler AuraHandler[TOTAL_AURAS] =
     &Aura::HandleAuraModBlockPercent,                       // 51 SPELL_AURA_MOD_BLOCK_PERCENT
     &Aura::HandleAuraModCritPercent,                        // 52 SPELL_AURA_MOD_CRIT_PERCENT
     &Aura::HandlePeriodicLeech,                             // 53 SPELL_AURA_PERIODIC_LEECH
-    &Aura::HandleNoImmediateEffect,                         // 54 SPELL_AURA_MOD_HIT_CHANCE implemented in SpellCaster::MeleeSpellMissChance and Unit::MeleeMissChanceCalc
+    &Aura::HandleNoImmediateEffect,                         // 54 SPELL_AURA_MOD_HIT_CHANCE implemented in SpellCaster::GetMeleeMissChance
     &Aura::HandleModSpellHitChance,                         // 55 SPELL_AURA_MOD_SPELL_HIT_CHANCE
     &Aura::HandleAuraTransform,                             // 56 SPELL_AURA_TRANSFORM
     &Aura::HandleModSpellCritChance,                        // 57 SPELL_AURA_MOD_SPELL_CRIT_CHANCE
@@ -135,7 +136,7 @@ pAuraHandler AuraHandler[TOTAL_AURAS] =
     &Aura::HandleModSpellCritChanceSchool,                  // 71 SPELL_AURA_MOD_SPELL_CRIT_CHANCE_SCHOOL
     &Aura::HandleModPowerCostPCT,                           // 72 SPELL_AURA_MOD_POWER_COST_SCHOOL_PCT
     &Aura::HandleModPowerCost,                              // 73 SPELL_AURA_MOD_POWER_COST_SCHOOL
-    &Aura::HandleReflectSpellsSchool,                       // 74 SPELL_AURA_REFLECT_SPELLS_SCHOOL  implemented in Unit::SpellHitResult
+    &Aura::HandleReflectSpellsSchool,                       // 74 SPELL_AURA_REFLECT_SPELLS_SCHOOL  implemented in SpellCaster::SpellHitResult
     &Aura::HandleNoImmediateEffect,                         // 75 SPELL_AURA_MOD_LANGUAGE
     &Aura::HandleFarSight,                                  // 76 SPELL_AURA_FAR_SIGHT
     &Aura::HandleModMechanicImmunity,                       // 77 SPELL_AURA_MECHANIC_IMMUNITY
@@ -178,7 +179,7 @@ pAuraHandler AuraHandler[TOTAL_AURAS] =
     &Aura::HandleNoImmediateEffect,                         //114 SPELL_AURA_MOD_RANGED_DAMAGE_TAKEN_PCT implemented in Unit::MeleeDamageBonusTaken
     &Aura::HandleNoImmediateEffect,                         //115 SPELL_AURA_MOD_HEALING                 implemented in Unit::SpellBaseHealingBonusTaken
     &Aura::HandleNoImmediateEffect,                         //116 SPELL_AURA_MOD_REGEN_DURING_COMBAT     imppemented in Player::RegenerateAll and Player::RegenerateHealth
-    &Aura::HandleNoImmediateEffect,                         //117 SPELL_AURA_MOD_MECHANIC_RESISTANCE     implemented in Unit::MagicSpellHitResult
+    &Aura::HandleNoImmediateEffect,                         //117 SPELL_AURA_MOD_MECHANIC_RESISTANCE     implemented in SpellCaster::RollMeleeOutcomeAgainst, SpellCaster::MagicSpellHitChance and Unit::IsEffectResist
     &Aura::HandleNoImmediateEffect,                         //118 SPELL_AURA_MOD_HEALING_PCT             implemented in Unit::SpellHealingBonusTaken
     &Aura::HandleUnused,                                    //119 SPELL_AURA_SHARE_PET_TRACKING useless
     &Aura::HandleAuraUntrackable,                           //120 SPELL_AURA_UNTRACKABLE
@@ -207,7 +208,7 @@ pAuraHandler AuraHandler[TOTAL_AURAS] =
     &Aura::HandleAuraModResistanceExclusive,                //143 SPELL_AURA_MOD_RESISTANCE_EXCLUSIVE
     &Aura::HandleAuraSafeFall,                              //144 SPELL_AURA_SAFE_FALL                         implemented in WorldSession::HandleMovementOpcodes
     &Aura::HandleUnused,                                    //145 SPELL_AURA_CHARISMA obsolete?
-    &Aura::HandleUnused,                                    //146 SPELL_AURA_PERSUADED obsolete?
+    &Aura::HandleAuraPersuaded,                             //146 SPELL_AURA_PERSUADED obsolete?
     &Aura::HandleModMechanicImmunityMask,                   //147 SPELL_AURA_MECHANIC_IMMUNITY_MASK            implemented in Unit::IsImmuneToSpell and Unit::IsImmuneToSpellEffect (check part)
     &Aura::HandleAuraRetainComboPoints,                     //148 SPELL_AURA_RETAIN_COMBO_POINTS
     &Aura::HandleNoImmediateEffect,                         //149 SPELL_AURA_RESIST_PUSHBACK
@@ -221,7 +222,7 @@ pAuraHandler AuraHandler[TOTAL_AURAS] =
     &Aura::HandleUnused,                                    //157 SPELL_AURA_PET_DAMAGE_MULTI (single test like spell 20782, also single for 214 aura)
     &Aura::HandleShieldBlockValue,                          //158 SPELL_AURA_MOD_SHIELD_BLOCKVALUE
     &Aura::HandleNoImmediateEffect,                         //159 SPELL_AURA_NO_PVP_CREDIT      only for Honorless Target spell
-    &Aura::HandleNoImmediateEffect,                         //160 SPELL_AURA_MOD_AOE_AVOIDANCE                 implemented in Unit::MagicSpellHitResult
+    &Aura::HandleNoImmediateEffect,                         //160 SPELL_AURA_MOD_AOE_AVOIDANCE                 implemented in SpellCaster::MagicSpellHitChance
     &Aura::HandleNoImmediateEffect,                         //161 SPELL_AURA_MOD_HEALTH_REGEN_IN_COMBAT
     &Aura::HandleAuraPowerBurn,                             //162 SPELL_AURA_POWER_BURN_MANA
     &Aura::HandleUnused,                                    //163 SPELL_AURA_MOD_CRIT_DAMAGE_BONUS
@@ -239,15 +240,15 @@ pAuraHandler AuraHandler[TOTAL_AURAS] =
     &Aura::HandleModSpellHealingPercentFromStat,            //175 SPELL_AURA_MOD_SPELL_HEALING_OF_STAT_PERCENT implemented in Unit::SpellBaseHealingBonusDone (in 1.12.* only spirit)
     &Aura::HandleSpiritOfRedemption,                        //176 SPELL_AURA_SPIRIT_OF_REDEMPTION   only for Spirit of Redemption spell, die at aura end
     &Aura::HandleAuraAoeCharm,                              //177 SPELL_AURA_AOE_CHARM
-    &Aura::HandleNoImmediateEffect,                         //178 SPELL_AURA_MOD_DEBUFF_RESISTANCE          implemented in Unit::MagicSpellHitResult
+    &Aura::HandleNoImmediateEffect,                         //178 SPELL_AURA_MOD_DEBUFF_RESISTANCE          implemented in SpellCaster::MagicSpellHitChance
     &Aura::HandleNoImmediateEffect,                         //179 SPELL_AURA_MOD_ATTACKER_SPELL_CRIT_CHANCE implemented in Unit::SpellCriticalBonus
     &Aura::HandleNoImmediateEffect,                         //180 SPELL_AURA_MOD_FLAT_SPELL_DAMAGE_VERSUS   implemented in Unit::SpellDamageBonusDone
     &Aura::HandleUnused,                                    //181 SPELL_AURA_MOD_FLAT_SPELL_CRIT_DAMAGE_VERSUS unused
     &Aura::HandleAuraModResistenceOfStatPercent,            //182 SPELL_AURA_MOD_RESISTANCE_OF_STAT_PERCENT
     &Aura::HandleNoImmediateEffect,                         //183 SPELL_AURA_MOD_CRITICAL_THREAT only used in 28746, implemented in ThreatCalcHelper::CalcThreat
-    &Aura::HandleNoImmediateEffect,                         //184 SPELL_AURA_MOD_ATTACKER_MELEE_HIT_CHANCE  implemented in Unit::RollMeleeOutcomeAgainst
-    &Aura::HandleNoImmediateEffect,                         //185 SPELL_AURA_MOD_ATTACKER_RANGED_HIT_CHANCE implemented in Unit::RollMeleeOutcomeAgainst
-    &Aura::HandleNoImmediateEffect,                         //186 SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE  implemented in Unit::MagicSpellHitResult
+    &Aura::HandleNoImmediateEffect,                         //184 SPELL_AURA_MOD_ATTACKER_MELEE_HIT_CHANCE  implemented in SpellCaster::GetMeleeMissChance
+    &Aura::HandleNoImmediateEffect,                         //185 SPELL_AURA_MOD_ATTACKER_RANGED_HIT_CHANCE implemented in SpellCaster::GetMeleeMissChance
+    &Aura::HandleNoImmediateEffect,                         //186 SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE  implemented in SpellCaster::MagicSpellHitChance
     &Aura::HandleNoImmediateEffect,                         //187 SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_CHANCE  implemented in Unit::GetUnitCriticalChance
     &Aura::HandleNoImmediateEffect,                         //188 SPELL_AURA_MOD_ATTACKER_RANGED_CRIT_CHANCE implemented in Unit::GetUnitCriticalChance
     &Aura::HandleUnused,                                    //189 SPELL_AURA_MOD_RATING (not used in 1.12.1)
@@ -967,8 +968,7 @@ bool Aura::CanProcFrom(SpellEntry const* spell, uint32 EventProcEx, uint32 procE
     // Check EffectClassMask (stored in EffectItemType)
     uint64 mask = sSpellMgr.GetSpellAffectMask(GetId(), GetEffIndex());
 
-    // Nostalrius: c'est la moindre des choses d'utiliser un peu 'spell_proc_event' non ?
-    // [Google translated] Nostalrius: it's the least we can do to use 'spell_proc_event' a little bit, right?
+    // Nostalrius: it's the least we can do to use 'spell_proc_event' a little bit, right?
     if (!mask)
         if (SpellProcEventEntry const* entry = sSpellMgr.GetSpellProcEvent(GetId()))
             mask = entry->spellFamilyMask[GetEffIndex()];
@@ -1275,7 +1275,7 @@ void Aura::TriggerSpell()
                         else
                             newAngle -= M_PI_F / 40;
 
-                        newAngle = MapManager::NormalizeOrientation(newAngle);
+                        newAngle = Geometry::NormalizeOrientation(newAngle);
                         target->SetFacingTo(newAngle);
                         target->CastSpell(target, 26029, true);
                         return;
@@ -1426,7 +1426,7 @@ void Aura::TriggerSpell()
                             lRage = 100;
                         target->ModifyPower(POWER_RAGE, -lRage);
                         float FRTriggerBasePoints = lRage * LifePerRage / 10;
-                        target->CastCustomSpell(target, 22845, dither(FRTriggerBasePoints), {}, {}, true, nullptr, this);
+                        target->CastCustomSpell(target, 22845, rand_dither(FRTriggerBasePoints), {}, {}, true, nullptr, this);
                         return;
                     }
                     default:
@@ -1503,152 +1503,6 @@ void Aura::TriggerSpell()
                 break;
             }
 #endif
-            case 1010:                                      // Curse of Idiocy
-            {
-                // TODO: spell casted by result in correct way mostly
-                // BUT:
-                // 1) target show casting at each triggered cast: target don't must show casting animation for any triggered spell
-                //      but must show affect apply like item casting
-                // 2) maybe aura must be replace by new with accumulative stat mods instead stacking
-
-                // prevent cast by triggered auras
-                if (casterGUID == triggerTarget->GetObjectGuid())
-                    return;
-
-                // stop triggering after each affected stats lost > 90
-                int32 intelectLoss = 0;
-                int32 spiritLoss = 0;
-
-                Unit::AuraList const& mModStat = triggerTarget->GetAurasByType(SPELL_AURA_MOD_STAT);
-                for (auto const& i : mModStat)
-                {
-                    if (i->GetId() == 1010)
-                    {
-                        switch (i->GetModifier()->m_miscvalue)
-                        {
-                            case STAT_INTELLECT:
-                                intelectLoss += i->GetModifier()->m_amount;
-                                break;
-                            case STAT_SPIRIT:
-                                spiritLoss   += i->GetModifier()->m_amount;
-                                break;
-                            default:
-                                break;
-                        }
-                    }
-                }
-
-                if (intelectLoss <= -90 && spiritLoss <= -90)
-                    return;
-
-                break;
-            }
-            case 16191:                                     // Mana Tide
-            {
-                triggerTarget->CastCustomSpell(triggerTarget, trigger_spell_id, dither(m_modifier.m_amount), {}, {}, true, nullptr, this);
-                return;
-            }
-            // Frost Trap Aura
-            case 13810:
-            {
-                Unit* caster = GetCaster();
-                if (!caster)
-                    return;
-
-                // Talent 'Entrapment' for example (chance to root)
-                caster->ProcDamageAndSpell(ProcSystemArguments(target, PROC_FLAG_ON_TRAP_ACTIVATION, PROC_FLAG_NONE, PROC_EX_NORMAL_HIT, 1, 1, BASE_ATTACK, GetSpellProto()));
-                break;
-            }
-            // Thaddius negative charge
-            case 28084:
-            {
-                // Lets only process the following when in naxx, otherwise it can become expensive as hell
-                if (triggerTarget->GetMap()->GetId() != MAP_NAXXRAMAS)
-                    break;
-                Unit* caster = GetCaster();
-
-                int numStacks = 0;
-                // Finding the amount of other players within 13yd that has the same polarity
-                Map::PlayerList const& pList = triggerTarget->GetMap()->GetPlayers();
-                for (auto const& it : pList)
-                {
-                    Player* pPlayer = it.getSource();
-                    if (pPlayer->GetGUID() == casterGUID.GetRawValue()) continue;
-                    if (!pPlayer) continue;
-                    if (pPlayer->IsDead()) continue;
-                    // 2d distance should be good enough
-                    if (pPlayer->HasAura(28084) && caster->GetDistance2d(pPlayer) < 13.0f) // 13.0f taken from dbc
-                    {
-                        ++numStacks;
-                    }
-                }
-                if (numStacks > 0)
-                {
-                    if (!triggerTarget->HasAura(29660))
-                        triggerTarget->AddAura(29660);
-                    triggerTarget->GetAura(29660, EFFECT_INDEX_0)->GetHolder()->SetStackAmount(numStacks);
-                }
-                else
-                    triggerTarget->RemoveAurasDueToSpell(29659);
-                break;
-            }
-            // Thaddius positive charge
-            case 28059:
-            {
-                // Lets only process the following when in naxx, otherwise it can become expensive as hell
-                if (triggerTarget->GetMap()->GetId() != MAP_NAXXRAMAS)
-                    break;
-                Unit* caster = GetCaster();
-
-                int numStacks = 0;
-                // Finding the amount of other players within 13yd that has the same polarity
-                Map::PlayerList const& pList = triggerTarget->GetMap()->GetPlayers();
-                for (auto const& it : pList)
-                {
-                    Player* pPlayer = it.getSource();
-                    if (!pPlayer) continue;
-                    if (pPlayer->GetGUID() == triggerTarget->GetGUID()) continue;
-                    if (pPlayer->IsDead()) continue;
-                    // 2d distance should be good enough
-                    if (pPlayer->HasAura(28059) && caster->GetDistance2d(pPlayer) < 13.0f) // 13.0f taken from dbc
-                    {
-                        ++numStacks;
-                    }
-                }
-                if (numStacks > 0)
-                {
-                    if (!triggerTarget->HasAura(29659))
-                        triggerTarget->AddAura(29659);
-                    triggerTarget->GetAura(29659, EFFECT_INDEX_0)->GetHolder()->SetStackAmount(numStacks);
-                }
-                else
-                    triggerTarget->RemoveAurasDueToSpell(29659);
-                break;
-            }
-            // Activate MG Turret
-            case 25026:
-            {
-                if (target->GetPower(POWER_MANA) >= 10)
-                {
-                    target->ModifyPower(POWER_MANA, -10);
-                    target->SendEnergizeSpellLog(target, 25026, -10, POWER_MANA);
-                }
-                else
-                    target->RemoveAurasDueToSpell(25026);
-                break;
-            }
-            // Flamethrower
-            case 25027:
-            {
-                if (target->GetPower(POWER_MANA) >= 10)
-                {
-                    target->ModifyPower(POWER_MANA, -10);
-                    target->SendEnergizeSpellLog(target, 25027, -10, POWER_MANA);
-                }
-                else
-                    target->RemoveAurasDueToSpell(25027);
-                break;
-            }
         }
     }
 
@@ -1666,7 +1520,7 @@ void Aura::TriggerSpell()
 
             if (WorldObject* channelTarget = target->GetMap()->GetWorldObject(target->GetChannelObjectGuid()))
             {
-                if (channelTarget->isType(TYPEMASK_UNIT))
+                if (channelTarget->IsType(TYPEMASK_UNIT))
                     triggerTarget = (Unit*)channelTarget;
                 else
                     triggerTargetObject = channelTarget;
@@ -1681,6 +1535,15 @@ void Aura::TriggerSpell()
                 triggerTarget = target;
             }
         }
+
+        // If spell is supposed to trigger another only at end of channel,
+        // clear channel instantly before casting to fix cast animations.
+        // This fixes the casting animation of Spirit Heal in battlegrounds.
+        if (m_modifier.periodictime == GetAuraMaxDuration() &&
+            triggerCaster->GetUInt32Value(UNIT_CHANNEL_SPELL) == GetId())
+        {
+            triggerCaster->CancelSpellChannelingAnimationInstantly();
+        }
     }
 
     if (GetAuraScript())
@@ -1689,6 +1552,10 @@ void Aura::TriggerSpell()
     // All ok cast by default case
     if (triggeredSpellInfo)
     {
+        // Fixes Phasing Stealth (6718) triggering in combat.
+        if (triggeredSpellInfo->HasAttribute(SPELL_ATTR_NOT_IN_COMBAT_ONLY_PEACEFUL) && triggerCaster->IsInCombat())
+            return;
+
         Item* pItem = nullptr;
         if (auraSpellInfo->HasAttribute(SPELL_ATTR_EX2_RETAIN_ITEM_CAST) && !GetCastItemGuid().IsEmpty())
         {
@@ -1710,6 +1577,51 @@ void Aura::TriggerSpell()
                 sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Aura::TriggerSpell: Spell %u have 0 in EffectTriggered[%d], not handled custom case?", GetId(), GetEffIndex());
         }
     }
+}
+
+// send food spell visual on periodic worldobject heartbeat for unit
+void Aura::HandlePeriodicFoodSpellVisualKit(bool apply)
+{
+    SpellEntry const* m_spellProto = GetSpellProto();
+
+    if (m_spellProto->SpellFamilyName != SPELLFAMILY_GENERIC)
+        return;
+
+    if (!m_spellProto->HasAuraInterruptFlag(AURA_INTERRUPT_STANDING_CANCELS))
+        return;
+
+    // animation does not automatically play on apply aura
+    if (apply)
+    {
+        GetTarget()->HandleEmoteCommand(EMOTE_ONESHOT_EAT);
+        return;
+    }
+
+    bool food = false;
+    bool drink = false;
+
+    for (uint32 i : m_spellProto->EffectApplyAuraName)
+    {
+        switch (i)
+        {
+        case SPELL_AURA_MOD_REGEN:
+        case SPELL_AURA_OBS_MOD_HEALTH:
+            food = true;
+            break;
+        case SPELL_AURA_MOD_POWER_REGEN:
+        case SPELL_AURA_OBS_MOD_MANA:
+            drink = true;
+            break;
+        default:
+            break;
+        }
+    }
+
+    if (food)
+        GetTarget()->SendPlaySpellVisualKit(SPELL_VISUAL_KIT_FOOD);
+    
+    if (drink)
+        GetTarget()->SendPlaySpellVisualKit(SPELL_VISUAL_KIT_DRINK);
 }
 
 /*********************************************************/
@@ -2095,18 +2007,6 @@ void Aura::HandleAuraDummy(bool apply, bool Real)
                 target->RemoveAurasDueToSpell(24321); // Poisonous Blood
                 return;
             }
-            case 28059: // Thaddius positive charge, removing amplify effect on remove
-            {
-                if (target->HasAura(29659))
-                    target->RemoveAurasDueToSpell(29659);
-                break;
-            }
-            case 28084: // Thaddius negative charge, removing amplify effect on remove
-            {
-                if (target->HasAura(29660))
-                    target->RemoveAurasDueToSpell(29660);
-                break;
-            }
         }
 
         /*if (m_removeMode == AURA_REMOVE_BY_DEATH) // redundant, AM is cancelled in aura holder removal
@@ -2145,7 +2045,7 @@ void Aura::HandleAuraDummy(bool apply, bool Real)
 
                     return;
                 }
-				
+
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
                 case 24658:                                 // Unstable Power
                 {
@@ -2223,17 +2123,17 @@ void Aura::HandleAuraDummy(bool apply, bool Real)
                 case 11189:
                 case 28332:
                 {
+                    // Ownership goes to m_spellmod, so ~Aura frees it if AURA_REMOVE_BY_DELETE skips the unapply.
                     if (Player* pPlayer = target->ToPlayer())
                     {
                         if (apply)
+                            m_spellmod = new SpellModifier(SPELLMOD_RESIST_MISS_CHANCE, SPELLMOD_FLAT, m_modifier.m_amount, GetId(), uint64(0x0000000000000100));
+
+                        if (m_spellmod)
                         {
-                            SpellModifier* mod = new SpellModifier(SPELLMOD_RESIST_MISS_CHANCE, SPELLMOD_FLAT, m_modifier.m_amount, GetId(), UI64LIT(0x0000000000000100));
-                            pPlayer->AddSpellMod(mod, true);
-                        }
-                        else
-                        {
-                            if (SpellModifier *mod = pPlayer->GetSpellMod(SPELLMOD_RESIST_MISS_CHANCE, GetId()))
-                                pPlayer->AddSpellMod(mod, false);
+                            pPlayer->AddSpellMod(m_spellmod, apply);
+                            if (!apply)
+                                m_spellmod = nullptr; // Deleted in Player::AddSpellMod.
                         }
                     }
                     return;
@@ -2242,17 +2142,17 @@ void Aura::HandleAuraDummy(bool apply, bool Real)
                 case 11094:
                 case 13043:
                 {
+                    // Owned by m_spellmod, see the Frost Warding case above.
                     if (Player* pPlayer = target->ToPlayer())
                     {
                         if (apply)
+                            m_spellmod = new SpellModifier(SPELLMOD_RESIST_MISS_CHANCE, SPELLMOD_FLAT, m_modifier.m_amount, GetId(), uint64(0x0000000000000008));
+
+                        if (m_spellmod)
                         {
-                            SpellModifier *mod = new SpellModifier(SPELLMOD_RESIST_MISS_CHANCE, SPELLMOD_FLAT, m_modifier.m_amount, GetId(), UI64LIT(0x0000000000000008));
-                            pPlayer->AddSpellMod(mod, true);
-                        }
-                        else
-                        {
-                            if (SpellModifier *mod = pPlayer->GetSpellMod(SPELLMOD_RESIST_MISS_CHANCE, GetId()))
-                                pPlayer->AddSpellMod(mod, false);
+                            pPlayer->AddSpellMod(m_spellmod, apply);
+                            if (!apply)
+                                m_spellmod = nullptr; // Deleted in Player::AddSpellMod.
                         }
                     }
                     return;
@@ -2737,31 +2637,10 @@ void Aura::HandleAuraTransform(bool apply, bool Real)
         float mod_x = 1;
         uint32 display_id = 0;
 
-        // Discombobulate removes mount auras.
-        if (GetId() == 4060 && Real)
-            target->RemoveSpellsCausingAura(SPELL_AURA_MOUNTED);
-
         // update active transform spell only not set or not overwriting negative by positive case
         if (!target->GetTransForm() || !IsPositiveSpell(GetId()) || IsPositiveSpell(target->GetTransForm()))
         {
-            if (GetId() == 23603)   // Ustaag <Nostalrius> : Nefarian Class Call Mage
-            {
-                int rand = 0;
-                rand = urand(0, 2);
-                switch (rand)
-                {
-                    case 0:
-                        display_id = 1060;
-                        break;
-                    case 1:
-                        display_id = 4473;
-                        break;
-                    case 2:
-                        display_id = 7898;
-                        break;
-                }
-            }
-            else if (m_modifier.m_miscvalue == 0)         // special case (spell specific functionality)
+            if (m_modifier.m_miscvalue == 0)         // special case (spell specific functionality)
             {
                 switch (GetId())
                 {
@@ -2779,7 +2658,7 @@ void Aura::HandleAuraTransform(bool apply, bool Real)
                                 display_id = gender == GENDER_MALE ?
                                             10136 :
                                             10147 ;
-                                mod_x = DEFAULT_GNOME_SCALE / target->GetScaleForDisplayId(target->GetNativeDisplayId());
+                                mod_x = DEFAULT_GNOME_SCALE / Unit::GetScaleForDisplayId(target->GetNativeDisplayId());
                                 break;
                             case RACE_HUMAN:
                                 display_id = gender == GENDER_MALE ?
@@ -2810,12 +2689,12 @@ void Aura::HandleAuraTransform(bool apply, bool Real)
                                 if (gender == GENDER_MALE)
                                 {
                                     display_id = 10148;
-                                    mod_x = DEFAULT_TAUREN_MALE_SCALE / target->GetScaleForDisplayId(target->GetNativeDisplayId());
+                                    mod_x = DEFAULT_TAUREN_MALE_SCALE / Unit::GetScaleForDisplayId(target->GetNativeDisplayId());
                                 }
                                 else
                                 {
                                     display_id = 10149;
-                                    mod_x = DEFAULT_TAUREN_FEMALE_SCALE / target->GetScaleForDisplayId(target->GetNativeDisplayId());
+                                    mod_x = DEFAULT_TAUREN_FEMALE_SCALE / Unit::GetScaleForDisplayId(target->GetNativeDisplayId());
                                 }
                                 break;
                             default:
@@ -2830,7 +2709,6 @@ void Aura::HandleAuraTransform(bool apply, bool Real)
             }
             else
             {
-                float displayScale = mod_x;
                 CreatureInfo const* ci = sObjectMgr.GetCreatureTemplate(m_modifier.m_miscvalue);
                 if (!ci)
                 {
@@ -2838,14 +2716,11 @@ void Aura::HandleAuraTransform(bool apply, bool Real)
                     sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Aura::HandleAuraTransform - Unknown creature id (%d) (only need its display_id) for spell %d.", m_modifier.m_miscvalue, GetId());
                 }
                 else
-                    display_id = Creature::ChooseDisplayId(ci, nullptr, nullptr, nullptr, &displayScale);   // Will use the default display id here
+                    display_id = Creature::ChooseDisplayId(ci, nullptr, nullptr, nullptr, &mod_x);   // Will use the default display id here
 
                 // creature case, need to update equipment
                 if (ci && target->IsCreature())
-                {
                     ((Creature*)target)->LoadEquipment(ci->equipment_id, true);
-                    mod_x = displayScale;
-                }
             }
 
             if (display_id)
@@ -2927,33 +2802,6 @@ void Aura::HandleForceReaction(bool apply, bool Real)
     if ((apply && faction_rank >= REP_FRIENDLY) || (!apply && player->GetReputationRank(faction_id) >= REP_FRIENDLY))
         player->StopAttackFaction(faction_id);
 
-    // sorry, need to hack ashbringer to make you friendly with scarlet crusade too
-    if (m_spellAuraHolder && m_spellAuraHolder->GetSpellProto() &&  m_spellAuraHolder->GetId() == 28282)
-    {
-        uint32 scarlet_crusade_faction_id = 56;
-        ReputationRank scarlet_crusade_rank = ReputationRank(7);
-        player->GetReputationMgr().ApplyForceReaction(scarlet_crusade_faction_id, scarlet_crusade_rank, apply);
-        player->GetReputationMgr().SendForceReactions();
-
-        // stop fighting if at apply forced rank friendly or at remove real rank friendly
-        if ((apply && scarlet_crusade_rank >= REP_FRIENDLY) || (!apply && player->GetReputationRank(scarlet_crusade_faction_id) >= REP_FRIENDLY))
-            player->StopAttackFaction(scarlet_crusade_faction_id);
-    }
-
-    if (GetId() == 29519 && player->GetZoneId() == 1377)
-    {
-        if (apply)
-            player->CastSpell(player, (player->GetTeam() == ALLIANCE ? 29894 : 29895), true);
-        else
-        {
-            player->RemoveAurasDueToSpell((player->GetTeam() == ALLIANCE ? 29894 : 29895));
-            // Outdoor PVP Silithus : Loss of Silithyst Buff.
-            if (m_removeMode == AURA_REMOVE_BY_CANCEL || m_removeMode == AURA_REMOVE_BY_DEATH || m_removeMode == AURA_REMOVE_BY_DISPEL)
-                if (ZoneScript* pScript = player->GetZoneScript())
-                    pScript->HandleDropFlag(player, GetId());
-        }
-    }
-
 }
 
 void Aura::HandleAuraModSkill(bool apply, bool /*Real*/)
@@ -3023,7 +2871,7 @@ void Aura::HandleChannelDeathItem(bool apply, bool Real)
         if (msg != EQUIP_ERR_OK)
         {
             count -= noSpaceForCount;
-            ((Player*)caster)->SendEquipError(msg, nullptr, nullptr, spellInfo->EffectItemType[m_effIndex]);
+            ((Player*)caster)->SendEquipError(msg, nullptr, nullptr, 0, spellInfo->EffectItemType[m_effIndex]);
             if (count == 0)
                 return;
         }
@@ -3141,28 +2989,7 @@ void Aura::HandleModPossess(bool apply, bool Real)
             UpdateData newData;
             pTarget->BuildValuesUpdateBlockForPlayerWithFlags(newData, pPlayerCaster, UF_FLAG_OWNER_ONLY);
             if (newData.HasData())
-            {
-                WorldPacket newDataPacket;
-                newData.BuildPacket(&newDataPacket);
-                pPlayerCaster->SendDirectMessage(&newDataPacket);
-            }
-        }
-    }
-    else
-    {
-        if (GetId() == 24937) // Controlling Steam Tonk
-        {
-            pTarget->CastSpell(pTarget, 27771, true); // Cast Damaged Tonk
-            pCaster->CastSpell(pCaster, 9179, true); // Cast 3 sec Stun on self
-            pCaster->RemoveAurasDueToSpell(24935); // Unroot player
-
-            // Reset Tonk Control Console
-            if (GameObject* pConsole = pCaster->FindNearestGameObject(180524, INTERACTION_DISTANCE))
-            {
-                pConsole->SetGoState(GO_STATE_READY);
-                pConsole->SetLootState(GO_READY);
-                pConsole->RemoveFlag(GAMEOBJECT_FLAGS, GO_FLAG_IN_USE);
-            }
+                newData.Send(pPlayerCaster->GetSession());
         }
     }
 }
@@ -3480,8 +3307,6 @@ void Aura::HandleModCharm(bool apply, bool Real)
                 pPlayer->GetSession()->DoLootRelease(lootGuid);
 
             pPlayer->SetControlledBy(caster);
-            if (pPlayer->m_AI && m_spellAuraHolder->GetId() == 28410)
-                pPlayer->m_AI->enablePositiveSpells = true;
         }
         target->UpdateControl();
 
@@ -3494,11 +3319,7 @@ void Aura::HandleModCharm(bool apply, bool Real)
             UpdateData newData;
             target->BuildValuesUpdateBlockForPlayerWithFlags(newData, pPlayerCaster, UF_FLAG_OWNER_ONLY);
             if (newData.HasData())
-            {
-                WorldPacket newDataPacket;
-                newData.BuildPacket(&newDataPacket);
-                pPlayerCaster->SendDirectMessage(&newDataPacket);
-            }
+                newData.Send(pPlayerCaster->GetSession());
         }
         else
             target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PLAYER_CONTROLLED);
@@ -3846,19 +3667,11 @@ void Aura::HandleModStealth(bool apply, bool Real)
                 target->SetVisibility(VISIBILITY_GROUP_STEALTH);
             }
 
-            // for RACE_NIGHTELF stealth
-            if (target->GetTypeId() == TYPEID_PLAYER && GetId() == 20580)
-                target->CastSpell(target, 21009, true, nullptr, this);
-
             target->InterruptSpellsCastedOnMe(false, false, true);
         }
     }
     else
     {
-        // for RACE_NIGHTELF stealth
-        if (Real && target->GetTypeId() == TYPEID_PLAYER && GetId() == 20580)
-            target->RemoveAurasDueToSpell(21009);
-
         if (Real && (m_removeMode == AURA_REMOVE_BY_CANCEL) &&
             GetSpellProto()->IsFitToFamilyMask<CF_ROGUE_STEALTH>())
         {
@@ -4363,12 +4176,6 @@ void Aura::HandleAuraModDispelImmunity(bool apply, bool Real)
     if (!Real)
         return;
 
-    if (GetId() == 20594) // Stoneform
-    {
-        GetTarget()->ApplySpellDispelImmunity(GetSpellProto(), DISPEL_DISEASE, apply);
-        GetTarget()->ApplySpellDispelImmunity(GetSpellProto(), DISPEL_POISON, apply);
-        return;
-    }
     GetTarget()->ApplySpellDispelImmunity(GetSpellProto(), DispelType(m_modifier.m_miscvalue), apply);
 }
 
@@ -4984,30 +4791,29 @@ void Aura::HandleAuraModResistenceOfStatPercent(bool /*apply*/, bool /*Real*/)
 /********************************/
 /***      HEAL & ENERGIZE     ***/
 /********************************/
-void Aura::HandleAuraModTotalHealthPercentRegen(bool apply, bool /*Real*/)
+// eating (2 possible auras)
+void Aura::HandleModRegen(bool apply, bool /*Real*/)
 {
-    m_isPeriodic = apply;
-}
+    if (apply)
+        HandlePeriodicFoodSpellVisualKit(apply);
 
-void Aura::HandleAuraModTotalManaPercentRegen(bool apply, bool /*Real*/)
-{
-    if (m_modifier.periodictime == 0)
-        m_modifier.periodictime = 1000;
-
-    m_periodicTimer = m_modifier.periodictime;
-    m_isPeriodic = apply;
-}
-
-void Aura::HandleModRegen(bool apply, bool /*Real*/)        // eating
-{
     if (m_modifier.periodictime == 0)
         m_modifier.periodictime = 5000;
-
+    
     m_periodicTimer = 5000;
     m_isPeriodic = apply;
 }
 
-void Aura::HandleModPowerRegen(bool apply, bool Real)       // drinking
+void Aura::HandleAuraModTotalHealthPercentRegen(bool apply, bool /*Real*/)
+{
+    if (apply)
+        HandlePeriodicFoodSpellVisualKit(apply);
+
+    m_isPeriodic = apply;
+}
+
+// drinking (2 possible auras)
+void Aura::HandleModPowerRegen(bool apply, bool Real)
 {
     if (!Real)
         return;
@@ -5025,8 +4831,25 @@ void Aura::HandleModPowerRegen(bool apply, bool Real)       // drinking
     m_periodicTimer = 5000;
 
     if (m_modifier.m_miscvalue == POWER_MANA)
-        (GetTarget())->UpdateManaRegen();
+    {
+        GetTarget()->UpdateManaRegen();
 
+        if (apply)
+            HandlePeriodicFoodSpellVisualKit(apply);
+    }
+
+    m_isPeriodic = apply;
+}
+
+void Aura::HandleAuraModTotalManaPercentRegen(bool apply, bool /*Real*/)
+{
+    if (apply)
+        HandlePeriodicFoodSpellVisualKit(apply);
+
+    if (m_modifier.periodictime == 0)
+        m_modifier.periodictime = 1000;
+
+    m_periodicTimer = m_modifier.periodictime;
     m_isPeriodic = apply;
 }
 
@@ -5096,7 +4919,7 @@ void Aura::HandleAuraModIncreaseHealth(bool apply, bool Real)
                 {
                     target->HandleStatModifier(UNIT_MOD_HEALTH, TOTAL_VALUE, m_modifier.m_amount, apply);
                     target->ModifyHealth(m_modifier.m_amount);
-                    int32 healAmount = dither(target->GetMaxHealth() * 0.15f);
+                    int32 healAmount = rand_dither(target->GetMaxHealth() * 0.15f);
                     target->CastCustomSpell(target, 23783, healAmount, {}, {}, true, nullptr, this);
                 }
                 else
@@ -5263,7 +5086,7 @@ void Aura::HandleModCastingSpeed(bool apply, bool /*Real*/)
                 modOwner->ApplySpellMod(GetSpellProto()->Id, SPELLMOD_HASTE, m_modifier.m_amount);
     }
 
-    GetTarget()->ApplyCastTimePercentMod(m_modifier.m_amount, apply);
+    GetTarget()->UpdateCastSpeed();
 }
 
 void Aura::HandleModAttackSpeed(bool apply, bool /*Real*/)
@@ -5353,21 +5176,6 @@ void Aura::HandleAuraModAttackPower(bool apply, bool /*Real*/)
     }
 
     GetTarget()->HandleAttackPowerModifier(MELEE_AP_MODS, IsPositive() ? AP_MOD_POSITIVE_FLAT : AP_MOD_NEGATIVE_FLAT, m_modifier.m_amount, apply);
-
-#if (SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1) && (SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4)
-    // Blood Fury- Add aura to decrease attack power on remove
-    if (!apply && GetId() == 23234 && (m_removeMode == AURA_REMOVE_BY_CANCEL || m_removeMode == AURA_REMOVE_BY_EXPIRE))
-    {
-        Unit* target = GetTarget();
-        // using delayed event because of an error in ExclusiveAuraUnapply
-        target->m_Events.AddLambdaEventAtOffset([target]
-        {
-            int32 attackPower = -25 * (target->GetInt32Value(UNIT_FIELD_ATTACK_POWER)) / 100;
-            if (attackPower < 0)
-                target->CastCustomSpell(target, 23230, attackPower, {}, {}, true, nullptr);
-        }, 1);
-    }
-#endif
 }
 
 void Aura::HandleAuraModRangedAttackPower(bool apply, bool /*Real*/)
@@ -5464,7 +5272,7 @@ void Aura::HandleModDamageDone(bool apply, bool Real)
             if (m_positive)
                 target->ApplyModUInt32Value(PLAYER_FIELD_MOD_DAMAGE_DONE_POS, m_modifier.m_amount, apply);
             else
-                target->ApplyModUInt32Value(PLAYER_FIELD_MOD_DAMAGE_DONE_NEG, m_modifier.m_amount, apply);
+                target->ApplyModInt32Value(PLAYER_FIELD_MOD_DAMAGE_DONE_NEG, m_modifier.m_amount, apply);
         }
     }
 
@@ -5498,7 +5306,7 @@ void Aura::HandleModDamageDone(bool apply, bool Real)
             for (int i = SPELL_SCHOOL_HOLY; i < MAX_SPELL_SCHOOL; ++i)
             {
                 if ((m_modifier.m_miscvalue & (1 << i)) != 0)
-                    target->ApplyModUInt32Value(PLAYER_FIELD_MOD_DAMAGE_DONE_NEG + i, m_modifier.m_amount, apply);
+                    target->ApplyModInt32Value(PLAYER_FIELD_MOD_DAMAGE_DONE_NEG + i, m_modifier.m_amount, apply);
             }
         }
         Pet* pet = target->GetPet();
@@ -5545,12 +5353,6 @@ void Aura::HandleModDamagePercentDone(bool apply, bool Real)
             target->HandleStatModifier(UNIT_MOD_DAMAGE_MAINHAND, TOTAL_PCT, m_modifier.m_amount, apply);
             target->HandleStatModifier(UNIT_MOD_DAMAGE_OFFHAND, TOTAL_PCT, m_modifier.m_amount, apply);
             target->HandleStatModifier(UNIT_MOD_DAMAGE_RANGED, TOTAL_PCT, m_modifier.m_amount, apply);
-
-            // For show in client
-            if (target->IsPlayer())
-            {
-                target->ApplyModSignedFloatValue(PLAYER_FIELD_MOD_DAMAGE_DONE_PCT, m_modifier.m_amount / 100.0f, apply);
-            }
         }
         else
         {
@@ -5558,30 +5360,16 @@ void Aura::HandleModDamagePercentDone(bool apply, bool Real)
         }
     }
 
-    // Skip non magic case for speedup
-    if ((m_modifier.m_miscvalue & SPELL_SCHOOL_MASK_MAGIC) == 0)
-        return;
-
+    // skip item specific requirements
     if (GetSpellProto()->EquippedItemClass != -1 || GetSpellProto()->EquippedItemInventoryTypeMask != 0)
-    {
-        // wand magic case (skip generic to all item spell bonuses)
-        // done in Player::_ApplyWeaponDependentAuraMods
-
-        // Skip item specific requirements for not wand magic damage
         return;
-    }
 
-    // Magic damage percent modifiers implemented in Unit::SpellDamageBonusDone
-    // Send info to client
-    if (target->IsPlayer())
+    // update display in client
+    if (Player* player = target->ToPlayer())
     {
-        for (int i = SPELL_SCHOOL_HOLY; i < MAX_SPELL_SCHOOL; ++i)
-        {
-            if (m_modifier.m_miscvalue & (1 << i)) // make sure current spell school is actually included
-            {
-                target->ApplyModSignedFloatValue(PLAYER_FIELD_MOD_DAMAGE_DONE_PCT + i, m_modifier.m_amount / 100.0f, apply);
-            }
-        }
+        for (int i = 0; i < MAX_SPELL_SCHOOL; ++i)
+            if (m_modifier.m_miscvalue & (1 << i))
+                player->UpdateDamageDonePercent(i);
     }
 }
 
@@ -5610,7 +5398,7 @@ void Aura::HandleModPowerCostPCT(bool apply, bool Real)
     float amount = m_modifier.m_amount / 100.0f;
     for (int i = 0; i < MAX_SPELL_SCHOOL; ++i)
         if (m_modifier.m_miscvalue & (1 << i))
-            GetTarget()->ApplyModSignedFloatValue(UNIT_FIELD_POWER_COST_MULTIPLIER + i, amount, apply);
+            GetTarget()->SetFloatValue(UNIT_FIELD_POWER_COST_MULTIPLIER + i, GetTarget()->GetTotalAuraModifierByMiscMask(SPELL_AURA_MOD_POWER_COST_SCHOOL_PCT, (1 << i)) / 100.0f);
 #endif
 }
 
@@ -5821,11 +5609,7 @@ void Aura::HandleAuraEmpathy(bool apply, bool /*Real*/)
             UpdateData newData;
             target->BuildValuesUpdateBlockForPlayerWithFlags(newData, pPlayerCaster, UpdateFieldFlags(UF_FLAG_SPECIAL_INFO | UF_FLAG_DYNAMIC));
             if (newData.HasData())
-            {
-                WorldPacket newDataPacket;
-                newData.BuildPacket(&newDataPacket);
-                pPlayerCaster->SendDirectMessage(&newDataPacket);
-            }
+                newData.Send(pPlayerCaster->GetSession());
         }
     }
 }
@@ -5930,7 +5714,7 @@ void Aura::HandleSpiritOfRedemption(bool apply, bool Real)
                 target->SetStandState(UNIT_STAND_STATE_STAND);
         }
 
-        // set health and mana to maximum        
+        // set health and mana to maximum
         target->SetPower(POWER_MANA, target->GetMaxPower(POWER_MANA));
         target->SetInvincibilityHpThreshold(target->GetMaxHealth());
 
@@ -6017,7 +5801,7 @@ void Aura::HandleSchoolAbsorb(bool apply, bool Real)
 
             m_modifier.m_amount += DoneActualBenefit;
 
-            m_modifier.m_amount = dither(m_modifier.m_amount);
+            m_modifier.m_amount = rand_dither(m_modifier.m_amount);
         }
     }
 }
@@ -6050,11 +5834,11 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
                     return;
                 }
             }
-            
+
             // Check for immune (not use charges)
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6105,7 +5889,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
                 fdamage = target->MeleeDamageBonusTaken(pCaster, fdamage, attackType, spellProto, GetEffIndex(), DOT, GetStackAmount());
             }
 
-            uint32 pdamage = ditheru(std::max(fdamage, 0.f)); // prevent negative damage due to sickness
+            uint32 pdamage = rand_ditheru(fdamage);
             uint32 const originalDamage = pdamage;
 
             target->CalculateDamageAbsorbAndResist(pCaster, spellProto->GetSpellSchoolMask(), DOT, pdamage, &absorb, &resist, spellProto);
@@ -6130,7 +5914,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             if (pdamage)
                 procVictim |= PROC_FLAG_TAKEN_ANY_DAMAGE;
 
-            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, PROC_EX_NORMAL_HIT, pdamage, originalDamage, BASE_ATTACK, spellProto));
+            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, PROC_EX_NORMAL_HIT, pdamage, originalDamage, BASE_ATTACK, spellProto->GetSpellSchoolMask(), spellProto));
 
             cleanDamage.absorb = absorb;
             cleanDamage.resist = resist;
@@ -6162,12 +5946,12 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
                     pCaster->SendSpellMiss(target, GetId(), result);
                     return;
                 }
-            }       
+            }
 
             // Check for immune
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6175,7 +5959,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             int32 resist = 0;
             CleanDamage cleanDamage =  CleanDamage(0, BASE_ATTACK, MELEE_HIT_NORMAL, 0, 0);
 
-            float fdamage = ditheru(m_modifier.m_amount > 0 ? m_modifier.m_amount : 0);
+            float fdamage = rand_ditheru(m_modifier.m_amount > 0 ? m_modifier.m_amount : 0);
 
             if (GetAuraScript())
                 GetAuraScript()->OnPeriodicCalculateAmount(this, fdamage);
@@ -6211,7 +5995,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             cleanDamage.absorb = absorb;
             cleanDamage.resist = resist;
 
-            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, PROC_EX_NORMAL_HIT, pdamage, originalDamage, BASE_ATTACK, spellProto));
+            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, PROC_EX_NORMAL_HIT, pdamage, originalDamage, BASE_ATTACK, spellProto->GetSpellSchoolMask(), spellProto));
             int32 new_damage = pCaster->DealDamage(target, pdamage, &cleanDamage, DOT, spellProto->GetSpellSchoolMask(), spellProto, false, nullptr, GetHolder()->IsReflected());
 
             if (!target->IsAlive() && pCaster->IsNonMeleeSpellCasted(false))
@@ -6246,7 +6030,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
 
             if (target->IsImmuneToSchool(spellProto, (1 << GetEffIndex())))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6274,7 +6058,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             else
                 fdamage = amount;
 
-            uint32 pdamage = ditheru(target->SpellHealingBonusTaken(pCaster, spellProto, GetEffIndex(), fdamage, DOT, GetStackAmount()));
+            uint32 pdamage = rand_ditheru(target->SpellHealingBonusTaken(pCaster, spellProto, GetEffIndex(), fdamage, DOT, GetStackAmount()));
 
             // Don't heal target if it is already at max health. We still need
             // to do procs on the tick, however
@@ -6283,7 +6067,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
                 uint32 procAttacker = PROC_FLAG_DEAL_HARMFUL_PERIODIC;
                 uint32 procVictim = PROC_FLAG_TAKE_HARMFUL_PERIODIC;
                 uint32 procEx = PROC_EX_NORMAL_HIT | PROC_EX_PERIODIC_POSITIVE;
-                pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, procEx, 1, pdamage, BASE_ATTACK, spellProto));
+                pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, procEx, 1, pdamage, BASE_ATTACK, spellProto->GetSpellSchoolMask(), spellProto));
                 return;
             }
 
@@ -6298,7 +6082,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             uint32 procAttacker = PROC_FLAG_DEAL_HARMFUL_PERIODIC;
             uint32 procVictim   = PROC_FLAG_TAKE_HARMFUL_PERIODIC;
             uint32 procEx = PROC_EX_NORMAL_HIT | PROC_EX_PERIODIC_POSITIVE;
-            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, procEx, gain, pdamage, BASE_ATTACK, spellProto));
+            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, procEx, gain, pdamage, BASE_ATTACK, spellProto->GetSpellSchoolMask(), spellProto));
 
             target->GetHostileRefManager().threatAssist(pCaster, float(gain) * 0.5f * sSpellMgr.GetSpellThreatMultiplier(spellProto), spellProto);
 
@@ -6364,7 +6148,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             // Check for immune (not use charges)
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6436,7 +6220,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             {
                 if (target->IsImmuneToSchool(spellProto, (1 << GetEffIndex())))
                 {
-                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                     return;
                 }
             }
@@ -6450,7 +6234,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
                 break;
 
             // ignore non positive values (can be result apply spellmods to aura damage
-            float fdamage = ditheru(m_modifier.m_amount > 0 ? m_modifier.m_amount : 0);
+            float fdamage = rand_ditheru(m_modifier.m_amount > 0 ? m_modifier.m_amount : 0);
 
             if (GetAuraScript())
                 GetAuraScript()->OnPeriodicCalculateAmount(this, fdamage);
@@ -6485,7 +6269,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             {
                 if (target->IsImmuneToSchool(spellProto, (1 << GetEffIndex())))
                 {
-                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                     return;
                 }
             }
@@ -6499,7 +6283,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             if (GetAuraScript())
                 GetAuraScript()->OnPeriodicCalculateAmount(this, amount);
 
-            uint32 pdamage = ditheru(target->GetMaxPower(POWER_MANA) * amount / 100);
+            uint32 pdamage = rand_ditheru(target->GetMaxPower(POWER_MANA) * amount / 100);
 
             DETAIL_FILTER_LOG(LOG_FILTER_PERIODIC_AFFECTS, "PeriodicTick: %s energize %s for %u mana inflicted by %u",
                               GetCasterGuid().GetString().c_str(), target->GetGuidStr().c_str(), pdamage, GetId());
@@ -6526,7 +6310,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             // Check for immune (not use charges)
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6540,9 +6324,9 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             if (GetAuraScript())
                 GetAuraScript()->OnPeriodicCalculateAmount(this, fdamage);
 
-            uint32 gain = uint32(-target->ModifyPower(powerType, -dither(fdamage)));
+            uint32 gain = uint32(-target->ModifyPower(powerType, -rand_dither(fdamage)));
 
-            gain = ditheru(gain * spellProto->EffectMultipleValue[GetEffIndex()]);
+            gain = rand_ditheru(gain * spellProto->EffectMultipleValue[GetEffIndex()]);
 
             // maybe has to be sent different to client, but not by SMSG_PERIODICAURALOG
             SpellNonMeleeDamage damageInfo(pCaster, target, spellProto->Id, SpellSchools(spellProto->School));
@@ -6567,16 +6351,9 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             if (damageInfo.damage)
                 procVictim |= PROC_FLAG_TAKEN_ANY_DAMAGE;
 
-            pCaster->ProcDamageAndSpell(ProcSystemArguments(damageInfo.target, procAttacker, procVictim, procEx, damageInfo.damage, originalDamage, BASE_ATTACK, spellProto));
+            pCaster->ProcDamageAndSpell(ProcSystemArguments(damageInfo.target, procAttacker, procVictim, procEx, damageInfo.damage, originalDamage, BASE_ATTACK, spellProto->GetSpellSchoolMask(), spellProto));
 
             pCaster->DealSpellDamage(&damageInfo, true);
-            break;
-        }
-        case SPELL_AURA_MOD_REGEN:
-        {
-            // Eating animation
-            if (spellProto->HasAuraInterruptFlag(AURA_INTERRUPT_STANDING_CANCELS))
-                target->HandleEmoteCommand(EMOTE_ONESHOT_EAT);
             break;
         }
         case SPELL_AURA_MOD_POWER_REGEN:
@@ -6588,17 +6365,6 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             Powers pt = target->GetPowerType();
             if (int32(pt) != m_modifier.m_miscvalue)
                 return;
-
-            if (spellProto->HasAuraInterruptFlag(AURA_INTERRUPT_STANDING_CANCELS))
-            {
-                // Eating animation
-                target->HandleEmoteCommand(EMOTE_ONESHOT_EAT);
-            }
-            else if (GetId() == 20577)
-            {
-                // Cannibalize animation
-                target->HandleEmoteCommand(EMOTE_STATE_CANNIBALIZE);
-            }
 
             // Anger Management
             // amount = 1+ 16 = 17 = 3,4*5 = 10,2*5/3
@@ -6722,7 +6488,7 @@ void Aura::PeriodicDummyTick()
                             }
                         }
                         else // ram is gone somehow
-                            GetHolder()->SetAuraDuration(1);  
+                            GetHolder()->SetAuraDuration(1);
                     }
                     return;
                 }
@@ -6887,7 +6653,7 @@ SpellAuraHolder::SpellAuraHolder(SpellEntry const* spellproto, Unit* target, Uni
     else
     {
         // remove this assert when not unit casters will be supported
-        MANGOS_ASSERT(caster->isType(TYPEMASK_UNIT))
+        MANGOS_ASSERT(caster->IsType(TYPEMASK_UNIT));
         m_casterGuid = caster->GetObjectGuid();
     }
 
@@ -6905,11 +6671,7 @@ SpellAuraHolder::SpellAuraHolder(SpellEntry const* spellproto, Unit* target, Uni
 
     m_isRemovedOnShapeLost = m_casterGuid == m_target->GetObjectGuid() && m_spellProto->IsRemovedOnShapeLostSpell();
 
-    // Exceptions
-    if (m_spellProto->Id == 12292) // Sweeping Strikes
-        m_isRemovedOnShapeLost = false;
-
-    Unit* unitCaster = caster && caster->isType(TYPEMASK_UNIT) ? (Unit*)caster : nullptr;
+    Unit* unitCaster = caster && caster->IsType(TYPEMASK_UNIT) ? (Unit*)caster : nullptr;
 
     m_duration = m_maxDuration = spellproto->CalculateDuration(unitCaster, target, m_auraScript);
 
@@ -6955,7 +6717,7 @@ SpellAuraHolder::SpellAuraHolder(SpellEntry const* spellproto, Unit* target, Uni
         case 23312:                                         // Chromaggus Time Lapse
             m_makesTargetSecondaryFocus = true;
             break;
-        
+
     }
 
     if (m_auraScript)
@@ -7044,7 +6806,7 @@ void SpellAuraHolder::_AddSpellAuraHolder()
         m_target->SetStandState(UNIT_STAND_STATE_SIT);
 
     if (m_spellProto->HasAttribute(SPELL_ATTR_EX_PREVENTS_ANIM))
-        m_target->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PREVENT_ANIM);
+        m_target->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NO_EMOTE_ANIM);
 
     // register aura diminishing on apply
     if (getDiminishGroup() != DIMINISHING_NONE)
@@ -7123,7 +6885,7 @@ void SpellAuraHolder::_RemoveSpellAuraHolder()
 
                 if (removeState && !foundAuraWithSameAuraState)
                     foundAuraWithSameAuraState = auraSpellInfo->IsFitToFamily(SpellFamily(m_spellProto->SpellFamilyName), removeFamilyFlag);
-                
+
                 if (m_spellProto->HasAttribute(SPELL_ATTR_EX_PREVENTS_ANIM) && !foundAuraWithPreventsAnimAttribute)
                     foundAuraWithPreventsAnimAttribute = auraSpellInfo->HasAttribute(SPELL_ATTR_EX_PREVENTS_ANIM);
 
@@ -7136,7 +6898,7 @@ void SpellAuraHolder::_RemoveSpellAuraHolder()
             if (removeState && !foundAuraWithSameAuraState)
                 m_target->ModifyAuraState(AuraState(removeState), false);
             if (m_spellProto->HasAttribute(SPELL_ATTR_EX_PREVENTS_ANIM) && !foundAuraWithPreventsAnimAttribute)
-                m_target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PREVENT_ANIM);
+                m_target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NO_EMOTE_ANIM);
         }
 
         // reset cooldown state for spells
@@ -7144,7 +6906,7 @@ void SpellAuraHolder::_RemoveSpellAuraHolder()
         {
             // some spells need to start cooldown at aura fade (like stealth)
             if (SpellCaster* caster = GetRealCaster())
-                caster->AddCooldown(*GetSpellProto());
+                caster->AddCooldown(GetSpellProto());
         }
     }
 }
@@ -7297,6 +7059,42 @@ bool SpellAuraHolder::IsWeaponBuffCoexistableWith(SpellAuraHolder const* ref) co
 
     // form different weapons
     return ref->GetCastItemGuid() && ref->GetCastItemGuid() != GetCastItemGuid();
+}
+
+bool SpellAuraHolder::IsManuallyCancelableBy(Unit const* user) const
+{
+    // Can only cancel aura on unit controlled by user.
+    if (GetTarget()->GetCharmerOrOwnerOrOwnGuid() != user->GetObjectGuid())
+        return false;
+
+    // Not own area auras can't be canceled.
+    if (GetCasterGuid() != user->GetObjectGuid() && GetSpellProto()->HasAreaAuraEffect())
+        return false;
+
+    if (!IsPositive())
+    {
+        // The only negative spells that can be canceled are charm auras we cast.
+        if (GetCasterGuid() == user->GetObjectGuid())
+        {
+            bool allow = false;
+            for (uint32 k : GetSpellProto()->EffectApplyAuraName)
+            {
+                if (k == SPELL_AURA_MOD_POSSESS ||
+                    k == SPELL_AURA_MOD_POSSESS_PET)
+                {
+                    allow = true;
+                    break;
+                }
+            }
+
+            if (!allow)
+                return false;
+        }
+        else
+            return false;
+    }
+
+    return true;
 }
 
 bool SpellAuraHolder::IsNeedVisibleSlot(Unit const* caster) const
@@ -7475,11 +7273,36 @@ void Aura::HandleAuraSafeFall(bool Apply, bool Real)
     // implemented in WorldSession::HandleMovementOpcodes
 }
 
+void Aura::HandleAuraPersuaded(bool apply, bool Real)
+{
+    // only at real add/remove aura
+    if (!Real)
+        return;
+
+    Unit* target = GetTarget();
+
+    if (apply)
+    {
+        target->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PERSUADED);
+        target->SetGuidValue(UNIT_FIELD_PERSUADED, GetCasterGuid());
+    }
+    else
+    {
+        if (GetCasterGuid() != target->GetGuidValue(UNIT_FIELD_PERSUADED))
+            return;
+
+        target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PERSUADED);
+        target->SetGuidValue(UNIT_FIELD_PERSUADED, ObjectGuid());
+    }
+}
+
 SpellAuraHolder::~SpellAuraHolder()
 {
     // note: auras in delete list won't be affected since they clear themselves from holder when adding to deletedAuraslist
     for (auto const& aura : m_auras)
         delete aura;
+
+    delete m_auraScript;
 
     delete _pveHeartBeatData;
 }
@@ -7619,6 +7442,11 @@ void SpellAuraHolder::RefreshHolder()
 {
     SetAuraDuration(GetAuraMaxDuration());
     UpdateAuraDuration();
+}
+
+void Aura::Heartbeat()
+{
+    HandlePeriodicFoodSpellVisualKit(false);
 }
 
 /**
@@ -7798,10 +7626,10 @@ void SpellAuraHolder::UpdateAuraDuration() const
 
     if (m_target->GetTypeId() == TYPEID_PLAYER)
     {
-        WorldPacket data(SMSG_UPDATE_AURA_DURATION, 5);
-        data << uint8(GetAuraSlot());
-        data << uint32(GetAuraDuration());
-        ((Player*)m_target)->SendDirectMessage(&data);
+        auto packet = std::make_unique<WorldPackets::Spell::UpdateAuraDuration>();
+        packet->auraSlot = GetAuraSlot();
+        packet->duration = GetAuraDuration();
+        ((Player*)m_target)->GetSession()->SendPacket(std::move(packet));
     }
 }
 

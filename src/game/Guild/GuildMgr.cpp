@@ -51,19 +51,19 @@ void GuildMgr::CleanUpPetitions()
 
 void GuildMgr::AddGuild(Guild* guild)
 {
-    std::lock_guard<std::shared_timed_mutex> guard(m_guildMutex);
+    std::lock_guard<nonstd::shared_mutex> guard(m_guildMutex);
     m_GuildMap[guild->GetId()] = guild;
 }
 
 void GuildMgr::RemoveGuild(uint32 guildId)
 {
-    std::lock_guard<std::shared_timed_mutex> guard(m_guildMutex);
+    std::lock_guard<nonstd::shared_mutex> guard(m_guildMutex);
     m_GuildMap.erase(guildId);
 }
 
 Guild* GuildMgr::GetGuildById(uint32 guildId) const
 {
-    std::shared_lock<std::shared_timed_mutex> guard(m_guildMutex);
+    std::shared_lock<nonstd::shared_mutex> guard(m_guildMutex);
     GuildMap::const_iterator itr = m_GuildMap.find(guildId);
     if (itr != m_GuildMap.end())
         return itr->second;
@@ -73,7 +73,7 @@ Guild* GuildMgr::GetGuildById(uint32 guildId) const
 
 Guild* GuildMgr::GetGuildByName(std::string const& name) const
 {
-    std::shared_lock<std::shared_timed_mutex> guard(m_guildMutex);
+    std::shared_lock<nonstd::shared_mutex> guard(m_guildMutex);
     for (const auto& itr : m_GuildMap)
         if (itr.second->GetName() == name)
             return itr.second;
@@ -83,7 +83,7 @@ Guild* GuildMgr::GetGuildByName(std::string const& name) const
 
 Guild* GuildMgr::GetGuildByLeader(ObjectGuid const& guid) const
 {
-    std::shared_lock<std::shared_timed_mutex> guard(m_guildMutex);
+    std::shared_lock<nonstd::shared_mutex> guard(m_guildMutex);
     for (const auto& itr : m_GuildMap)
         if (itr.second->GetLeaderGuid() == guid)
             return itr.second;
@@ -93,7 +93,7 @@ Guild* GuildMgr::GetGuildByLeader(ObjectGuid const& guid) const
 
 std::string GuildMgr::GetGuildNameById(uint32 guildId) const
 {
-    std::shared_lock<std::shared_timed_mutex> guard(m_guildMutex);
+    std::shared_lock<nonstd::shared_mutex> guard(m_guildMutex);
     GuildMap::const_iterator itr = m_GuildMap.find(guildId);
     if (itr != m_GuildMap.end())
         return itr->second->GetName();
@@ -254,19 +254,19 @@ Petition::~Petition()
     m_signatures.clear();
 }
 
-void GuildMgr::CreatePetition(uint32 id, Player* player, ObjectGuid const& charterGuid, std::string& name)
+void GuildMgr::CreatePetition(uint32 id, Player* player, ObjectGuid const& charterGuid, std::string const& name)
 {
     Petition* petition = new Petition(id, ObjectGuid(charterGuid), ObjectGuid(player->GetObjectGuid()), name);
     petition->SetTeam(player->GetTeam());
     petition->SaveToDB();
 
-    std::lock_guard<std::shared_timed_mutex> guard(m_petitionsMutex);
+    std::lock_guard<nonstd::shared_mutex> guard(m_petitionsMutex);
     m_petitionMap[petition->GetId()] = petition;
 }
 
 void GuildMgr::DeletePetition(Petition* petition)
 {
-    std::lock_guard<std::shared_timed_mutex> guard(m_petitionsMutex);
+    std::lock_guard<nonstd::shared_mutex> guard(m_petitionsMutex);
     m_petitionMap.erase(petition->GetId());
 
     petition->Delete();
@@ -275,7 +275,7 @@ void GuildMgr::DeletePetition(Petition* petition)
 
 Petition* GuildMgr::GetPetitionById(uint32 id)
 {
-    std::shared_lock<std::shared_timed_mutex> guard(m_petitionsMutex);
+    std::shared_lock<nonstd::shared_mutex> guard(m_petitionsMutex);
     PetitionMap::iterator iter = m_petitionMap.find(id);
     if (iter != m_petitionMap.end())
         return iter->second;
@@ -285,7 +285,7 @@ Petition* GuildMgr::GetPetitionById(uint32 id)
 
 Petition* GuildMgr::GetPetitionByCharterGuid(ObjectGuid const& charterGuid)
 {
-    std::shared_lock<std::shared_timed_mutex> guard(m_petitionsMutex);
+    std::shared_lock<nonstd::shared_mutex> guard(m_petitionsMutex);
     for (const auto& iter : m_petitionMap)
     {
         Petition* petition = iter.second;
@@ -298,7 +298,7 @@ Petition* GuildMgr::GetPetitionByCharterGuid(ObjectGuid const& charterGuid)
 
 Petition* GuildMgr::GetPetitionByOwnerGuid(ObjectGuid const& ownerGuid)
 {
-    std::shared_lock<std::shared_timed_mutex> guard(m_petitionsMutex);
+    std::shared_lock<nonstd::shared_mutex> guard(m_petitionsMutex);
     for (const auto& iter : m_petitionMap)
     {
         Petition* petition = iter.second;
@@ -311,7 +311,7 @@ Petition* GuildMgr::GetPetitionByOwnerGuid(ObjectGuid const& ownerGuid)
 
 void GuildMgr::DeletePetitionSignaturesByPlayer(ObjectGuid guid, uint32 exceptPetitionId)
 {
-    std::lock_guard<std::shared_timed_mutex> guard(m_petitionsMutex);
+    std::lock_guard<nonstd::shared_mutex> guard(m_petitionsMutex);
     for (const auto& iter : m_petitionMap)
     {
         if (iter.first == exceptPetitionId)
@@ -319,6 +319,23 @@ void GuildMgr::DeletePetitionSignaturesByPlayer(ObjectGuid guid, uint32 exceptPe
 
         Petition* petition = iter.second;
         petition->DeleteSignatureByPlayer(guid);
+    }
+}
+
+void GuildMgr::DeletePetitionByOwner(ObjectGuid ownerGuid, uint32 exceptPetitionId)
+{
+    std::lock_guard<nonstd::shared_mutex> guard(m_petitionsMutex);
+    for (auto itr = m_petitionMap.begin(); itr != m_petitionMap.end(); ++itr)
+    {
+        Petition* petition = itr->second;
+        if (petition->GetOwnerGuid() != ownerGuid || petition->GetId() == exceptPetitionId)
+            continue;
+
+        // A player can only ever own a single petition, so we are done here.
+        petition->Delete();
+        delete petition;
+        m_petitionMap.erase(itr);
+        return;
     }
 }
 
@@ -355,16 +372,7 @@ void Petition::Delete()
     }
 }
 
-void Petition::BuildSignatureData(WorldPacket& data)
-{
-    for (const auto signature : m_signatures)
-    {
-        data << signature->GetSignatureGuid();
-        data << 0;
-    }
-}
-
-bool Petition::Rename(std::string& newname)
+bool Petition::Rename(std::string const& newname)
 {
     std::string db_newname = newname;
     CharacterDatabase.escape_string(db_newname);

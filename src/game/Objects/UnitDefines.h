@@ -107,10 +107,11 @@ enum UnitStandStateType
     UNIT_STAND_STATE_SIT_MEDIUM_CHAIR  = 5,
     UNIT_STAND_STATE_SIT_HIGH_CHAIR    = 6,
     UNIT_STAND_STATE_DEAD              = 7,
-    UNIT_STAND_STATE_KNEEL             = 8
+    UNIT_STAND_STATE_KNEEL             = 8,
+    UNIT_STAND_STATE_CUSTOM            = 9, // Depends on model animation. Submerge, freeze, hide, hibernate, rest
 };
 
-#define MAX_UNIT_STAND_STATE             9
+#define MAX_UNIT_STAND_STATE             10
 
 static char const* UnitStandStateToString(uint32 state)
 {
@@ -225,60 +226,6 @@ static char const* UnitBytes2FlagsToString(uint32 flag)
 }
 
 #define CREATURE_MAX_SPELLS     4
-
-enum Swing
-{
-    NOSWING                    = 0,
-    SINGLEHANDEDSWING          = 1,
-    TWOHANDEDSWING             = 2
-};
-
-enum VictimState
-{
-    VICTIMSTATE_UNAFFECTED     = 0,                         // seen in relation with HITINFO_MISS
-    VICTIMSTATE_NORMAL         = 1,
-    VICTIMSTATE_DODGE          = 2,
-    VICTIMSTATE_PARRY          = 3,
-    VICTIMSTATE_INTERRUPT      = 4,
-    VICTIMSTATE_BLOCKS         = 5,
-    VICTIMSTATE_EVADES         = 6,
-    VICTIMSTATE_IS_IMMUNE      = 7,
-    VICTIMSTATE_DEFLECTS       = 8
-};
-
-enum HitInfo
-{
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
-    HITINFO_NORMALSWING         = 0x00000000,
-    HITINFO_DEBUG               = 0x00000001,               // req correct packet structure
-    HITINFO_AFFECTS_VICTIM      = 0x00000002,               // no being hit animation on victim without it
-    HITINFO_LEFTSWING           = 0x00000004,
-    HITINFO_UNK3                = 0x00000008,
-    HITINFO_MISS                = 0x00000010,
-    HITINFO_ABSORB              = 0x00000020,               // plays absorb sound
-    HITINFO_RESIST              = 0x00000040,               // resisted atleast some damage
-    HITINFO_CRITICALHIT         = 0x00000080,
-    HITINFO_UNK8                = 0x00000100,               // wotlk?
-    HITINFO_UNK9                = 0x00002000,               // wotlk?
-    HITINFO_GLANCING            = 0x00004000,
-    HITINFO_CRUSHING            = 0x00008000,
-    HITINFO_NOACTION            = 0x00010000,
-    HITINFO_SWINGNOHITSOUND     = 0x00080000
-#else
-    HITINFO_NORMALSWING         = 0x00000000,
-    HITINFO_MISS                = 0x00000001,
-    HITINFO_AFFECTS_VICTIM      = 0x00000002,               // no being hit animation on victim without it
-    HITINFO_CRITICALHIT         = 0x00000008,
-    HITINFO_DEBUG               = 0x00000020,               // req correct packet structure
-    HITINFO_LEFTSWING           = 0x00000200,
-    HITINFO_NOACTION            = 0x00001000,
-    HITINFO_ABSORB              = 0x00010000,               // plays absorb sound
-    HITINFO_RESIST              = 0x00020000,               // resisted atleast some damage
-    HITINFO_GLANCING            = 0x00100000,
-    HITINFO_CRUSHING            = 0x00200000,
-    HITINFO_SWINGNOHITSOUND     = 0x00800000
-#endif
-};
 
 //i would like to remove this: (it is defined in item.h
 enum InventorySlot
@@ -555,7 +502,7 @@ enum UnitFlags
     UNIT_FLAG_PET_IN_COMBAT         = 0x00000800,           // Something to do with combat but it's not clear what.
     UNIT_FLAG_PVP                   = 0x00001000,           // Makes player attackable by enemy faction players. Creatures can be assisted by friendly players and will flag attackers for PvP as well.
     UNIT_FLAG_SILENCED              = 0x00002000,           // Prevents casting spells that have SPELL_PREVENTION_TYPE_SILENCE. Added by SPELL_AURA_MOD_SILENCE.
-    UNIT_FLAG_UNK_14                = 0x00004000,           // Never seen in sniffs.
+    UNIT_FLAG_PERSUADED             = 0x00004000,           // A reputation based reaction of other units toward this unit rises by one rank (unfriendly to friendly only), as if it persuaded them. Never seen in sniffs.
     UNIT_FLAG_USE_SWIM_ANIMATION    = 0x00008000,           // Without it units walk on the sea floor instead of swimming.
     UNIT_FLAG_NON_ATTACKABLE_2      = 0x00010000,           // Removes attackable icon, if on yourself, cannot assist self but can cast TARGET_UNIT_CASTER spells. Added by SPELL_AURA_MOD_UNATTACKABLE.
     UNIT_FLAG_PACIFIED              = 0x00020000,           // Prevents melee attacks and casting spells that have SPELL_PREVENTION_TYPE_PACIFY. Added by SPELL_AURA_MOD_PACIFY.
@@ -569,9 +516,9 @@ enum UnitFlags
     UNIT_FLAG_NOT_SELECTABLE        = 0x02000000,           // Unit cannot be selected, targeted with negative spells, attacked or interacted with. Can still be targeted with positive spells.
     UNIT_FLAG_SKINNABLE             = 0x04000000,           // Unit can be skinned and then looted. Can be applied to players too inside battlegrounds.
     UNIT_FLAG_AURAS_VISIBLE         = 0x08000000,           // Detect Magic. Added by SPELL_AURA_AURAS_VISIBLE.
-    UNIT_FLAG_UNK_28                = 0x10000000,           // Never seen in sniffs.
-    UNIT_FLAG_PREVENT_ANIM          = 0x20000000,           // Prevent automatically playing emotes from parsing chat text, for example "lol" in /say, ending message with ? or !, or using /yell.
-    UNIT_FLAG_SHEATHE               = 0x40000000,           // Never seen in sniffs.
+    UNIT_FLAG_NO_LOOT_ANIM          = 0x10000000,           // Prevent other players from seeing loot animation of this unit. Never seen in sniffs.
+    UNIT_FLAG_NO_EMOTE_ANIM         = 0x20000000,           // Prevent automatically playing emotes from parsing chat text, for example "lol" in /say, ending message with ? or !, or using /yell.
+    UNIT_FLAG_SHEATHE               = 0x40000000,           // Unused by client. Never seen in sniffs.
     UNIT_FLAG_IMMUNE                = 0x80000000,           // Immune to damage. It prevents interacting with some GameObjects like the WSG flag.
 };
 
@@ -609,8 +556,8 @@ static char const* UnitFlagToString(uint32 flag)
             return "PvP";
         case UNIT_FLAG_SILENCED:
             return "Silenced";
-        case UNIT_FLAG_UNK_14:
-            return "Unk14";
+        case UNIT_FLAG_PERSUADED:
+            return "Persuaded";
         case UNIT_FLAG_USE_SWIM_ANIMATION:
             return "Use Swim Animation";
         case UNIT_FLAG_NON_ATTACKABLE_2:
@@ -637,10 +584,10 @@ static char const* UnitFlagToString(uint32 flag)
             return "Skinnable";
         case UNIT_FLAG_AURAS_VISIBLE:
             return "Auras Visible";
-        case UNIT_FLAG_UNK_28:
-            return "Unk28";
-        case UNIT_FLAG_PREVENT_ANIM:
-            return "Prevent Anim";
+        case UNIT_FLAG_NO_LOOT_ANIM:
+            return "No Loot Anim";
+        case UNIT_FLAG_NO_EMOTE_ANIM:
+            return "No Emote Anim";
         case UNIT_FLAG_SHEATHE:
             return "Sheathe";
         case UNIT_FLAG_IMMUNE:

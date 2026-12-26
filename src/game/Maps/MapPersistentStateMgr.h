@@ -28,6 +28,7 @@
 #include <list>
 #include <map>
 #include <unordered_map>
+#include "nonstd/shared_mutex.hpp"
 #include "Database/DatabaseEnv.h"
 #include "DBCEnums.h"
 #include "DBCStores.h"
@@ -106,11 +107,20 @@ class MapPersistentState
         bool IsSpawnedPoolObject(uint32 db_guid_or_pool_id) { return GetSpawnedPoolData().IsSpawnedObject<T>(db_guid_or_pool_id); }
 
         // grid objects (Dynamic map/instance specific added/removed grid spawns from pool system/etc)
-        MapCellObjectGuids const& GetCellObjectGuids(uint32 cell_id) { return m_gridObjectGuids[cell_id]; }
+        MapCellObjectGuids const* GetCellObjectGuids(uint32 cell_id) const
+        {
+            auto itr = m_gridObjectGuids.find(cell_id);
+            if (itr != m_gridObjectGuids.end())
+                return &itr->second;
+
+            return nullptr;
+        }
         void AddCreatureToGrid(uint32 guid, CreatureData const* data);
         void RemoveCreatureFromGrid(uint32 guid, CreatureData const* data);
         void AddGameobjectToGrid(uint32 guid, GameObjectData const* data);
         void RemoveGameobjectFromGrid(uint32 guid, GameObjectData const* data);
+        nonstd::shared_mutex& GetCellObjectGuidsMutex() { return m_cellObjectGuidsMutex; }
+
     protected:
         virtual bool CanBeUnload() const =0;                // body provided for subclasses
 
@@ -133,6 +143,7 @@ class MapPersistentState
         RespawnTimes m_creatureRespawnTimes;                // lock MapPersistentState from unload, for example for temporary bound dungeon unload delay
         RespawnTimes m_goRespawnTimes;                      // lock MapPersistentState from unload, for example for temporary bound dungeon unload delay
         MapCellObjectGuidsMap m_gridObjectGuids;            // Single map copy specific grid spawn data, like pool spawns
+        nonstd::shared_mutex m_cellObjectGuidsMutex;
 
         SpawnedPoolData m_spawnedPoolData;                  // Pools spawns state for map copy
 };
@@ -291,6 +302,12 @@ class DungeonResetScheduler
 
     public:                                                 // accessors
         time_t GetResetTimeFor(uint32 mapId) { return m_resetTimeByMapId[mapId]; }
+
+        // World of Warcraft Client Patch 1.9.0 (2006-01-03)
+        // - All instances of a raid dungeon now reset at the same time on a fixed
+        //   schedule. Before this patch each raid instance instead expired a fixed
+        //   number of days after that particular instance was created.
+        static bool IsRaidResetSchedulingGlobal();
 
         static uint32 GetMaxResetTimeFor(MapEntry const* temp);
         static time_t CalculateNextResetTime(MapEntry const* temp, time_t prevResetTime);

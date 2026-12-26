@@ -19,6 +19,36 @@
 
 #include "Common.h"
 
+enum SpellEffectIndex
+{
+    EFFECT_INDEX_0 = 0,
+    EFFECT_INDEX_1 = 1,
+    EFFECT_INDEX_2 = 2
+};
+
+#define MAX_EFFECT_INDEX 3
+
+enum SpellFamily
+{
+    SPELLFAMILY_GENERIC     = 0,
+    SPELLFAMILY_UNK1        = 1, // events, holidays
+    // 2 - unused
+    SPELLFAMILY_MAGE        = 3,
+    SPELLFAMILY_WARRIOR     = 4,
+    SPELLFAMILY_WARLOCK     = 5,
+    SPELLFAMILY_PRIEST      = 6,
+    SPELLFAMILY_DRUID       = 7,
+    SPELLFAMILY_ROGUE       = 8,
+    SPELLFAMILY_HUNTER      = 9,
+    SPELLFAMILY_PALADIN     = 10,
+    SPELLFAMILY_SHAMAN      = 11,
+    SPELLFAMILY_UNK2        = 12,
+    SPELLFAMILY_POTION      = 13,
+    // 14 - unused
+    SPELLFAMILY_DEATHKNIGHT = 15,
+    // 16 - unused
+    SPELLFAMILY_UNK3        = 17
+};
 
 enum SpellTarget
 {
@@ -90,19 +120,96 @@ enum SpellTarget
     MAX_SPELL_TARGETS
 };
 
+// SpellEntry::Targets
+enum SpellCastTargetFlags
+{
+    TARGET_FLAG_SELF            = 0x00000000,
+    TARGET_FLAG_UNUSED1         = 0x00000001,               // not used in any spells (can be set dynamically)
+    TARGET_FLAG_UNIT            = 0x00000002,               // pguid
+    TARGET_FLAG_UNIT_RAID       = 0x00000004,               // not used in any spells (can be set dynamically)
+    TARGET_FLAG_UNIT_PARTY      = 0x00000008,               // not used in any spells (can be set dynamically)
+    TARGET_FLAG_ITEM            = 0x00000010,               // pguid
+    TARGET_FLAG_SOURCE_LOCATION = 0x00000020,               // 3 float
+    TARGET_FLAG_DEST_LOCATION   = 0x00000040,               // 3 float
+    TARGET_FLAG_UNIT_ENEMY      = 0x00000080,               // CanAttack == true
+    TARGET_FLAG_UNIT_ALLY       = 0x00000100,               // CanAssist == true
+    TARGET_FLAG_CORPSE_ENEMY    = 0x00000200,               // pguid, CanAssist == false
+    TARGET_FLAG_UNIT_DEAD       = 0x00000400,               // skinning-like effects
+    TARGET_FLAG_GAMEOBJECT      = 0x00000800,               // pguid, 0 spells
+    TARGET_FLAG_TRADE_ITEM      = 0x00001000,               // pguid, 0 spells
+    TARGET_FLAG_STRING          = 0x00002000,               // string, 0 spells
+    TARGET_FLAG_LOCKED          = 0x00004000,               // 199 spells, opening object/lock
+    TARGET_FLAG_CORPSE_ALLY     = 0x00008000,               // pguid, CanAssist == true
+    TARGET_FLAG_UNIT_MINIPET    = 0x00010000,               // pguid, not used in any spells (can be set dynamically)
+};
+
+inline char const* SpellCastTargetFlagToString(uint32 flag)
+{
+    switch (flag)
+    {
+        case TARGET_FLAG_SELF:
+            return "TARGET_FLAG_SELF";
+        case TARGET_FLAG_UNUSED1:
+            return "TARGET_FLAG_UNUSED1";
+        case TARGET_FLAG_UNIT:
+            return "TARGET_FLAG_UNIT";
+        case TARGET_FLAG_UNIT_RAID:
+            return "TARGET_FLAG_UNIT_RAID";
+        case TARGET_FLAG_UNIT_PARTY:
+            return "TARGET_FLAG_UNIT_PARTY";
+        case TARGET_FLAG_ITEM:
+            return "TARGET_FLAG_ITEM";
+        case TARGET_FLAG_SOURCE_LOCATION:
+            return "TARGET_FLAG_SOURCE_LOCATION";
+        case TARGET_FLAG_DEST_LOCATION:
+            return "TARGET_FLAG_DEST_LOCATION";
+        case TARGET_FLAG_UNIT_ENEMY:
+            return "TARGET_FLAG_UNIT_ENEMY";
+        case TARGET_FLAG_UNIT_ALLY:
+            return "TARGET_FLAG_UNIT_ALLY";
+        case TARGET_FLAG_CORPSE_ENEMY:
+            return "TARGET_FLAG_CORPSE_ENEMY";
+        case TARGET_FLAG_UNIT_DEAD:
+            return "TARGET_FLAG_UNIT_DEAD";
+        case TARGET_FLAG_GAMEOBJECT:
+            return "TARGET_FLAG_GAMEOBJECT";
+        case TARGET_FLAG_TRADE_ITEM:
+            return "TARGET_FLAG_TRADE_ITEM";
+        case TARGET_FLAG_STRING:
+            return "TARGET_FLAG_STRING";
+        case TARGET_FLAG_LOCKED:
+            return "TARGET_FLAG_LOCKED";
+        case TARGET_FLAG_CORPSE_ALLY:
+            return "TARGET_FLAG_CORPSE_ALLY";
+        case TARGET_FLAG_UNIT_MINIPET:
+            return "TARGET_FLAG_UNIT_MINIPET";
+    }
+    return "UNKNOWN";
+}
+
 enum SpellMissInfo
 {
     SPELL_MISS_NONE                    = 0,
     SPELL_MISS_MISS                    = 1,
     SPELL_MISS_RESIST                  = 2,
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     SPELL_MISS_DODGE                   = 3,
     SPELL_MISS_PARRY                   = 4,
     SPELL_MISS_BLOCK                   = 5,
     SPELL_MISS_EVADE                   = 6,
     SPELL_MISS_IMMUNE                  = 7,
+#else
+    SPELL_MISS_IMMUNE                  = 3,
+    SPELL_MISS_EVADE                   = 4,
+    SPELL_MISS_DODGE                   = 5,
+    SPELL_MISS_PARRY                   = 6,
+    SPELL_MISS_BLOCK                   = 7,
+#endif
     SPELL_MISS_IMMUNE2                 = 8,
+    // below added in 1.5
     SPELL_MISS_DEFLECT                 = 9,
     SPELL_MISS_ABSORB                  = 10,
+    // below added in 1.6
     SPELL_MISS_REFLECT                 = 11
 };
 
@@ -112,8 +219,6 @@ enum SpellHitType
     SPELL_HIT_TYPE_CRIT                 = 0x02,
     SPELL_HIT_TYPE_HIT_DEBUG            = 0x04,
     SPELL_HIT_TYPE_SPLIT                = 0x08,
-    SPELL_HIT_TYPE_VICTIM_IS_ATTACKER   = 0x10,
-    SPELL_HIT_TYPE_ATTACK_TABLE_DEBUG   = 0x20
 };
 
 enum SpellDmgClass
@@ -295,7 +400,7 @@ enum SpellCastResult
     SPELL_FAILED_BAD_TARGETS                          , // Invalid target
     SPELL_FAILED_CANT_BE_CHARMED                      , // Target can't be charmed
     SPELL_FAILED_CANT_BE_DISENCHANTED                 , // Item cannot be disenchanted
-#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_12_1
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
     SPELL_FAILED_CANT_BE_PROSPECTED                   , // There are no gems in this
 #endif
     SPELL_FAILED_CANT_CAST_ON_TAPPED                  , // Target is tapped
@@ -304,7 +409,7 @@ enum SpellCastResult
     SPELL_FAILED_CANT_STEALTH                         , // You are too close to enemies
     SPELL_FAILED_CASTER_AURASTATE                     , // You can't do that yet
     SPELL_FAILED_CASTER_DEAD                          , // You are dead
-#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_11_2
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
     SPELL_FAILED_CHARMED                              , // Can't do that while charmed
 #endif
     SPELL_FAILED_CHEST_IN_USE                         , // That is already being used
@@ -312,8 +417,10 @@ enum SpellCastResult
     SPELL_FAILED_DONT_REPORT                          , // Message is hidden/unused
     SPELL_FAILED_EQUIPPED_ITEM                        , // Must have the proper item equipped
     SPELL_FAILED_EQUIPPED_ITEM_CLASS                  , // Must have a %s equipped
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     SPELL_FAILED_EQUIPPED_ITEM_CLASS_MAINHAND         , // Must have a %s equipped in the main hand
-#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_10_2
+#endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
     SPELL_FAILED_EQUIPPED_ITEM_CLASS_OFFHAND          , // Must have a %s equipped in the offhand
 #endif
     SPELL_FAILED_ERROR                                , // Internal error
@@ -357,7 +464,7 @@ enum SpellCastResult
     SPELL_FAILED_NOT_WHILE_GHOST                      , // Can't cast as ghost
     SPELL_FAILED_NO_AMMO                              , // Out of ammo
     SPELL_FAILED_NO_CHARGES_REMAIN                    , // No charges remain
-#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_10_2
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
     SPELL_FAILED_NO_CHAMPION                          , // You haven't selected a champion
 #endif
     SPELL_FAILED_NO_COMBO_POINTS                      , // That ability requires combo points
@@ -368,10 +475,10 @@ enum SpellCastResult
     SPELL_FAILED_NO_MOUNTS_ALLOWED                    , // You can't mount here
     SPELL_FAILED_NO_PET                               , // You do not have a pet
     SPELL_FAILED_NO_POWER                             , // Dynamic pre-defined messages, no args: Not enough mana, Not enough rage, etc
-#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_10_2
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
     SPELL_FAILED_NOTHING_TO_DISPEL                    , // Nothing to dispel
 #endif
-#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_12_1
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
     SPELL_FAILED_NOTHING_TO_STEAL                     , // Nothing to steal
 #endif
     SPELL_FAILED_ONLY_ABOVEWATER                      , // Cannot use while swimming
@@ -386,7 +493,7 @@ enum SpellCastResult
     SPELL_FAILED_OUT_OF_RANGE                         , // Out of range.
     SPELL_FAILED_PACIFIED                             , // Can't use that ability while pacified
     SPELL_FAILED_POSSESSED                            , // You are possessed
-    SPELL_FAILED_REAGENTS                             , // Message is hidden/unused, supposedly implemented client-side only
+    SPELL_FAILED_REAGENTS                             , // "Missing reagent: %s" with the item id in failure arg 1
     SPELL_FAILED_REQUIRES_AREA                        , // You need to be in %s
     SPELL_FAILED_REQUIRES_SPELL_FOCUS                 , // Requires %s
     SPELL_FAILED_ROOTED                               , // You are unable to move
@@ -414,7 +521,7 @@ enum SpellCastResult
     SPELL_FAILED_THIRST_SATIATED                      , // Message is hidden/unused
     SPELL_FAILED_TOO_CLOSE                            , // Target too close
     SPELL_FAILED_TOO_MANY_OF_ITEM                     , // You have too many of that item already
-    SPELL_FAILED_TOTEMS                               , // Message is hidden/unused, supposedly implemented client-side only
+    SPELL_FAILED_TOTEMS                               , // "Requires %s" with the item id in failure arg 1
     SPELL_FAILED_TRAINING_POINTS                      , // Not enough training points
     SPELL_FAILED_TRY_AGAIN                            , // Failed attempt
     SPELL_FAILED_UNIT_NOT_BEHIND                      , // Target needs to be behind you
@@ -425,13 +532,15 @@ enum SpellCastResult
     SPELL_FAILED_NOT_WHILE_TRADING                    , // Can't cast while trading
     SPELL_FAILED_TARGET_NOT_IN_RAID                   , // Target is not in your party or raid group
     SPELL_FAILED_DISENCHANT_WHILE_LOOTING             , // Cannot disenchant while looting
-#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_12_1
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
     SPELL_FAILED_PROSPECT_WHILE_LOOTING               , // Cannot prospect while looting
-    SPELL_FAILED_PROSPECT_NEED_MORE                   , // Message is hidden/unused, supposedly implemented client-side only
+    SPELL_FAILED_PROSPECT_NEED_MORE                   , // "Requires %d %s." with failure arg 2 and the item of arg 1
 #endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     SPELL_FAILED_TARGET_FREEFORALL                    , // Target is currently in free-for-all PvP combat
     SPELL_FAILED_NO_EDIBLE_CORPSES                    , // There are no nearby corpses to eat
     SPELL_FAILED_ONLY_BATTLEGROUNDS                   , // Can only use in battlegrounds
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
     SPELL_FAILED_TARGET_NOT_GHOST                     , // Target is not a ghost
     SPELL_FAILED_TOO_MANY_SKILLS                      , // Your pet can't learn any more skills
@@ -443,10 +552,10 @@ enum SpellCastResult
     SPELL_FAILED_PREVENTED_BY_MECHANIC                , // Can't do that while %s
     SPELL_FAILED_PLAY_TIME                            , // Maximum play time exceeded
 #endif
-#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_9_4
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
     SPELL_FAILED_REPUTATION                           , // Your reputation isn't high enough
 #endif
-#if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_12_1
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
     SPELL_FAILED_MIN_SKILL                            , // Your skill is not high enough.  Requires %s (%d).
 #endif
     SPELL_FAILED_UNKNOWN                              , // Generic out of bounds response:  Unknown reason
@@ -471,7 +580,7 @@ enum SpellAuraInterruptFlags
     AURA_INTERRUPT_MOVING_CANCELS                   = 0x00000008,   // 3
     AURA_INTERRUPT_TURNING_CANCELS                  = 0x00000010,   // 4
     AURA_INTERRUPT_ANIM_CANCELS                     = 0x00000020,   // 5    used by Feign Death
-    AURA_INTERRUPT_DISMOUNT_CANCELS                 = 0x00000040,   // 6 
+    AURA_INTERRUPT_DISMOUNT_CANCELS                 = 0x00000040,   // 6
     AURA_INTERRUPT_UNDER_WATER_CANCELS              = 0x00000080,   // 7    removed by entering water
     AURA_INTERRUPT_ABOVE_WATER_CANCELS              = 0x00000100,   // 8    removed by leaving water
     AURA_INTERRUPT_SHEATHING_CANCELS                = 0x00000200,   // 9
@@ -783,7 +892,7 @@ enum SpellAttributesEx
     SPELL_ATTR_EX_FINISHING_MOVE_DURATION       = 0x00400000,            // 22 Uses combo points (in 4.x not required combo point target selected)
     SPELL_ATTR_EX_IGNORE_CASTER_AND_TARGET_RESTRICTIONS = 0x00800000,    // 23 Skips all cast checks, moved to AttributesEx3 after 1.10 (100% correlation)
     SPELL_ATTR_EX_SPECIAL_SKILLUP               = 0x01000000,            // 24 Only fishing spells
-    SPELL_ATTR_EX_UNK25                         = 0x02000000,            // 25 Different in vanilla
+    SPELL_ATTR_EX_UNK25                         = 0x02000000,            // 25 Only one spell called Detect and unused by client
     SPELL_ATTR_EX_REQUIRE_ALL_TARGETS           = 0x04000000,            // 26
     SPELL_ATTR_EX_DISCOUNT_POWER_ON_MISS        = 0x08000000,            // 27 All these spells refund power on parry or deflect
     SPELL_ATTR_EX_NO_AURA_ICON                  = 0x10000000,            // 28 Client doesn't display these spells in aura bar
@@ -802,7 +911,7 @@ enum SpellAttributesEx2
     SPELL_ATTR_EX2_AUTO_REPEAT                  = 0x00000020,            // 5
     SPELL_ATTR_EX2_CANNOT_CAST_ON_TAPPED        = 0x00000040,            // 6 Target must be tapped by caster
     SPELL_ATTR_EX2_DO_NOT_REPORT_SPELL_FAILURE  = 0x00000080,            // 7
-    SPELL_ATTR_EX2_UNK8                         = 0x00000100,            // 8 Unused
+    SPELL_ATTR_EX2_UNK8                         = 0x00000100,            // 8 No spells have it, but it works like SPELL_ATTR_EX2_ENABLE_AFTER_PARRY, a learned spell stays on cooldown until the server starts it
     SPELL_ATTR_EX2_UNK9                         = 0x00000200,            // 9 Unused
     SPELL_ATTR_EX2_SPECIAL_TAMING_FLAG          = 0x00000400,            // 10
     SPELL_ATTR_EX2_NO_TARGET_PER_SECOND_COSTS   = 0x00000800,            // 11
@@ -903,6 +1012,7 @@ enum SpellAttributesCustom
     SPELL_CUSTOM_NOT_REMOVED_ON_EVADE       = 0x400,     // Aura persists after creature evades
     SPELL_CUSTOM_SEND_CHANNEL_VISUAL        = 0x800,     // Will periodically send the channeling spell visual kit
     SPELL_CUSTOM_SEPARATE_AURA_PER_CASTER   = 0x1000,    // Each caster has his own aura slot, instead of replacing others
+    SPELL_CUSTOM_TRIGGER_WEAPON_PROCS       = 0x2000,    // Can trigger weapon enchants and on hit effects
 };
 
 // Custom flags assigned by the core based on spell template data
@@ -926,6 +1036,7 @@ enum SpellAttributesInternal
     SPELL_INTERNAL_NON_PERIODIC_DISPEL      = 0x08000,
     SPELL_INTERNAL_PVE_HEARTBEAT            = 0x10000,
     SPELL_INTERNAL_CROWD_CONTROL            = 0x20000,
+    SPELL_INTERNAL_MUST_DELAY_EFFECTS       = 0x40000,
 };
 
 // Spell proc event related declarations
@@ -1132,7 +1243,7 @@ enum SpellCategories
     SPELLCATEGORY_HOLY_FIRE = 451,
     SPELLCATEGORY_ICE_BARRIER = 471,
     SPELLCATEGORY_ASTRAL_RECALL = 511,
-    SPELLCATEGORY_NATURES_GRASP = 531, 
+    SPELLCATEGORY_NATURES_GRASP = 531,
     SPELLCATEGORY_AURA_OF_THE_PIOUS = 551,
     SPELLCATEGORY_HURRICANE = 571,
     SPELLCATEGORY_TOTEM_MANA_TIDE = 591,
@@ -1192,6 +1303,12 @@ enum SpellCategories
     SPELLCATEGORY_REINCARNATION = 1161
 };
 
+enum SpellCategoryFlags
+{
+    SCF_COOLDOWN_MODIFIES_ITEM = 0x1,
+    SCF_COOLDOWN_IS_GLOBAL = 0x2,
+};
+
 // Spell clasification
 enum SpellSpecific
 {
@@ -1220,6 +1337,12 @@ enum SpellSpecific
     SPELL_FOOD_AND_DRINK    = 22,
     SPELL_NEGATIVE_HASTE    = 23,
     SPELL_SNARE             = 24,
+};
+
+enum SpellCastResultStatus : uint8
+{
+    SPELL_RESULT_STATUS_OKAY = 0,
+    SPELL_RESULT_STATUS_FAIL = 2
 };
 
 #endif

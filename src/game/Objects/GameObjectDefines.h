@@ -20,7 +20,6 @@
 #include "Common.h"
 #include "SharedDefines.h"
 #include "ObjectDefines.h"
-#include "Util.h"
 
 enum GameobjectTypes
 {
@@ -48,8 +47,12 @@ enum GameobjectTypes
     GAMEOBJECT_TYPE_GUARDPOST              = 21,
     GAMEOBJECT_TYPE_SPELLCASTER            = 22,
     GAMEOBJECT_TYPE_MEETINGSTONE           = 23,
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     GAMEOBJECT_TYPE_FLAGSTAND              = 24,
+#endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
     GAMEOBJECT_TYPE_FISHINGHOLE            = 25,
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
     GAMEOBJECT_TYPE_FLAGDROP               = 26,
 #endif
@@ -68,13 +71,14 @@ enum GameobjectTypes
 
 enum GameObjectFlags
 {
-    GO_FLAG_IN_USE          = 0x00000001,                   //disables interaction while animated
-    GO_FLAG_LOCKED          = 0x00000002,                   //require key, spell, event, etc to be opened. Makes "Locked" appear in tooltip
-    GO_FLAG_INTERACT_COND   = 0x00000004,                   //cannot interact (condition to interact)
-    GO_FLAG_TRANSPORT       = 0x00000008,                   //any kind of transport? Object can transport (elevator, boat, car)
-    GO_FLAG_NO_INTERACT     = 0x00000010,                   //players cannot interact with this go (often need to remove flag in event)
-    GO_FLAG_NODESPAWN       = 0x00000020,                   //never despawn, typically for doors, they just change state
-    GO_FLAG_TRIGGERED       = 0x00000040                    //typically, summoned objects. Triggered by spell or other events
+    GO_FLAG_IN_USE           = 0x00000001, // disables interaction while animated
+    GO_FLAG_LOCKED           = 0x00000002, // require key, spell, event, etc to be opened. Makes "Locked" appear in tooltip
+    GO_FLAG_INTERACT_COND    = 0x00000004, // cannot interact (condition to interact)
+    GO_FLAG_TRANSPORT        = 0x00000008, // a transport GUID in a movement status or monster move is taken only for an object with this flag
+    GO_FLAG_NO_INTERACT      = 0x00000010, // players cannot interact with this go (often need to remove flag in event)
+    GO_FLAG_NODESPAWN        = 0x00000020, // never despawn, typically for doors, they just change state
+    GO_FLAG_TRIGGERED        = 0x00000040, // typically, summoned objects. Triggered by spell or other events
+    GO_FLAG_FREEZE_ANIMATION = 0x00000080, // pauses the open and close animations (states 2, 4, 5, 7) while set
 };
 
 inline char const* GameObjectFlagToString(uint32 flag)
@@ -209,7 +213,8 @@ struct GameObjectInfo
     uint32  id;
     uint32  type;
     uint32  displayId;
-    char  * name;
+    std::string name;
+    std::string icon;
     uint32  faction;
     uint32  flags;
     float   size;
@@ -437,6 +442,7 @@ struct GameObjectInfo
             uint32 maxLevel;                                //1
             uint32 areaID;                                  //2
         } meetingstone;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
         //24 GAMEOBJECT_TYPE_FLAGSTAND
         struct
         {
@@ -449,6 +455,8 @@ struct GameObjectInfo
             uint32 openTextID;                              //6
             uint32 losOK;                                   //7
         } flagstand;
+#endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
         //25 GAMEOBJECT_TYPE_FISHINGHOLE
         struct
         {
@@ -458,6 +466,7 @@ struct GameObjectInfo
             uint32 maxSuccessOpens;                         //3
             uint32 lockId;                                  //4 -> Lock.dbc; possibly 1628 for all?
         } fishinghole;
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
         //26 GAMEOBJECT_TYPE_FLAGDROP
         struct
@@ -516,7 +525,7 @@ struct GameObjectInfo
         // not use for specific field access (only for output with loop by all filed), also this determinate max union size
         struct
         {
-            uint32 data[24];
+            int32 data[24];
         } raw;
     };
 
@@ -560,8 +569,12 @@ struct GameObjectInfo
             case GAMEOBJECT_TYPE_GOOBER:     return goober.lockId;
             case GAMEOBJECT_TYPE_AREADAMAGE: return areadamage.lockId;
             case GAMEOBJECT_TYPE_CAMERA:     return camera.lockId;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
             case GAMEOBJECT_TYPE_FLAGSTAND:  return flagstand.lockId;
+#endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
             case GAMEOBJECT_TYPE_FISHINGHOLE:return fishinghole.lockId;
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
             case GAMEOBJECT_TYPE_FLAGDROP:   return flagdrop.lockId;
 #endif
@@ -577,7 +590,9 @@ struct GameObjectInfo
             case GAMEOBJECT_TYPE_BUTTON:     return button.noDamageImmune;
             case GAMEOBJECT_TYPE_QUESTGIVER: return questgiver.noDamageImmune;
             case GAMEOBJECT_TYPE_GOOBER:     return goober.noDamageImmune;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
             case GAMEOBJECT_TYPE_FLAGSTAND:  return flagstand.noDamageImmune;
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
             case GAMEOBJECT_TYPE_FLAGDROP:   return flagdrop.noDamageImmune;
 #endif
@@ -594,7 +609,9 @@ struct GameObjectInfo
             case GAMEOBJECT_TYPE_QUESTGIVER: return questgiver.noDamageImmune != 0;
             case GAMEOBJECT_TYPE_CHEST:      return true;                           // All chests cannot be opened while immune on 3.3.5a
             case GAMEOBJECT_TYPE_GOOBER:     return goober.noDamageImmune != 0;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
             case GAMEOBJECT_TYPE_FLAGSTAND:  return flagstand.noDamageImmune != 0;
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
             case GAMEOBJECT_TYPE_FLAGDROP:   return flagdrop.noDamageImmune != 0;
 #endif
@@ -656,7 +673,9 @@ struct GameObjectInfo
         switch(type)
         {
             case GAMEOBJECT_TYPE_CHEST:       return chest.lootId;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
             case GAMEOBJECT_TYPE_FISHINGHOLE: return fishinghole.lootId;
+#endif
             default: return 0;
         }
     }
@@ -694,7 +713,9 @@ struct GameObjectInfo
         switch (type)
         {
             case GAMEOBJECT_TYPE_DOOR:                  return true;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
             case GAMEOBJECT_TYPE_FLAGSTAND:             return true;
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
             case GAMEOBJECT_TYPE_FLAGDROP:              return true;
 #endif
@@ -742,7 +763,9 @@ struct GameObjectInfo
         {
             case GAMEOBJECT_TYPE_QUESTGIVER:
             case GAMEOBJECT_TYPE_TEXT:
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
             case GAMEOBJECT_TYPE_FLAGSTAND:
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
             case GAMEOBJECT_TYPE_FLAGDROP:
 #endif
@@ -806,7 +829,7 @@ struct GameObjectData
 
     uint32 instanciatedContinentInstanceId;
     uint32 ComputeRespawnDelay(uint32 baseDelay) const;
-    uint32 GetRandomRespawnTime() const { return urand(uint32(spawntimesecsmin), uint32(spawntimesecsmax)); }
+    uint32 GetRandomRespawnTime() const;
 };
 
 struct GameObjectDisplayInfoAddon
@@ -818,6 +841,10 @@ struct GameObjectDisplayInfoAddon
     float max_x;
     float max_y;
     float max_z;
+    bool HasBounds() const
+    {
+        return min_x != 0.0f || min_y != 0.0f || min_z != 0.0f || max_x != 0.0f || max_y != 0.0f || max_z != 0.0f;
+    }
 };
 
 struct QuaternionData

@@ -155,16 +155,15 @@ void OPvPCapturePointEP_EWT::SendChangePhase()
     SendUpdateWorldState(WS_UI_TOWER_SLIDER_POSITION, m_valuePct);
 }
 
-uint32 OPvPCapturePointEP_EWT::FillInitialWorldStates(WorldPacket& data)
+void OPvPCapturePointEP_EWT::FillInitialWorldStates(std::vector<std::pair<uint32, int32>>& states)
 {
-    WriteInitialWorldStatePair(data, WS_EASTWALL_TOWER_ALLIANCE, bool(m_TowerState & TOWERSTATE_ALLIANCE));
-    WriteInitialWorldStatePair(data, WS_EASTWALL_TOWER_HORDE, bool(m_TowerState & TOWERSTATE_HORDE));
-    WriteInitialWorldStatePair(data, WS_EASTWALL_TOWER_ALLIANCE_PROGRESSING, bool(m_TowerState & TOWERSTATE_ALLIANCE_PROGRESSING));
-    WriteInitialWorldStatePair(data, WS_EASTWALL_TOWER_HORDE_PROGRESSING, bool(m_TowerState & TOWERSTATE_HORDE_PROGRESSING));
-    WriteInitialWorldStatePair(data, WS_EASTWALL_TOWER_ALLIANCE_CONTESTED, bool(m_TowerState & TOWERSTATE_ALLIANCE_CONTESTED));
-    WriteInitialWorldStatePair(data, WS_EASTWALL_TOWER_HORDE_CONTESTED, bool(m_TowerState & TOWERSTATE_HORDE_CONTESTED));
-    WriteInitialWorldStatePair(data, WS_EASTWALL_TOWER_NEUTRAL, bool(m_TowerState & TOWERSTATE_NEUTRAL));
-    return 7;
+    FillInitialWorldState(states, WS_EASTWALL_TOWER_ALLIANCE, bool(m_TowerState & TOWERSTATE_ALLIANCE));
+    FillInitialWorldState(states, WS_EASTWALL_TOWER_HORDE, bool(m_TowerState & TOWERSTATE_HORDE));
+    FillInitialWorldState(states, WS_EASTWALL_TOWER_ALLIANCE_PROGRESSING, bool(m_TowerState & TOWERSTATE_ALLIANCE_PROGRESSING));
+    FillInitialWorldState(states, WS_EASTWALL_TOWER_HORDE_PROGRESSING, bool(m_TowerState & TOWERSTATE_HORDE_PROGRESSING));
+    FillInitialWorldState(states, WS_EASTWALL_TOWER_ALLIANCE_CONTESTED, bool(m_TowerState & TOWERSTATE_ALLIANCE_CONTESTED));
+    FillInitialWorldState(states, WS_EASTWALL_TOWER_HORDE_CONTESTED, bool(m_TowerState & TOWERSTATE_HORDE_CONTESTED));
+    FillInitialWorldState(states, WS_EASTWALL_TOWER_NEUTRAL, bool(m_TowerState & TOWERSTATE_NEUTRAL));
 }
 
 void OPvPCapturePointEP_EWT::UpdateTowerState()
@@ -246,11 +245,11 @@ void OPvPCapturePointEP_EWT::SummonSquadAtEastWallTower(uint32 team)
         ct = EP_EWT_Summons_A;
     else
         ct = EP_EWT_Summons_H;
-    
+
     for (uint8 i = 0; i < EP_SummonsNum; ++i)
     {
         DelCreature(i);
-    
+
         bool asActiveObject = false;
         switch (ct[i].entry)
         {
@@ -260,9 +259,9 @@ void OPvPCapturePointEP_EWT::SummonSquadAtEastWallTower(uint32 team)
             case NPC_LORDAERON_FIGHTER:
                 asActiveObject = true;
         }
-    
+
         AddCreature(i, ct[i].entry, ct[i].teamval, ct[i].map, ct[i].x, ct[i].y, ct[i].z, ct[i].o, 0, asActiveObject);
-    
+
         if (ct[i].entry == NPC_LORDAERON_SOLDIER || ct[i].entry == NPC_LORDAERON_FIGHTER)
         {
             if (Creature* pCreature = m_PvP->GetCreature(m_Creatures[i]))
@@ -402,16 +401,15 @@ void OPvPCapturePointEP_NPT::SendChangePhase()
     SendUpdateWorldState(WS_UI_TOWER_SLIDER_POSITION, m_valuePct);
 }
 
-uint32 OPvPCapturePointEP_NPT::FillInitialWorldStates(WorldPacket& data)
+void OPvPCapturePointEP_NPT::FillInitialWorldStates(std::vector<std::pair<uint32, int32>>& states)
 {
-    WriteInitialWorldStatePair(data, WS_NORTHPASS_TOWER_ALLIANCE, bool(m_TowerState & TOWERSTATE_ALLIANCE));
-    WriteInitialWorldStatePair(data, WS_NORTHPASS_TOWER_HORDE, bool(m_TowerState & TOWERSTATE_HORDE));
-    WriteInitialWorldStatePair(data, WS_NORTHPASS_TOWER_ALLIANCE_PROGRESSING, bool(m_TowerState & TOWERSTATE_ALLIANCE_PROGRESSING));
-    WriteInitialWorldStatePair(data, WS_NORTHPASS_TOWER_HORDE_PROGRESSING, bool(m_TowerState & TOWERSTATE_HORDE_PROGRESSING));
-    WriteInitialWorldStatePair(data, WS_NORTHPASS_TOWER_ALLIANCE_CONTESTED, bool(m_TowerState & TOWERSTATE_ALLIANCE_CONTESTED));
-    WriteInitialWorldStatePair(data, WS_NORTHPASS_TOWER_HORDE_CONTESTED, bool(m_TowerState & TOWERSTATE_HORDE_CONTESTED));
-    WriteInitialWorldStatePair(data, WS_NORTHPASS_TOWER_NEUTRAL, bool(m_TowerState & TOWERSTATE_NEUTRAL));
-    return 7;
+    FillInitialWorldState(states, WS_NORTHPASS_TOWER_ALLIANCE, bool(m_TowerState & TOWERSTATE_ALLIANCE));
+    FillInitialWorldState(states, WS_NORTHPASS_TOWER_HORDE, bool(m_TowerState & TOWERSTATE_HORDE));
+    FillInitialWorldState(states, WS_NORTHPASS_TOWER_ALLIANCE_PROGRESSING, bool(m_TowerState & TOWERSTATE_ALLIANCE_PROGRESSING));
+    FillInitialWorldState(states, WS_NORTHPASS_TOWER_HORDE_PROGRESSING, bool(m_TowerState & TOWERSTATE_HORDE_PROGRESSING));
+    FillInitialWorldState(states, WS_NORTHPASS_TOWER_ALLIANCE_CONTESTED, bool(m_TowerState & TOWERSTATE_ALLIANCE_CONTESTED));
+    FillInitialWorldState(states, WS_NORTHPASS_TOWER_HORDE_CONTESTED, bool(m_TowerState & TOWERSTATE_HORDE_CONTESTED));
+    FillInitialWorldState(states, WS_NORTHPASS_TOWER_NEUTRAL, bool(m_TowerState & TOWERSTATE_NEUTRAL));
 }
 
 void OPvPCapturePointEP_NPT::UpdateTowerState()
@@ -623,16 +621,15 @@ void OPvPCapturePointEP_CGT::SendChangePhase()
     SendUpdateWorldState(WS_UI_TOWER_SLIDER_POSITION, m_valuePct);
 }
 
-uint32 OPvPCapturePointEP_CGT::FillInitialWorldStates(WorldPacket& data)
+void OPvPCapturePointEP_CGT::FillInitialWorldStates(std::vector<std::pair<uint32, int32>>& states)
 {
-    WriteInitialWorldStatePair(data, WS_CROWN_GUARD_TOWER_ALLIANCE, bool(m_TowerState & TOWERSTATE_ALLIANCE));
-    WriteInitialWorldStatePair(data, WS_CROWN_GUARD_TOWER_HORDE, bool(m_TowerState & TOWERSTATE_HORDE));
-    WriteInitialWorldStatePair(data, WS_CROWN_GUARD_TOWER_ALLIANCE_PROGRESSING, bool(m_TowerState & TOWERSTATE_ALLIANCE_PROGRESSING));
-    WriteInitialWorldStatePair(data, WS_CROWN_GUARD_TOWER_HORDE_PROGRESSING, bool(m_TowerState & TOWERSTATE_HORDE_PROGRESSING));
-    WriteInitialWorldStatePair(data, WS_CROWN_GUARD_TOWER_ALLIANCE_CONTESTED, bool(m_TowerState & TOWERSTATE_ALLIANCE_CONTESTED));
-    WriteInitialWorldStatePair(data, WS_CROWN_GUARD_TOWER_HORDE_CONTESTED, bool(m_TowerState & TOWERSTATE_HORDE_CONTESTED));
-    WriteInitialWorldStatePair(data, WS_CROWN_GUARD_TOWER_NEUTRAL, bool(m_TowerState & TOWERSTATE_NEUTRAL));
-    return 7;
+    FillInitialWorldState(states, WS_CROWN_GUARD_TOWER_ALLIANCE, bool(m_TowerState & TOWERSTATE_ALLIANCE));
+    FillInitialWorldState(states, WS_CROWN_GUARD_TOWER_HORDE, bool(m_TowerState & TOWERSTATE_HORDE));
+    FillInitialWorldState(states, WS_CROWN_GUARD_TOWER_ALLIANCE_PROGRESSING, bool(m_TowerState & TOWERSTATE_ALLIANCE_PROGRESSING));
+    FillInitialWorldState(states, WS_CROWN_GUARD_TOWER_HORDE_PROGRESSING, bool(m_TowerState & TOWERSTATE_HORDE_PROGRESSING));
+    FillInitialWorldState(states, WS_CROWN_GUARD_TOWER_ALLIANCE_CONTESTED, bool(m_TowerState & TOWERSTATE_ALLIANCE_CONTESTED));
+    FillInitialWorldState(states, WS_CROWN_GUARD_TOWER_HORDE_CONTESTED, bool(m_TowerState & TOWERSTATE_HORDE_CONTESTED));
+    FillInitialWorldState(states, WS_CROWN_GUARD_TOWER_NEUTRAL, bool(m_TowerState & TOWERSTATE_NEUTRAL));
 }
 
 void OPvPCapturePointEP_CGT::UpdateTowerState()
@@ -724,7 +721,7 @@ void OPvPCapturePointEP_CGT::SummonSpiritOfVictory(uint32 team)
 {
     DelCreature(CROWN_GUARD_TOWER_SPIRITOFVICTORY); // The only Creature to delete here.
     AddCreature(CROWN_GUARD_TOWER_SPIRITOFVICTORY, EP_CGT_SpiritOfVictory.entry, team, EP_CGT_SpiritOfVictory.map, EP_CGT_SpiritOfVictory.x, EP_CGT_SpiritOfVictory.y, EP_CGT_SpiritOfVictory.z, EP_CGT_SpiritOfVictory.o, 0, true);
-    
+
     if (Creature* pCreature = m_PvP->GetCreature(m_Creatures[CROWN_GUARD_TOWER_SPIRITOFVICTORY]))
     {
         pCreature->RemoveAllAuras();
@@ -862,16 +859,15 @@ void OPvPCapturePointEP_PWT::SendChangePhase()
     SendUpdateWorldState(WS_UI_TOWER_SLIDER_POSITION, m_valuePct);
 }
 
-uint32 OPvPCapturePointEP_PWT::FillInitialWorldStates(WorldPacket& data)
+void OPvPCapturePointEP_PWT::FillInitialWorldStates(std::vector<std::pair<uint32, int32>>& states)
 {
-    WriteInitialWorldStatePair(data, WS_PLAGUEWOOD_TOWER_ALLIANCE, bool(m_TowerState & TOWERSTATE_ALLIANCE));
-    WriteInitialWorldStatePair(data, WS_PLAGUEWOOD_TOWER_HORDE, bool(m_TowerState & TOWERSTATE_HORDE));
-    WriteInitialWorldStatePair(data, WS_PLAGUEWOOD_TOWER_ALLIANCE_PROGRESSING, bool(m_TowerState & TOWERSTATE_ALLIANCE_PROGRESSING));
-    WriteInitialWorldStatePair(data, WS_PLAGUEWOOD_TOWER_HORDE_PROGRESSING, bool(m_TowerState & TOWERSTATE_HORDE_PROGRESSING));
-    WriteInitialWorldStatePair(data, WS_PLAGUEWOOD_TOWER_ALLIANCE_CONTESTED, bool(m_TowerState & TOWERSTATE_ALLIANCE_CONTESTED));
-    WriteInitialWorldStatePair(data, WS_PLAGUEWOOD_TOWER_HORDE_CONTESTED, bool(m_TowerState & TOWERSTATE_HORDE_CONTESTED));
-    WriteInitialWorldStatePair(data, WS_PLAGUEWOOD_TOWER_NEUTRAL, bool(m_TowerState & TOWERSTATE_NEUTRAL));
-    return 7;
+    FillInitialWorldState(states, WS_PLAGUEWOOD_TOWER_ALLIANCE, bool(m_TowerState & TOWERSTATE_ALLIANCE));
+    FillInitialWorldState(states, WS_PLAGUEWOOD_TOWER_HORDE, bool(m_TowerState & TOWERSTATE_HORDE));
+    FillInitialWorldState(states, WS_PLAGUEWOOD_TOWER_ALLIANCE_PROGRESSING, bool(m_TowerState & TOWERSTATE_ALLIANCE_PROGRESSING));
+    FillInitialWorldState(states, WS_PLAGUEWOOD_TOWER_HORDE_PROGRESSING, bool(m_TowerState & TOWERSTATE_HORDE_PROGRESSING));
+    FillInitialWorldState(states, WS_PLAGUEWOOD_TOWER_ALLIANCE_CONTESTED, bool(m_TowerState & TOWERSTATE_ALLIANCE_CONTESTED));
+    FillInitialWorldState(states, WS_PLAGUEWOOD_TOWER_HORDE_CONTESTED, bool(m_TowerState & TOWERSTATE_HORDE_CONTESTED));
+    FillInitialWorldState(states, WS_PLAGUEWOOD_TOWER_NEUTRAL, bool(m_TowerState & TOWERSTATE_NEUTRAL));
 }
 
 void OPvPCapturePointEP_PWT::UpdateTowerState()
@@ -941,7 +937,7 @@ void OPvPCapturePointEP_PWT::HandlePlayerLeave(Player* pPlayer)
 void OPvPCapturePointEP_PWT::SummonFlightMaster(uint32 team)
 {
     AddCreature(PLAGUEWOOD_TOWER_FLIGHTMASTER, EP_PWT_FlightMaster.entry, team, EP_PWT_FlightMaster.map, EP_PWT_FlightMaster.x, EP_PWT_FlightMaster.y, EP_PWT_FlightMaster.z, EP_PWT_FlightMaster.o);
-    
+
     if (Creature* pCreature = m_PvP->GetCreature(m_Creatures[PLAGUEWOOD_TOWER_FLIGHTMASTER]))
     {
         pCreature->SetFactionTemplateId(team == ALLIANCE ? 774 : 775);
@@ -1053,17 +1049,16 @@ void OutdoorPvPEP::BuffTeams()
     }
 }
 
-uint32 OutdoorPvPEP::FillInitialWorldStates(WorldPacket& data)
+void OutdoorPvPEP::FillInitialWorldStates(std::vector<std::pair<uint32, int32>>& states)
 {
-    WriteInitialWorldStatePair(data, WS_UI_TOWER_COUNT_ALLIANCE, m_AllianceTowersControlled);
-    WriteInitialWorldStatePair(data, WS_UI_TOWER_COUNT_HORDE, m_HordeTowersControlled);
-    WriteInitialWorldStatePair(data, WS_UI_TOWER_SLIDER_DISPLAY, 0);
-    WriteInitialWorldStatePair(data, WS_UI_TOWER_SLIDER_POSITION, 50);
-    WriteInitialWorldStatePair(data, WS_UI_TOWER_SLIDER_N, 100);
-    uint32 count = 5;
+    FillInitialWorldState(states, WS_UI_TOWER_COUNT_ALLIANCE, m_AllianceTowersControlled);
+    FillInitialWorldState(states, WS_UI_TOWER_COUNT_HORDE, m_HordeTowersControlled);
+    FillInitialWorldState(states, WS_UI_TOWER_SLIDER_DISPLAY, 0);
+    FillInitialWorldState(states, WS_UI_TOWER_SLIDER_POSITION, 50);
+    FillInitialWorldState(states, WS_UI_TOWER_SLIDER_N, 100);
+
     for (const auto& itr : m_capturePoints)
-        count += itr.second->FillInitialWorldStates(data);
-    return count;
+        itr.second->FillInitialWorldStates(states);
 }
 
 void OutdoorPvPEP::SendRemoveWorldStates(Player* pPlayer)
@@ -1115,7 +1110,7 @@ public:
         : ZoneScript_Script()
     {
     }
-    uint32 GetMapId() const
+    uint32 GetMapId() const override
     {
         return 0;
     }

@@ -25,13 +25,6 @@ Seen in TBC on map:
 DELETE FROM `gameobject_template` WHERE `entry`=2846;
 
 /*
-The Toxic Fogger
-Seen in TBC on map:
--- Kalimdor (1)
-*/
-DELETE FROM `gameobject_template` WHERE `entry`=19586;
-
-/*
 Wooden Chair
 Seen in TBC on map:
 -- The Escape From Durnholde (560)
@@ -143,13 +136,6 @@ Seen in TBC on map:
 -- Outland (530)
 */
 DELETE FROM `gameobject_template` WHERE `entry`=181851;
-
-/*
-Firework Rocket, Promotion
-Seen in TBC on map:
--- Outland (530)
-*/
-DELETE FROM `gameobject_template` WHERE `entry`=181886;
 
 /*
 Campfire
@@ -882,14 +868,6 @@ DELETE FROM `gameobject_template` WHERE `entry`=186465;
 DELETE FROM `gameobject` WHERE `id`=186465;
 
 /*
-Firework Rocket, Type 1 Purple BIG
-Seen in TBC on map:
--- Kalimdor (1)
--- Zul\'Aman (568)
-*/
-DELETE FROM `gameobject_template` WHERE `entry`=180863;
-
-/*
 Torche en sorbier
 Seen in TBC on map:
 -- Kalimdor (1)
@@ -1338,7 +1316,6 @@ DELETE FROM `locales_gameobject` WHERE `entry` = 181738;
 DELETE FROM `locales_gameobject` WHERE `entry` = 181757;
 DELETE FROM `locales_gameobject` WHERE `entry` = 181787;
 DELETE FROM `locales_gameobject` WHERE `entry` = 181851;
-DELETE FROM `locales_gameobject` WHERE `entry` = 181886;
 DELETE FROM `locales_gameobject` WHERE `entry` = 181888;
 DELETE FROM `locales_gameobject` WHERE `entry` = 182059;
 DELETE FROM `locales_gameobject` WHERE `entry` = 182114;
@@ -1436,7 +1413,6 @@ DELETE FROM `locales_gameobject` WHERE `entry` = 188123;
 DELETE FROM `locales_gameobject` WHERE `entry` = 188132;
 DELETE FROM `locales_gameobject` WHERE `entry` = 188214;
 DELETE FROM `locales_gameobject` WHERE `entry` = 190395;
-DELETE FROM `locales_gameobject` WHERE `entry` = 19586;
 DELETE FROM `locales_gameobject` WHERE `entry` = 186253;
 DELETE FROM `locales_gameobject` WHERE `entry` = 184658;
 DELETE FROM `locales_gameobject` WHERE `entry` = 181448;

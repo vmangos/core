@@ -4,10 +4,6 @@
 
 #include "scriptPCH.h"
 
-// AI system
-void AddSC_generic_spell_ai();
-void AddSC_npc_escort();
-
 //battlegrounds
 void AddSC_battleground();
 void AddSC_bg_alterac();
@@ -74,12 +70,9 @@ void AddSC_deadmines();                              //deadmines
 void AddSC_instance_deadmines();
 void AddSC_boss_mr_smite();
 
-void AddSC_gnomeregan();                             //gnomeregan
-void AddSC_boss_thermaplugg();
-void AddSC_instance_gnomeregan();
+void AddSC_instance_gnomeregan();                    //gnomeregan
 
 void AddSC_boss_lucifron();                          //molten_core
-void AddSC_boss_magmadar();
 void AddSC_boss_gehennas();
 void AddSC_boss_garr();
 void AddSC_boss_baron_geddon();
@@ -170,7 +163,7 @@ void AddSC_elwynn_forest();
 void AddSC_hillsbrad_foothills();
 void AddSC_hinterlands();
 void AddSC_loch_modan();
-void AddSC_redridge_mountains();
+//void AddSC_redridge_mountains();
 void AddSC_searing_gorge();
 void AddSC_silverpine_forest();
 void AddSC_stormwind_city();
@@ -212,7 +205,6 @@ void AddSC_boss_twinemperors();
 void AddSC_mob_anubisath_sentinel();
 void AddSC_instance_temple_of_ahnqiraj();
 void AddSC_instance_wailing_caverns();               //Wailing caverns
-void AddSC_wailing_caverns();
 void AddSC_zulfarrak();                              //zulfarrak
 void AddSC_instance_zulfarrak();
 
@@ -230,7 +222,6 @@ void AddSC_mulgore();
 void AddSC_silithus();
 void AddSC_stonetalon_mountains();
 void AddSC_tanaris();
-void AddSC_teldrassil();
 void AddSC_the_barrens();
 void AddSC_thousand_needles();
 void AddSC_ungoro_crater();
@@ -254,10 +245,6 @@ void AddSC_warrior_spell_scripts();
 
 void AddScripts()
 {
-    //Nostalrius
-    AddSC_generic_spell_ai();
-    AddSC_npc_escort();
-
     //battlegrounds
     AddSC_battleground();
     AddSC_bg_alterac();
@@ -324,11 +311,8 @@ void AddScripts()
     AddSC_deadmines();                                      //deadmines
     AddSC_instance_deadmines();
     AddSC_boss_mr_smite();
-    AddSC_gnomeregan();                                     //gnomeregan
-    AddSC_boss_thermaplugg();
-    AddSC_instance_gnomeregan();
+    AddSC_instance_gnomeregan();                            //gnomeregan
     AddSC_boss_lucifron();                                  //molten_core
-    AddSC_boss_magmadar();
     AddSC_boss_gehennas();
     AddSC_boss_garr();
     AddSC_boss_baron_geddon();
@@ -419,7 +403,7 @@ void AddScripts()
     AddSC_hillsbrad_foothills();
     AddSC_hinterlands();
     AddSC_loch_modan();
-    AddSC_redridge_mountains();
+    //AddSC_redridge_mountains();
     AddSC_searing_gorge();
     AddSC_silverpine_forest();
     AddSC_stormwind_city();
@@ -460,7 +444,6 @@ void AddScripts()
     AddSC_boss_twinemperors();
     AddSC_mob_anubisath_sentinel();
     AddSC_instance_temple_of_ahnqiraj();
-    AddSC_wailing_caverns();                               //Wailing caverns
     AddSC_instance_wailing_caverns();
     AddSC_zulfarrak();                                      //zulfarrak
     AddSC_instance_zulfarrak();
@@ -479,7 +462,6 @@ void AddScripts()
     AddSC_silithus();
     AddSC_stonetalon_mountains();
     AddSC_tanaris();
-    AddSC_teldrassil();
     AddSC_the_barrens();
     AddSC_thousand_needles();
     AddSC_ungoro_crater();

@@ -33,13 +33,20 @@ OpcodesList const moveTypeToOpcode[MAX_MOVE_TYPE][3] =
     { SMSG_SPLINE_SET_SWIM_SPEED,        SMSG_FORCE_SWIM_SPEED_CHANGE,           MSG_MOVE_SET_SWIM_SPEED },
     { SMSG_SPLINE_SET_SWIM_BACK_SPEED,   SMSG_FORCE_SWIM_BACK_SPEED_CHANGE,      MSG_MOVE_SET_SWIM_BACK_SPEED },
     { SMSG_SPLINE_SET_TURN_RATE,         SMSG_FORCE_TURN_RATE_CHANGE,            MSG_MOVE_SET_TURN_RATE },
+#elif SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+    { MSG_NULL_ACTION,                   SMSG_FORCE_WALK_SPEED_CHANGE,           MSG_MOVE_SET_WALK_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_RUN_SPEED_CHANGE,            MSG_MOVE_SET_RUN_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_RUN_BACK_SPEED_CHANGE,       MSG_MOVE_SET_RUN_BACK_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_SWIM_SPEED_CHANGE,           MSG_MOVE_SET_SWIM_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_SWIM_BACK_SPEED_CHANGE,      MSG_MOVE_SET_SWIM_BACK_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_TURN_RATE_CHANGE,            MSG_MOVE_SET_TURN_RATE },
 #else
-    { MSG_MOVE_SET_WALK_SPEED,           SMSG_FORCE_WALK_SPEED_CHANGE,           MSG_MOVE_SET_WALK_SPEED },
-    { MSG_MOVE_SET_RUN_SPEED,            SMSG_FORCE_RUN_SPEED_CHANGE,            MSG_MOVE_SET_RUN_SPEED },
-    { MSG_MOVE_SET_RUN_BACK_SPEED,       SMSG_FORCE_RUN_BACK_SPEED_CHANGE,       MSG_MOVE_SET_RUN_BACK_SPEED },
-    { MSG_MOVE_SET_SWIM_SPEED,           SMSG_FORCE_SWIM_SPEED_CHANGE,           MSG_MOVE_SET_SWIM_SPEED },
-    { MSG_MOVE_SET_SWIM_BACK_SPEED,      SMSG_FORCE_SWIM_BACK_SPEED_CHANGE,      MSG_MOVE_SET_SWIM_BACK_SPEED },
-    { MSG_MOVE_SET_TURN_RATE,            SMSG_FORCE_TURN_RATE_CHANGE,            MSG_MOVE_SET_TURN_RATE },
+    { MSG_NULL_ACTION,                   MSG_NULL_ACTION,                        MSG_MOVE_SET_WALK_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_RUN_SPEED_CHANGE,            MSG_MOVE_SET_RUN_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_RUN_BACK_SPEED_CHANGE,       MSG_MOVE_SET_RUN_BACK_SPEED },
+    { MSG_NULL_ACTION,                   SMSG_FORCE_SWIM_SPEED_CHANGE,           MSG_MOVE_SET_SWIM_SPEED },
+    { MSG_NULL_ACTION,                   MSG_NULL_ACTION,                        MSG_MOVE_SET_SWIM_BACK_SPEED },
+    { MSG_NULL_ACTION,                   MSG_NULL_ACTION,                        MSG_MOVE_SET_TURN_RATE },
 #endif
 };
 
@@ -52,7 +59,17 @@ void MovementPacketSender::AddSpeedChangeToController(Unit* unit, UnitMoveType m
         return;
     }
 
-    float newSpeedFlat = newRate * baseMoveSpeed[mtype]; 
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
+    // some opcodes dont exist in old versions
+    if (moveTypeToOpcode[mtype][1] == MSG_NULL_ACTION)
+    {
+        unit->SetSpeedRateReal(mtype, newRate);
+        SendSpeedChangeToAll(unit, mtype, newRate);
+        return;
+    }
+#endif
+
+    float newSpeedFlat = newRate * baseMoveSpeed[mtype];
     uint32 mCounter = unit->GetMovementCounterAndInc();
     PlayerMovementPendingChange pendingChange;
     pendingChange.movementCounter = mCounter;
@@ -67,22 +84,15 @@ void MovementPacketSender::AddSpeedChangeToController(Unit* unit, UnitMoveType m
 void MovementPacketSender::SendSpeedChangeToController(Unit* unit, Player* mover, PlayerMovementPendingChange& pendingChange)
 {
     UnitMoveType mtype = GetMoveTypeByChangeType(pendingChange.movementChangeType);
-    WorldPacket data;
+    auto packet = std::make_unique<WorldPackets::Movement::MoveSetSpeed>(moveTypeToOpcode[mtype][1]);
+    packet->moverGuid = unit->GetObjectGuid();
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
-    data.Initialize(moveTypeToOpcode[mtype][1], 8 + 4 + 4);
-    data << unit->GetPackGUID();
-    data << pendingChange.movementCounter;
-#elif SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data.Initialize(moveTypeToOpcode[mtype][1], 8 + 4);
-    data << unit->GetPackGUID();
-#else
-    data.Initialize(moveTypeToOpcode[mtype][1], 8 + 4);
-    data << unit->GetGUID();
+    packet->movementCounter = pendingChange.movementCounter;
 #endif
-    data << float(pendingChange.newValue);
+    packet->speed = pendingChange.newValue;
 
-    mover->GetCheatData()->LogMovementPacket(false, data);
-    mover->GetSession()->SendPacket(&data);
+    mover->GetCheatData()->LogMovementPacket(*packet);
+    mover->GetSession()->SendPacket(std::move(packet));
 }
 
 MovementChangeType MovementPacketSender::GetChangeTypeByMoveType(UnitMoveType moveType)
@@ -126,44 +136,44 @@ void MovementPacketSender::SendSpeedChangeToObservers(Unit* unit, UnitMoveType m
 
     if (unit->movespline->Finalized())
     {
-        WorldPacket data;
-        data.Initialize(moveTypeToOpcode[mtype][2], 8 + 30 + 4);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-        data << unit->GetPackGUID();
-#else
-        data << unit->GetGUID();
-#endif
-        data << unit->m_movementInfo;
-        data << float(newSpeed);
-        unit->SendMovementMessageToSet(std::move(data), true, mover);
+        auto packet = std::make_unique<WorldPackets::Movement::MoveUpdateSpeed>(moveTypeToOpcode[mtype][2]);
+        packet->moverGuid = unit->GetObjectGuid();
+        packet->movementInfo = unit->m_movementInfo;
+        packet->speed = newSpeed;
+        unit->SendMovementMessageToSet(std::move(packet), true, mover);
     }
     else
     {
-        WorldPacket data;
-        data.Initialize(moveTypeToOpcode[mtype][0], 8 + 4);
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-        data << unit->GetPackGUID();
+        auto packet = std::make_unique<WorldPackets::Movement::MoveSplineSetSpeed>(moveTypeToOpcode[mtype][0]);
+        packet->moverGuid = unit->GetObjectGuid();
+        packet->speed = newSpeed;
+        unit->SendMovementMessageToSet(std::move(packet), true, mover);
 #else
-        data << unit->GetGUID();
-        data << unit->m_movementInfo;
+        unit->MarkForMovementUpdate();
 #endif
-        data << float(newSpeed);
-        unit->SendMovementMessageToSet(std::move(data), true, mover);
     }
 }
 
 void MovementPacketSender::SendSpeedChangeToAll(Unit* unit, UnitMoveType mtype, float newRate)
 {
-    WorldPacket data;
-    data.Initialize(moveTypeToOpcode[mtype][0], 8 + 4);
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << unit->GetPackGUID();
+    auto packet = std::make_unique<WorldPackets::Movement::MoveSplineSetSpeed>(moveTypeToOpcode[mtype][0]);
+    packet->moverGuid = unit->GetObjectGuid();
+    packet->speed = newRate * baseMoveSpeed[mtype];
+    unit->SendMovementMessageToSet(std::move(packet), true);
 #else
-    data << unit->GetGUID();
-    data << unit->m_movementInfo;
+    unit->MarkForMovementUpdate();
+    if (Player* mover = unit->GetPlayerMovingMe())
+    {
+        auto packet = std::make_unique<WorldPackets::Movement::MoveUpdateSpeed>(moveTypeToOpcode[mtype][2]);
+        packet->moverGuid = unit->GetObjectGuid();
+        packet->movementInfo = unit->m_movementInfo;
+        packet->speed = newRate * baseMoveSpeed[mtype];
+        mover->GetCheatData()->LogMovementPacket(*packet);
+        mover->GetSession()->SendPacket(std::move(packet));
+    }
 #endif
-    data << float(newRate * baseMoveSpeed[mtype]);
-    unit->SendMovementMessageToSet(std::move(data), true);
 }
 
 void MovementPacketSender::SendTeleportToController(Unit* unit, float x, float y, float z, float ang)
@@ -182,43 +192,32 @@ void MovementPacketSender::SendTeleportToController(Unit* unit, float x, float y
     pendingChange.controller = mover->GetObjectGuid();
     unit->PushPendingMovementChange(pendingChange);
 
-    MovementInfo mi = unit->m_movementInfo;
-    mi.SetAsServerSide();
-    mi.ChangePosition(x, y, z, ang);
-
-    WorldPacket data(MSG_MOVE_TELEPORT_ACK, 41);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << unit->GetPackGUID();
-#else
-    data << unit->GetGUID();
-#endif
+    auto packet = std::make_unique<WorldPackets::Movement::MoveTeleport>();
+    packet->moverGuid = unit->GetObjectGuid();
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
-    data << mCounter;                                      // this value increments every time
+    packet->movementCounter = mCounter;                    // this value increments every time
 #endif
-    data << mi;
+    packet->movementInfo = unit->m_movementInfo;
+    packet->movementInfo.SetAsServerSide();
+    packet->movementInfo.ChangePosition(x, y, z, ang);
 
-    mover->GetCheatData()->LogMovementPacket(false, data);
-    mover->GetSession()->SendPacket(&data);
+    mover->GetCheatData()->LogMovementPacket(*packet);
+    mover->GetSession()->SendPacket(std::move(packet));
 }
 
 void MovementPacketSender::SendTeleportToObservers(Unit* unit, float x, float y, float z, float ang)
 {
     Player* mover = unit->GetPlayerMovingMe();
 
-    WorldPacket data(MSG_MOVE_TELEPORT, 64);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << unit->GetPackGUID();
-#else
-    data << unit->GetGUID();
-#endif
+    auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(MSG_MOVE_TELEPORT);
+    packet->moverGuid = unit->GetObjectGuid();
+    packet->movementInfo = unit->m_movementInfo;
 
-    // copy moveinfo to change position to where player is teleporting
-    MovementInfo moveInfo = unit->m_movementInfo;
-    moveInfo.ChangePosition(x, y, z, ang);
-    data << moveInfo;
+    // change position to where player is teleporting
+    packet->movementInfo.ChangePosition(x, y, z, ang);
 
     // not using SendMovementMessageToSet because we want the packet sent now
-    unit->SendObjectMessageToSet(&data, true, mover);
+    unit->SendObjectMessageToSet(std::move(packet), true, mover);
 }
 
 void MovementPacketSender::SendKnockBackToController(Unit* unit, float vcos, float vsin, float speedXY, float speedZ)
@@ -241,24 +240,18 @@ void MovementPacketSender::SendKnockBackToController(Unit* unit, float vcos, flo
     pendingChange.controller = mover->GetObjectGuid();
     unit->PushPendingMovementChange(pendingChange);
 
-    WorldPacket data(SMSG_MOVE_KNOCK_BACK, (8 + 4 + 4 + 4 + 4 + 4));
-
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << unit->GetPackGUID();
-#else
-    data << unit->GetGUID();
-#endif
-
+    auto packet = std::make_unique<WorldPackets::Movement::MoveKnockBack>();
+    packet->moverGuid = unit->GetObjectGuid();
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
-    data << mCounter;
+    packet->movementCounter = mCounter;
 #endif
+    packet->vcos = vcos;
+    packet->vsin = vsin;
+    packet->speedXY = speedXY;
+    packet->speedZ = speedZ;
 
-    data << float(vcos);                                    // x direction
-    data << float(vsin);                                    // y direction
-    data << float(speedXY);                                 // Horizontal speed
-    data << float(speedZ);                                  // Z Movement speed (vertical)
-    mover->GetCheatData()->LogMovementPacket(false, data);
-    mover->GetSession()->SendPacket(&data);
+    mover->GetCheatData()->LogMovementPacket(*packet);
+    mover->GetSession()->SendPacket(std::move(packet));
 }
 
 void MovementPacketSender::SendKnockBackToObservers(Unit* unit, float vcos, float vsin, float speedXY, float speedZ)
@@ -270,20 +263,14 @@ void MovementPacketSender::SendKnockBackToObservers(Unit* unit, float vcos, floa
         return;
     }
 
-    WorldPacket data(MSG_MOVE_KNOCK_BACK);
-
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << unit->GetPackGUID();
-#else
-    data << unit->GetGUID();
-#endif
-
-    data << unit->m_movementInfo;
-    data << vcos;
-    data << vsin;
-    data << speedXY;
-    data << speedZ;
-    unit->SendMovementMessageToSet(std::move(data), true, mover);
+    auto packet = std::make_unique<WorldPackets::Movement::MoveUpdateKnockBack>();
+    packet->moverGuid = unit->GetObjectGuid();
+    packet->movementInfo = unit->m_movementInfo;
+    packet->vcos = vcos;
+    packet->vsin = vsin;
+    packet->speedXY = speedXY;
+    packet->speedZ = speedZ;
+    unit->SendMovementMessageToSet(std::move(packet), true, mover);
 }
 
 void MovementPacketSender::AddMovementFlagChangeToController(Unit* unit, MovementFlags mFlag, bool apply)
@@ -332,20 +319,14 @@ void MovementPacketSender::SendMovementFlagChangeToController(Unit* unit, Player
             return;
     }
 
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    WorldPacket data(opcode, unit->GetPackGUID().size() + 4);
-    data << unit->GetPackGUID();
-#else
-    WorldPacket data(opcode, 8 + 4);
-    data << unit->GetGUID();
+    auto packet = std::make_unique<WorldPackets::Movement::MoveSetFlag>(opcode);
+    packet->moverGuid = unit->GetObjectGuid();
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
+    packet->movementCounter = pendingChange.movementCounter;
 #endif
 
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
-    data << pendingChange.movementCounter;
-#endif
-    
-    mover->GetCheatData()->LogMovementPacket(false, data);
-    mover->GetSession()->SendPacket(&data);
+    mover->GetCheatData()->LogMovementPacket(*packet);
+    mover->GetSession()->SendPacket(std::move(packet));
 }
 
 void MovementPacketSender::SendMovementFlagChangeToObservers(Unit* unit, MovementFlags mFlag, bool apply)
@@ -369,19 +350,14 @@ void MovementPacketSender::SendMovementFlagChangeToObservers(Unit* unit, Movemen
             return;
     }
 
-    WorldPacket data(opcode, 64);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << unit->GetPackGUID();
-#else
-    data << unit->GetGUID();
-#endif
-    data << unit->m_movementInfo;
-    unit->SendMovementMessageToSet(std::move(data), true, mover);
+    auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(opcode);
+    packet->moverGuid = unit->GetObjectGuid();
+    packet->movementInfo = unit->m_movementInfo;
+    unit->SendMovementMessageToSet(std::move(packet), true, mover);
 }
 
 void MovementPacketSender::SendMovementFlagChangeToAll(Unit* unit, MovementFlags mFlag, bool apply)
 {
-
     uint16 opcode;
     switch (mFlag)
     {
@@ -394,10 +370,10 @@ void MovementPacketSender::SendMovementFlagChangeToAll(Unit* unit, MovementFlags
         {
             if (apply)
             {
-                WorldPacket data(MSG_MOVE_ROOT, 64);
-                data << unit->GetPackGUID();
-                data << unit->m_movementInfo;
-                unit->SendMovementMessageToSet(std::move(data), true);
+                auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(MSG_MOVE_ROOT);
+                packet->moverGuid = unit->GetObjectGuid();
+                packet->movementInfo = unit->m_movementInfo;
+                unit->SendMovementMessageToSet(std::move(packet), true);
                 return;
             }
             else
@@ -420,27 +396,32 @@ void MovementPacketSender::SendMovementFlagChangeToAll(Unit* unit, MovementFlags
     }
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    WorldPacket data(opcode, unit->GetPackGUID().size() + 4);
-    data << unit->GetPackGUID();
+    auto packet = std::make_unique<WorldPackets::Movement::MoveSplineSetFlag>(opcode);
+    packet->moverGuid = unit->GetObjectGuid();
+    unit->SendMovementMessageToSet(std::move(packet), true);
 #else
-    WorldPacket data(opcode, 64);
-    data << unit->GetGUID();
-    data << unit->m_movementInfo;
+    unit->MarkForMovementUpdate();
+    if (Player* mover = unit->GetPlayerMovingMe())
+    {
+        auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(opcode);
+        packet->moverGuid = unit->GetObjectGuid();
+        packet->movementInfo = unit->m_movementInfo;
+        mover->GetCheatData()->LogMovementPacket(*packet);
+        mover->GetSession()->SendPacket(std::move(packet));
+    }
 #endif
-
-    unit->SendMovementMessageToSet(std::move(data), true);
 }
 
 void MovementPacketSender::SendToggleRunWalkToAll(Unit* unit, bool run)
 {
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    WorldPacket data(run ? SMSG_SPLINE_MOVE_SET_RUN_MODE : SMSG_SPLINE_MOVE_SET_WALK_MODE, 9);
-    data << unit->GetPackGUID();
+    auto packet = std::make_unique<WorldPackets::Movement::MoveSplineSetFlag>(run ? SMSG_SPLINE_MOVE_SET_RUN_MODE : SMSG_SPLINE_MOVE_SET_WALK_MODE);
+    packet->moverGuid = unit->GetObjectGuid();
+    unit->SendMovementMessageToSet(std::move(packet), true);
 #else
-    WorldPacket data(run ? MSG_MOVE_SET_RUN_MODE : MSG_MOVE_SET_WALK_MODE, 64);
-    data << unit->GetGUID();
-    data << unit->m_movementInfo;
+    auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(run ? MSG_MOVE_SET_RUN_MODE : MSG_MOVE_SET_WALK_MODE);
+    packet->moverGuid = unit->GetObjectGuid();
+    packet->movementInfo = unit->m_movementInfo;
+    unit->SendMovementMessageToSet(std::move(packet), true);
 #endif
-
-    unit->SendMovementMessageToSet(std::move(data), true);
 }

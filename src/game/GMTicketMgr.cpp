@@ -117,9 +117,10 @@ void GmTicket::DeleteFromDB()
     stmt.Execute();
 }
 
-void GmTicket::WritePacket(WorldPacket& data) const
+void GmTicket::FillPacket(WorldPackets::GmTicket::GmTicketGetTicket& packet) const
 {
-    data << uint32(GMTICKET_STATUS_HASTEXT);
+    packet.status = GMTICKET_STATUS_HASTEXT;
+
     std::stringstream displayedMessage;
     displayedMessage << m_message;
     if (IsCompleted())
@@ -132,28 +133,28 @@ void GmTicket::WritePacket(WorldPacket& data) const
             displayedMessage << m_response;
         }
     }
-    data << displayedMessage.str();
-    data << uint8(m_ticketType);
-    data << GetAge(m_lastModifiedTime);
+    packet.message = displayedMessage.str();
+    packet.ticketType = static_cast<uint8>(m_ticketType);
+    packet.lastModifiedAge = GetAge(m_lastModifiedTime);
     if (GmTicket* ticket = sTicketMgr->GetOldestOpenTicket())
-        data << GetAge(ticket->GetLastModifiedTime());
+        packet.oldestTicketAge = GetAge(ticket->GetLastModifiedTime());
     else
-        data << float(0);
+        packet.oldestTicketAge = 0.0f;
 
     // I am not sure how blizzlike this is, and we don't really have a way to find out
-    data << GetAge(sTicketMgr->GetLastChange());         // Estimated wait time ?
+    packet.estimatedWaitTime = GetAge(sTicketMgr->GetLastChange()); // Estimated wait time ?
 
     GMTicketEscalationStatus escStatus = std::min(m_escalatedStatus, TICKET_IN_ESCALATION_QUEUE);
     GMTicketOpenedByGMStatus openedStatus = m_viewed ? GMTICKET_OPENEDBYGM_STATUS_OPENED : GMTICKET_OPENEDBYGM_STATUS_NOT_OPENED;
-    data << uint8(escStatus);                              // escalated data
-    data << uint8(openedStatus); // whether or not it has been viewed
+    packet.escalationStatus = static_cast<uint8>(escStatus);  // escalated data
+    packet.openedByGMStatus = static_cast<uint8>(openedStatus); // whether or not it has been viewed
 }
 
 void GmTicket::SendResponse(WorldSession* session) const
 {
-    WorldPacket data(SMSG_GMTICKET_GETTICKET, (4 + 4 + 1 + 4 + 4 + 4 + 1 + 1));
-    WritePacket(data);
-    session->SendPacket(&data);
+    auto packet = std::make_unique<WorldPackets::GmTicket::GmTicketGetTicket>();
+    FillPacket(*packet);
+    session->SendPacket(std::move(packet));
     ChatHandler(session).SendSysMessage(LANG_YOUR_TICKET_RESPONDED);
 }
 
@@ -389,6 +390,25 @@ void TicketMgr::LoadSurveys()
     sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, ">> Loaded GM Survey count from database in %u ms", WorldTimer::getMSTimeDiffToNow(oldMSTime));
 }
 
+void TicketMgr::RemovePlayerReferences(ObjectGuid playerGuid)
+{
+    std::vector<uint32> authored;
+    for (auto& entry : _ticketList)
+    {
+        GmTicket* ticket = entry.second;
+        if (ticket->IsFromPlayer(playerGuid))
+            authored.push_back(ticket->GetId());
+        else if (ticket->GetAssignedToGUID() == playerGuid)
+        {
+            ticket->SetUnassigned();
+            ticket->SaveToDB();
+        }
+    }
+
+    for (uint32 ticketId : authored)
+        RemoveTicket(ticketId);
+}
+
 void TicketMgr::AddTicket(GmTicket* ticket)
 {
     _ticketList[ticket->GetId()] = ticket;
@@ -445,14 +465,14 @@ void TicketMgr::ShowEscalatedList(ChatHandler& handler) const
 
 void TicketMgr::SendTicket(WorldSession* session, GmTicket const* ticket) const
 {
-    WorldPacket data(SMSG_GMTICKET_GETTICKET, (ticket ? (4 + 4 + 1 + 4 + 4 + 4 + 1 + 1) : 4));
+    auto packetData = std::make_unique<WorldPackets::GmTicket::GmTicketGetTicket>();
 
     if (ticket)
-        ticket->WritePacket(data);
+        ticket->FillPacket(*packetData);
     else
-        data << uint32(GMTICKET_STATUS_DEFAULT);
+        packetData->status = GMTICKET_STATUS_DEFAULT;
 
-    session->SendPacket(&data);
+    session->SendPacket(std::move(packetData));
 }
 
 void TicketMgr::ReloadTicketCallback(std::unique_ptr<QueryResult> result)

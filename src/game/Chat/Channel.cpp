@@ -55,18 +55,18 @@ Channel::Channel(std::string const& name)
     }
     else                                                    // it's custom channel
     {
-        if (!normalizePlayerName(m_name, (size_t)128))
+        if (!normalizePlayerName(m_name, 128)) // Capitalizes the first letter
         {
             m_name = "INVALIDCHANNEL";
             m_announce = false;
         }
 
-        if (m_name == u8"World")
+        if (m_name == "World")
         {
             m_flags |= CHANNEL_FLAG_GENERAL;
             m_announce = false;
         }
-        else if (m_name == u8"China" || m_name == u8"中国")
+        else if (m_name == "China" || m_name == "\xE4\xB8\xAD\xE5\x9B\xBD") // The hex-sequence is the utf8 version of "China" in Mandarin
         {
             m_flags |= CHANNEL_FLAG_CUSTOM;
             m_announce = false;
@@ -81,28 +81,24 @@ Channel::Channel(std::string const& name)
 
 void Channel::Join(ObjectGuid guid, char const* password)
 {
-    WorldPacket data;
     if (IsOn(guid))
     {
         if (!IsConstant())                                  // non send error message for built-in channels
         {
-            MakePlayerAlreadyMember(&data, guid);
-            SendToOne(&data, guid);
+            SendToOne(MakePlayerAlreadyMember(guid), guid);
         }
         return;
     }
 
     if (IsBanned(guid))
     {
-        MakeBanned(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeBanned(), guid);
         return;
     }
 
     if (m_password.length() > 0 && strcmp(password, m_password.c_str()) != 0)
     {
-        MakeWrongPassword(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeWrongPassword(), guid);
         return;
     }
 
@@ -110,8 +106,7 @@ void Channel::Join(ObjectGuid guid, char const* password)
 
     if (m_securityLevel && (!pPlayer.get() || pPlayer->GetSession()->GetSecurity() < m_securityLevel))
     {
-        MakeWrongPassword(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeWrongPassword(), guid);
         return;
     }
 
@@ -125,18 +120,14 @@ void Channel::Join(ObjectGuid guid, char const* password)
 
     if (m_announce && (!pPlayer.get() || pPlayer->GetSession()->GetSecurity() < SEC_GAMEMASTER || !sWorld.getConfig(CONFIG_BOOL_SILENTLY_GM_JOIN_TO_CHANNEL)))
     {
-        MakeJoined(&data, guid);
-        SendToAll(&data);
+        SendToAll(MakeJoined(guid));
     }
-
-    data.clear();
 
     PlayerInfo& pinfo = m_players[guid];
     pinfo.player = guid;
     pinfo.flags = MEMBER_FLAG_NONE;
 
-    MakeYouJoined(&data);
-    SendToOne(&data, guid);
+    SendToOne(MakeYouJoined(), guid);
 
     JoinNotify(guid);
 
@@ -154,9 +145,7 @@ void Channel::Leave(ObjectGuid guid, bool send)
     {
         if (send)
         {
-            WorldPacket data;
-            MakeNotMember(&data);
-            SendToOne(&data, guid);
+            SendToOne(MakeNotMember(), guid);
         }
         return;
     }
@@ -166,11 +155,8 @@ void Channel::Leave(ObjectGuid guid, bool send)
     // leave channel
     if (send)
     {
-        WorldPacket data;
-        MakeYouLeft(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeYouLeft(), guid);
         pPlayer->LeftChannel(this);
-        data.clear();
     }
 
     bool changeowner = m_players[guid].IsOwner();
@@ -178,9 +164,7 @@ void Channel::Leave(ObjectGuid guid, bool send)
     m_players.erase(guid);
     if (m_announce && (!pPlayer.get() || pPlayer->GetSession()->GetSecurity() < SEC_GAMEMASTER || !sWorld.getConfig(CONFIG_BOOL_SILENTLY_GM_JOIN_TO_CHANNEL)))
     {
-        WorldPacket data;
-        MakeLeft(&data, guid);
-        SendToAll(&data);
+        SendToAll(MakeLeft(guid));
     }
 
     LeaveNotify(guid);
@@ -201,60 +185,47 @@ void Channel::KickOrBan(ObjectGuid guid, char const* targetName, bool ban)
 
     if (!IsOn(guid))
     {
-        WorldPacket data;
-        MakeNotMember(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotMember(), guid);
         return;
     }
 
     if (!m_players[guid].IsModerator() && sec < SEC_GAMEMASTER)
     {
-        WorldPacket data;
-        MakeNotModerator(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotModerator(), guid);
         return;
     }
 
     Player* pTarget = sObjectMgr.GetPlayer(targetName);
     if (!pTarget)
     {
-        WorldPacket data;
-        MakePlayerNotFound(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotFound(targetName), guid);
         return;
     }
 
     ObjectGuid targetGuid = pTarget->GetObjectGuid();
     if (!IsOn(targetGuid))
     {
-        WorldPacket data;
-        MakePlayerNotFound(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotFound(targetName), guid);
         return;
     }
-    
+
     bool changeowner = (m_ownerGuid == targetGuid);
 
     if (sec < SEC_GAMEMASTER && changeowner && guid != m_ownerGuid)
     {
-        WorldPacket data;
-        MakeNotOwner(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotOwner(), guid);
         return;
     }
 
     // kick or ban player
-    WorldPacket data;
-
     if (ban && !IsBanned(targetGuid))
     {
         m_banned.insert(targetGuid);
-        MakePlayerBanned(&data, targetGuid, guid);
+        SendToAll(MakePlayerBanned(targetGuid, guid));
     }
     else
-        MakePlayerKicked(&data, targetGuid, guid);
+        SendToAll(MakePlayerKicked(targetGuid, guid));
 
-    SendToAll(&data);
     m_players.erase(targetGuid);
     pTarget->LeftChannel(this);
 
@@ -274,44 +245,34 @@ void Channel::UnBan(ObjectGuid guid, char const* targetName)
 
     if (!IsOn(guid))
     {
-        WorldPacket data;
-        MakeNotMember(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotMember(), guid);
         return;
     }
 
     if (!m_players[guid].IsModerator() && sec < SEC_GAMEMASTER)
     {
-        WorldPacket data;
-        MakeNotModerator(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotModerator(), guid);
         return;
     }
 
     Player* pTarget = sObjectMgr.GetPlayer(targetName);
     if (!pTarget)
     {
-        WorldPacket data;
-        MakePlayerNotFound(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotFound(targetName), guid);
         return;
     }
 
     ObjectGuid targetGuid = pTarget->GetObjectGuid();
     if (!IsBanned(targetGuid))
     {
-        WorldPacket data;
-        MakePlayerNotBanned(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotBanned(targetName), guid);
         return;
     }
 
     // unban player
     m_banned.erase(targetGuid);
 
-    WorldPacket data;
-    MakePlayerUnbanned(&data, targetGuid, guid);
-    SendToAll(&data);
+    SendToAll(MakePlayerUnbanned(targetGuid, guid));
 }
 
 void Channel::Password(ObjectGuid guid, char const* password)
@@ -323,26 +284,20 @@ void Channel::Password(ObjectGuid guid, char const* password)
 
     if (!IsOn(guid))
     {
-        WorldPacket data;
-        MakeNotMember(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotMember(), guid);
         return;
     }
 
     if (!m_players[guid].IsModerator() && sec < SEC_GAMEMASTER)
     {
-        WorldPacket data;
-        MakeNotModerator(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotModerator(), guid);
         return;
     }
 
     // set channel password
     m_password = password;
 
-    WorldPacket data;
-    MakePasswordChanged(&data, guid);
-    SendToAll(&data);
+    SendToAll(MakePasswordChanged(guid));
 }
 
 void Channel::SetMode(ObjectGuid guid, char const* targetName, bool moderator, bool set)
@@ -355,25 +310,19 @@ void Channel::SetMode(ObjectGuid guid, char const* targetName, bool moderator, b
 
     if (!IsOn(guid))
     {
-        WorldPacket data;
-        MakeNotMember(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotMember(), guid);
         return;
     }
     if (!m_players[guid].IsModerator() && sec < SEC_GAMEMASTER)
     {
-        WorldPacket data;
-        MakeNotModerator(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotModerator(), guid);
         return;
     }
 
     PlayerPointer pTarget = GetPlayer(targetName);
     if (!pTarget.get())
     {
-        WorldPacket data;
-        MakePlayerNotFound(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotFound(targetName), guid);
         return;
     }
 
@@ -383,9 +332,7 @@ void Channel::SetMode(ObjectGuid guid, char const* targetName, bool moderator, b
 
     if (!IsOn(targetGuid))
     {
-        WorldPacket data;
-        MakePlayerNotFound(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotFound(targetName), guid);
         return;
     }
 
@@ -394,17 +341,13 @@ void Channel::SetMode(ObjectGuid guid, char const* targetName, bool moderator, b
     if ((pPlayer->GetSession()->GetSecurity() < SEC_GAMEMASTER || pTarget->GetSession()->GetSecurity() < SEC_GAMEMASTER) &&
         pPlayer->GetTeam() != pTarget->GetTeam() && !sWorld.getConfig(CONFIG_BOOL_ALLOW_TWO_SIDE_INTERACTION_CHANNEL))
     {
-        WorldPacket data;
-        MakePlayerNotFound(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotFound(targetName), guid);
         return;
     }
 
     if (m_ownerGuid == targetGuid && m_ownerGuid != guid)
     {
-        WorldPacket data;
-        MakeNotOwner(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotOwner(), guid);
         return;
     }
 
@@ -430,43 +373,33 @@ void Channel::SetOwner(ObjectGuid guid, char const* targetName)
 
     if (!IsOn(guid))
     {
-        WorldPacket data;
-        MakeNotMember(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotMember(), guid);
         return;
     }
 
     if (sec < SEC_GAMEMASTER && guid != m_ownerGuid)
     {
-        WorldPacket data;
-        MakeNotOwner(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotOwner(), guid);
         return;
     }
 
     Player* pTarget = sObjectMgr.GetPlayer(targetName);
     if (!pTarget)
     {
-        WorldPacket data;
-        MakePlayerNotFound(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotFound(targetName), guid);
         return;
     }
 
     ObjectGuid targetGuid = pTarget->GetObjectGuid();
     if (!IsOn(targetGuid))
     {
-        WorldPacket data;
-        MakePlayerNotFound(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotFound(targetName), guid);
         return;
     }
 
     if (pTarget->GetTeam() != pPlayer->GetTeam() && !sWorld.getConfig(CONFIG_BOOL_ALLOW_TWO_SIDE_INTERACTION_CHANNEL))
     {
-        WorldPacket data;
-        MakePlayerNotFound(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotFound(targetName), guid);
         return;
     }
 
@@ -482,16 +415,12 @@ void Channel::SendWhoOwner(ObjectGuid guid)
 {
     if (!IsOn(guid))
     {
-        WorldPacket data;
-        MakeNotMember(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotMember(), guid);
         return;
     }
 
     // send channel owner
-    WorldPacket data;
-    MakeChannelOwner(&data);
-    SendToOne(&data, guid);
+    SendToOne(MakeChannelOwner(), guid);
 }
 
 void Channel::List(PlayerPointer player)
@@ -503,23 +432,26 @@ void Channel::List(PlayerPointer player)
 
     if (!IsOn(guid))
     {
-        WorldPacket data;
-        MakeNotMember(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotMember(), guid);
         return;
     }
 
     // list players in channel
-    WorldPacket data(SMSG_CHANNEL_LIST, (GetName().size() + 1) + 1 + 4 + m_players.size() * (8 + 1));   // guess size
-    data << GetName();                                  // channel name
-    data << uint8(GetFlags());                          // channel flags?
+    auto packet = std::make_unique<WorldPackets::Channel::ChannelListResponse>();
+    packet->channelName = GetName();
+    packet->channelFlags = GetFlags();
+    packet->members.reserve(m_players.size());
 
-    size_t pos = data.wpos();
-    data << int32(0);                                   // size of list, placeholder
+    auto addMember = [&packet](ObjectGuid memberGuid, uint8 memberFlags)
+    {
+        WorldPackets::Channel::ChannelListMember member;
+        member.guid = memberGuid;
+        member.flags = memberFlags;
+        packet->members.push_back(member);
+    };
 
     AccountTypes gmLevelInWhoList = (AccountTypes)sWorld.getConfig(CONFIG_UINT32_GM_LEVEL_IN_WHO_LIST);
 
-    uint32 count = 0;
     for (const auto& itr : m_players)
     {
         if (masterPlayer)
@@ -529,11 +461,7 @@ void Channel::List(PlayerPointer player)
             // MODERATOR, GAME MASTER, ADMINISTRATOR can see all
             if (pPlayer && (masterPlayer->GetSession()->GetSecurity() > SEC_PLAYER || pPlayer->GetSession()->GetSecurity() <= gmLevelInWhoList) &&
                 pPlayer->IsVisibleGloballyFor(masterPlayer))
-            {
-                data << ObjectGuid(itr.first);
-                data << uint8(itr.second.flags);             // flags seems to be changed...
-                ++count;
-            }
+                addMember(itr.first, itr.second.flags);
         }
         else
         {
@@ -543,17 +471,11 @@ void Channel::List(PlayerPointer player)
             // MODERATOR, GAME MASTER, ADMINISTRATOR can see all
             if (pPlayer && (asPlayer->GetSession()->GetSecurity() > SEC_PLAYER || pPlayer->GetSession()->GetSecurity() <= gmLevelInWhoList) &&
                 pPlayer->IsVisibleGloballyFor(asPlayer))
-            {
-                data << ObjectGuid(itr.first);
-                data << uint8(itr.second.flags);             // flags seems to be changed...
-                ++count;
-            }
+                addMember(itr.first, itr.second.flags);
         }
     }
 
-    data.put<int32>(pos, count);
-
-    SendToOne(&data, guid);
+    SendToOne(std::move(packet), guid);
 }
 
 void Channel::Announce(ObjectGuid guid)
@@ -565,30 +487,23 @@ void Channel::Announce(ObjectGuid guid)
 
     if (!IsOn(guid))
     {
-        WorldPacket data;
-        MakeNotMember(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotMember(), guid);
         return;
     }
 
     if (!m_players[guid].IsModerator() && sec < SEC_GAMEMASTER)
     {
-        WorldPacket data;
-        MakeNotModerator(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotModerator(), guid);
         return;
     }
 
     // toggle channel announcement
     m_announce = !m_announce;
 
-    WorldPacket data;
     if (m_announce)
-        MakeAnnouncementsOn(&data, guid);
+        SendToAll(MakeAnnouncementsOn(guid));
     else
-        MakeAnnouncementsOff(&data, guid);
-
-    SendToAll(&data);
+        SendToAll(MakeAnnouncementsOff(guid));
 }
 
 void Channel::Moderate(ObjectGuid guid)
@@ -600,30 +515,23 @@ void Channel::Moderate(ObjectGuid guid)
 
     if (!IsOn(guid))
     {
-        WorldPacket data;
-        MakeNotMember(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotMember(), guid);
         return;
     }
 
     if (!m_players[guid].IsModerator() && sec < SEC_GAMEMASTER)
     {
-        WorldPacket data;
-        MakeNotModerator(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotModerator(), guid);
         return;
     }
 
     // toggle channel moderation
     m_moderate = !m_moderate;
 
-    WorldPacket data;
     if (m_moderate)
-        MakeModerationOn(&data, guid);
+        SendToAll(MakeModerationOn(guid));
     else
-        MakeModerationOff(&data, guid);
-
-    SendToAll(&data);
+        SendToAll(MakeModerationOff(guid));
 }
 
 void Channel::Say(ObjectGuid guid, char const* text, uint32 lang, bool skipCheck)
@@ -639,25 +547,19 @@ void Channel::Say(ObjectGuid guid, char const* text, uint32 lang, bool skipCheck
     {
         if (!IsOn(guid))
         {
-            WorldPacket data;
-            MakeNotMember(&data);
-            SendToOne(&data, guid);
+            SendToOne(MakeNotMember(), guid);
             return;
         }
 
         if (m_players[guid].IsMuted() || ((GetChannelId() == CHANNEL_ID_WORLD_DEFENSE) && (honor_rank < 15)))
         {
-            WorldPacket data;
-            MakeMuted(&data);
-            SendToOne(&data, guid);
+            SendToOne(MakeMuted(), guid);
             return;
         }
 
         if (m_moderate && !m_players[guid].IsModerator() && sec < SEC_GAMEMASTER)
         {
-            WorldPacket data;
-            MakeNotModerator(&data);
-            SendToOne(&data, guid);
+            SendToOne(MakeNotModerator(), guid);
             return;
         }
     }
@@ -681,35 +583,27 @@ void Channel::Invite(ObjectGuid guid, char const* targetName)
 {
     if (!IsOn(guid))
     {
-        WorldPacket data;
-        MakeNotMember(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeNotMember(), guid);
         return;
     }
 
     PlayerPointer pTarget = GetPlayer(targetName);
     if (!pTarget)
     {
-        WorldPacket data;
-        MakePlayerNotFound(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerNotFound(targetName), guid);
         return;
     }
 
     ObjectGuid targetGuid = pTarget->GetObjectGuid();
     if (IsOn(targetGuid))
     {
-        WorldPacket data;
-        MakePlayerAlreadyMember(&data, targetGuid);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerAlreadyMember(targetGuid), guid);
         return;
     }
 
     if (IsBanned(targetGuid))
     {
-        WorldPacket data;
-        MakePlayerInviteBanned(&data, targetName);
-        SendToOne(&data, guid);
+        SendToOne(MakePlayerInviteBanned(targetName), guid);
         return;
     }
 
@@ -719,23 +613,15 @@ void Channel::Invite(ObjectGuid guid, char const* targetName)
 
     if (pTarget->GetTeam() != pPlayer->GetTeam() && !sWorld.getConfig(CONFIG_BOOL_ALLOW_TWO_SIDE_INTERACTION_CHANNEL))
     {
-        WorldPacket data;
-        MakeInviteWrongFaction(&data);
-        SendToOne(&data, guid);
+        SendToOne(MakeInviteWrongFaction(), guid);
         return;
     }
 
     // invite player
-    WorldPacket data;
     if (!pTarget->GetSocial()->HasIgnore(guid))
-    {
-        MakeInvite(&data, guid);
-        SendToOne(&data, targetGuid);
-        data.clear();
-    }
+        SendToOne(MakeInvite(guid), targetGuid);
 
-    MakePlayerInvited(&data, pTarget->GetName());
-    SendToOne(&data, guid);
+    SendToOne(MakePlayerInvited(pTarget->GetName()), guid);
 }
 
 void Channel::SetOwner(ObjectGuid guid, bool exclaim)
@@ -762,16 +648,21 @@ void Channel::SetOwner(ObjectGuid guid, bool exclaim)
         uint8 oldFlag = GetPlayerFlags(m_ownerGuid);
         m_players[m_ownerGuid].SetOwner(true);
 
-        WorldPacket data;
-        MakeModeChange(&data, m_ownerGuid, oldFlag);
-        SendToAll(&data);
+        SendToAll(MakeModeChange(m_ownerGuid, oldFlag));
 
         if (exclaim)
         {
-            MakeOwnerChanged(&data, m_ownerGuid);
-            SendToAll(&data);
+            SendToAll(MakeOwnerChanged(m_ownerGuid));
         }
     }
+}
+
+void Channel::SendToAll(std::unique_ptr<ServerPacket const> packet, ObjectGuid guid)
+{
+    // TODO Use broadcaster which does the binary conversion automatically
+    WorldPacket data;
+    packet->WritePacket(data);
+    SendToAll(&data, guid);
 }
 
 void Channel::SendToAll(WorldPacket* data, ObjectGuid guid)
@@ -784,11 +675,11 @@ void Channel::SendToAll(WorldPacket* data, ObjectGuid guid)
     }
 }
 
-void Channel::SendToOne(WorldPacket* data, ObjectGuid who)
+void Channel::SendToOne(std::unique_ptr<ServerPacket const> packet, ObjectGuid who)
 {
     PlayerPointer pPlayer = GetPlayer(who);
     if (pPlayer)
-        pPlayer->GetSession()->SendPacket(data);
+        pPlayer->GetSession()->SendPacket(std::move(packet));
 }
 
 void Channel::Voice(ObjectGuid /*guid1*/, ObjectGuid /*guid2*/)
@@ -801,210 +692,227 @@ void Channel::DeVoice(ObjectGuid /*guid1*/, ObjectGuid /*guid2*/)
 
 }
 
-void Channel::MakeNotifyPacket(WorldPacket* data, uint8 notify_type)
+static std::unique_ptr<WorldPackets::Channel::ChannelNotify> CreateNotifyPacket(ChatNotify type, std::string const& channelName)
 {
-    data->Initialize(SMSG_CHANNEL_NOTIFY, 1 + m_name.size() + 1);
-    *data << uint8(notify_type);
-    *data << m_name;
+    auto packet = std::make_unique<WorldPackets::Channel::ChannelNotify>();
+    packet->type = type;
+    packet->channelName = channelName;
+    return packet;
 }
 
-void Channel::MakeJoined(WorldPacket* data, ObjectGuid guid)
+std::unique_ptr<ServerPacket> Channel::MakeJoined(ObjectGuid guid)
 {
-    MakeNotifyPacket(data, CHAT_JOINED_NOTICE);
-    *data << ObjectGuid(guid);
+    auto packet = CreateNotifyPacket(CHAT_JOINED_NOTICE, m_name);
+    packet->playerGuid = guid;
+    return packet;
 }
 
-void Channel::MakeLeft(WorldPacket* data, ObjectGuid guid)
+std::unique_ptr<ServerPacket> Channel::MakeLeft(ObjectGuid guid)
 {
-    MakeNotifyPacket(data, CHAT_LEFT_NOTICE);
-    *data << ObjectGuid(guid);
+    auto packet = CreateNotifyPacket(CHAT_LEFT_NOTICE, m_name);
+    packet->playerGuid = guid;
+    return packet;
 }
 
-void Channel::MakeYouJoined(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeYouJoined()
 {
-    MakeNotifyPacket(data, CHAT_YOU_JOINED_NOTICE);
-    *data << uint32(GetFlags());
-    *data << uint32(0);                                     // the non-zero number will be appended to the channel name
+    auto packet = CreateNotifyPacket(CHAT_YOU_JOINED_NOTICE, m_name);
+    packet->channelFlags = GetFlags();
+    return packet;
 }
 
-void Channel::MakeYouLeft(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeYouLeft()
 {
-    MakeNotifyPacket(data, CHAT_YOU_LEFT_NOTICE);
-    //*data << uint32(GetChannelId());                        //[-ZERO]
-    //*data << uint8(0);                                      //[-ZERO] can be 0x00 and 0x01 (bool)
+    return CreateNotifyPacket(CHAT_YOU_LEFT_NOTICE, m_name);
 }
 
-void Channel::MakeWrongPassword(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeWrongPassword()
 {
-    MakeNotifyPacket(data, CHAT_WRONG_PASSWORD_NOTICE);
+    return CreateNotifyPacket(CHAT_WRONG_PASSWORD_NOTICE, m_name);
 }
 
-void Channel::MakeNotMember(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeNotMember()
 {
-    MakeNotifyPacket(data, CHAT_NOT_MEMBER_NOTICE);
+    return CreateNotifyPacket(CHAT_NOT_MEMBER_NOTICE, m_name);
 }
 
-void Channel::MakeNotOnPacket(WorldPacket* data, std::string const& name)
+std::unique_ptr<ServerPacket> Channel::MakeNotOnPacket(std::string const& name)
 {
-    data->Initialize(SMSG_CHANNEL_NOTIFY, (1 + name.length() + 1));
-    (*data) << (uint8)CHAT_NOT_MEMBER_NOTICE << name;
+    return CreateNotifyPacket(CHAT_NOT_MEMBER_NOTICE, name);
 }
 
-void Channel::MakeNotModerator(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeNotModerator()
 {
-    MakeNotifyPacket(data, CHAT_NOT_MODERATOR_NOTICE);
+    return CreateNotifyPacket(CHAT_NOT_MODERATOR_NOTICE, m_name);
 }
 
-void Channel::MakePasswordChanged(WorldPacket* data, ObjectGuid guid)
+std::unique_ptr<ServerPacket> Channel::MakePasswordChanged(ObjectGuid guid)
 {
-    MakeNotifyPacket(data, CHAT_PASSWORD_CHANGED_NOTICE);
-    *data << ObjectGuid(guid);
+    auto packet = CreateNotifyPacket(CHAT_PASSWORD_CHANGED_NOTICE, m_name);
+    packet->playerGuid = guid;
+    return packet;
 }
 
-void Channel::MakeOwnerChanged(WorldPacket* data, ObjectGuid guid)
+std::unique_ptr<ServerPacket> Channel::MakeOwnerChanged(ObjectGuid guid)
 {
-    MakeNotifyPacket(data, CHAT_OWNER_CHANGED_NOTICE);
-    *data << ObjectGuid(guid);
+    auto packet = CreateNotifyPacket(CHAT_OWNER_CHANGED_NOTICE, m_name);
+    packet->playerGuid = guid;
+    return packet;
 }
 
-void Channel::MakePlayerNotFound(WorldPacket* data, std::string const& name)
+std::unique_ptr<ServerPacket> Channel::MakePlayerNotFound(std::string const& name)
 {
-    MakeNotifyPacket(data, CHAT_PLAYER_NOT_FOUND_NOTICE);
-    *data << name;
+    auto packet = CreateNotifyPacket(CHAT_PLAYER_NOT_FOUND_NOTICE, m_name);
+    packet->playerName = name;
+    return packet;
 }
 
-void Channel::MakeNotOwner(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeNotOwner()
 {
-    MakeNotifyPacket(data, CHAT_NOT_OWNER_NOTICE);
+    return CreateNotifyPacket(CHAT_NOT_OWNER_NOTICE, m_name);
 }
 
-void Channel::MakeChannelOwner(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeChannelOwner()
 {
     std::string name;
 
     if (!sObjectMgr.GetPlayerNameByGUID(m_ownerGuid, name) || name.empty())
         name = "PLAYER_NOT_FOUND";
 
-    MakeNotifyPacket(data, CHAT_CHANNEL_OWNER_NOTICE);
-    *data << ((IsConstant() || !m_ownerGuid) ? "Nobody" : name);
+    auto packet = CreateNotifyPacket(CHAT_CHANNEL_OWNER_NOTICE, m_name);
+    packet->playerName = (IsConstant() || !m_ownerGuid) ? "Nobody" : name;
+    return packet;
 }
 
-void Channel::MakeModeChange(WorldPacket* data, ObjectGuid guid, uint8 oldflags)
+std::unique_ptr<ServerPacket> Channel::MakeModeChange(ObjectGuid guid, uint8 oldflags)
 {
-    MakeNotifyPacket(data, CHAT_MODE_CHANGE_NOTICE);
-    *data << ObjectGuid(guid);
-    *data << uint8(oldflags);
-    *data << uint8(GetPlayerFlags(guid));
+    auto packet = CreateNotifyPacket(CHAT_MODE_CHANGE_NOTICE, m_name);
+    packet->playerGuid = guid;
+    packet->oldMemberFlags = oldflags;
+    packet->newMemberFlags = GetPlayerFlags(guid);
+    return packet;
 }
 
-void Channel::MakeAnnouncementsOn(WorldPacket* data, ObjectGuid guid)
+std::unique_ptr<ServerPacket> Channel::MakeAnnouncementsOn(ObjectGuid guid)
 {
-    MakeNotifyPacket(data, CHAT_ANNOUNCEMENTS_ON_NOTICE);
-    *data << ObjectGuid(guid);
+    auto packet = CreateNotifyPacket(CHAT_ANNOUNCEMENTS_ON_NOTICE, m_name);
+    packet->playerGuid = guid;
+    return packet;
 }
 
-void Channel::MakeAnnouncementsOff(WorldPacket* data, ObjectGuid guid)
+std::unique_ptr<ServerPacket> Channel::MakeAnnouncementsOff(ObjectGuid guid)
 {
-    MakeNotifyPacket(data, CHAT_ANNOUNCEMENTS_OFF_NOTICE);
-    *data << ObjectGuid(guid);
+    auto packet = CreateNotifyPacket(CHAT_ANNOUNCEMENTS_OFF_NOTICE, m_name);
+    packet->playerGuid = guid;
+    return packet;
 }
 
-void Channel::MakeModerationOn(WorldPacket* data, ObjectGuid guid)
+std::unique_ptr<ServerPacket> Channel::MakeModerationOn(ObjectGuid guid)
 {
-    MakeNotifyPacket(data, CHAT_MODERATION_ON_NOTICE);
-    *data << ObjectGuid(guid);
+    auto packet = CreateNotifyPacket(CHAT_MODERATION_ON_NOTICE, m_name);
+    packet->playerGuid = guid;
+    return packet;
 }
 
-void Channel::MakeModerationOff(WorldPacket* data, ObjectGuid guid)
+std::unique_ptr<ServerPacket> Channel::MakeModerationOff(ObjectGuid guid)
 {
-    MakeNotifyPacket(data, CHAT_MODERATION_OFF_NOTICE);
-    *data << ObjectGuid(guid);
+    auto packet = CreateNotifyPacket(CHAT_MODERATION_OFF_NOTICE, m_name);
+    packet->playerGuid = guid;
+    return packet;
 }
 
-void Channel::MakeMuted(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeMuted()
 {
-    MakeNotifyPacket(data, CHAT_MUTED_NOTICE);
+    return CreateNotifyPacket(CHAT_MUTED_NOTICE, m_name);
 }
 
-void Channel::MakePlayerKicked(WorldPacket* data, ObjectGuid target, ObjectGuid source)
+std::unique_ptr<ServerPacket> Channel::MakePlayerKicked(ObjectGuid target, ObjectGuid source)
 {
-    MakeNotifyPacket(data, CHAT_PLAYER_KICKED_NOTICE);
-    *data << ObjectGuid(target);
-    *data << ObjectGuid(source);
+    auto packet = CreateNotifyPacket(CHAT_PLAYER_KICKED_NOTICE, m_name);
+    packet->playerGuid = target;
+    packet->sourceGuid = source;
+    return packet;
 }
 
-void Channel::MakeBanned(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeBanned()
 {
-    MakeNotifyPacket(data, CHAT_BANNED_NOTICE);
+    return CreateNotifyPacket(CHAT_BANNED_NOTICE, m_name);
 }
 
-void Channel::MakePlayerBanned(WorldPacket* data, ObjectGuid target, ObjectGuid source)
+std::unique_ptr<ServerPacket> Channel::MakePlayerBanned(ObjectGuid target, ObjectGuid source)
 {
-    MakeNotifyPacket(data, CHAT_PLAYER_BANNED_NOTICE);
-    *data << ObjectGuid(target);
-    *data << ObjectGuid(source);
+    auto packet = CreateNotifyPacket(CHAT_PLAYER_BANNED_NOTICE, m_name);
+    packet->playerGuid = target;
+    packet->sourceGuid = source;
+    return packet;
 }
 
-void Channel::MakePlayerUnbanned(WorldPacket* data, ObjectGuid target, ObjectGuid source)
+std::unique_ptr<ServerPacket> Channel::MakePlayerUnbanned(ObjectGuid target, ObjectGuid source)
 {
-    MakeNotifyPacket(data, CHAT_PLAYER_UNBANNED_NOTICE);
-    *data << ObjectGuid(target);
-    *data << ObjectGuid(source);
+    auto packet = CreateNotifyPacket(CHAT_PLAYER_UNBANNED_NOTICE, m_name);
+    packet->playerGuid = target;
+    packet->sourceGuid = source;
+    return packet;
 }
 
-void Channel::MakePlayerNotBanned(WorldPacket* data, std::string const& name)
+std::unique_ptr<ServerPacket> Channel::MakePlayerNotBanned(std::string const& name)
 {
-    MakeNotifyPacket(data, CHAT_PLAYER_NOT_BANNED_NOTICE);
-    *data << name;
+    auto packet = CreateNotifyPacket(CHAT_PLAYER_NOT_BANNED_NOTICE, m_name);
+    packet->playerName = name;
+    return packet;
 }
 
-void Channel::MakePlayerAlreadyMember(WorldPacket* data, ObjectGuid guid)
+std::unique_ptr<ServerPacket> Channel::MakePlayerAlreadyMember(ObjectGuid guid)
 {
-    MakeNotifyPacket(data, CHAT_PLAYER_ALREADY_MEMBER_NOTICE);
-    *data << ObjectGuid(guid);
+    auto packet = CreateNotifyPacket(CHAT_PLAYER_ALREADY_MEMBER_NOTICE, m_name);
+    packet->playerGuid = guid;
+    return packet;
 }
 
-void Channel::MakeInvite(WorldPacket* data, ObjectGuid guid)
+std::unique_ptr<ServerPacket> Channel::MakeInvite(ObjectGuid guid)
 {
-    MakeNotifyPacket(data, CHAT_INVITE_NOTICE);
-    *data << ObjectGuid(guid);
+    auto packet = CreateNotifyPacket(CHAT_INVITE_NOTICE, m_name);
+    packet->playerGuid = guid;
+    return packet;
 }
 
-void Channel::MakeInviteWrongFaction(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeInviteWrongFaction()
 {
-    MakeNotifyPacket(data, CHAT_INVITE_WRONG_FACTION_NOTICE);
+    return CreateNotifyPacket(CHAT_INVITE_WRONG_FACTION_NOTICE, m_name);
 }
 
-void Channel::MakeWrongFaction(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeWrongFaction()
 {
-    MakeNotifyPacket(data, CHAT_WRONG_FACTION_NOTICE);
+    return CreateNotifyPacket(CHAT_WRONG_FACTION_NOTICE, m_name);
 }
 
-void Channel::MakeInvalidName(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeInvalidName()
 {
-    MakeNotifyPacket(data, CHAT_INVALID_NAME_NOTICE);
+    return CreateNotifyPacket(CHAT_INVALID_NAME_NOTICE, m_name);
 }
 
-void Channel::MakeNotModerated(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeNotModerated()
 {
-    MakeNotifyPacket(data, CHAT_NOT_MODERATED_NOTICE);
+    return CreateNotifyPacket(CHAT_NOT_MODERATED_NOTICE, m_name);
 }
 
-void Channel::MakePlayerInvited(WorldPacket* data, std::string const& name)
+std::unique_ptr<ServerPacket> Channel::MakePlayerInvited(std::string const& name)
 {
-    MakeNotifyPacket(data, CHAT_PLAYER_INVITED_NOTICE);
-    *data << name;
+    auto packet = CreateNotifyPacket(CHAT_PLAYER_INVITED_NOTICE, m_name);
+    packet->playerName = name;
+    return packet;
 }
 
-void Channel::MakePlayerInviteBanned(WorldPacket* data, std::string const& name)
+std::unique_ptr<ServerPacket> Channel::MakePlayerInviteBanned(std::string const& name)
 {
-    MakeNotifyPacket(data, CHAT_PLAYER_INVITE_BANNED_NOTICE);
-    *data << name;
+    auto packet = CreateNotifyPacket(CHAT_PLAYER_INVITE_BANNED_NOTICE, m_name);
+    packet->playerName = name;
+    return packet;
 }
 
-void Channel::MakeThrottled(WorldPacket* data)
+std::unique_ptr<ServerPacket> Channel::MakeThrottled()
 {
-    MakeNotifyPacket(data, CHAT_THROTTLED_NOTICE);
+    return CreateNotifyPacket(CHAT_THROTTLED_NOTICE, m_name);
 }
 
 void Channel::JoinNotify(ObjectGuid guid)

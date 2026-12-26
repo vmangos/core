@@ -30,6 +30,7 @@
 #include "Group.h"
 #include "SpellAuraDefines.h"
 #include "Map.h"
+#include "Utilities/Random.h"
 
 int PetAI::Permissible(Creature const* creature)
 {
@@ -63,7 +64,7 @@ bool PetAI::_needToStop() const
         return true;
 
     // Stop attacking when player is mounted
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return true;
 
     Unit* pOwner = m_creature->GetCharmerOrOwnerOrSelf();
@@ -212,7 +213,7 @@ void PetAI::UpdateAI(uint32 const diff)
                 continue;
 
             // check spell cooldown
-            if (!m_creature->IsSpellReady(spellInfo->Id))
+            if (!m_creature->IsSpellReady(spellInfo))
                 continue;
 
             if (spellInfo->IsPositiveSpell())
@@ -331,7 +332,7 @@ void PetAI::UpdateAI(uint32 const diff)
 
             // 10% chance to play special pet attack talk, else growl
             // actually this only seems to happen on special spells, fire shield for imp, torment for voidwalker, but it's stupid to check every spell
-            if (((Creature*)m_creature)->IsPet() && (((Pet*)m_creature)->getPetType() == SUMMON_PET) && (m_creature != target) && (urand(0, 100) < 10))
+            if (((Creature*)m_creature)->IsPet() && (((Pet*)m_creature)->GetPetType() == SUMMON_PET) && (m_creature != target) && (urand(0, 100) < 10))
                 m_creature->SendPetTalk((uint32)PET_TALK_SPECIAL_SPELL);
             else
                 m_creature->SendPetAIReaction();
@@ -366,12 +367,16 @@ void PetAI::UpdateAllies()
         return;
 
     //owner is in group; group members filled in already (no raid -> subgroupcount = whole count)
-    if (group && !group->isRaidGroup() && m_AllySet.size() == (group->GetMembersCount() + 2))
+    if (group && !group->isRaidGroup() && m_AllySet.size() == (group->GetMembersCount() + 1))
         return;
 
+    // Cache potential friendly targets here. Charmed owner/group members are
+    // filtered later by spell target validation before the pet actually casts.
     m_AllySet.clear();
     m_AllySet.insert(m_creature->GetObjectGuid());
-    if (group)                                             //add group
+    m_AllySet.insert(owner->GetObjectGuid()); // The pet owner must always be included.
+
+    if (group)
     {
         for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
         {
@@ -385,8 +390,6 @@ void PetAI::UpdateAllies()
             m_AllySet.insert(target->GetObjectGuid());
         }
     }
-    else                                                    //remove group
-        m_AllySet.insert(owner->GetObjectGuid());
 }
 
 void PetAI::KilledUnit(Unit* victim)
@@ -451,8 +454,8 @@ void PetAI::OwnerAttackedBy(Unit* attacker)
     if (!m_creature->IsValidAttackTarget(attacker))
         return;
 
-    // Pet desactive (monture)
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    // Pet disabled (mounted)
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return;
 
     // Passive pets don't do anything
@@ -485,8 +488,8 @@ void PetAI::OwnerAttacked(Unit* target)
     if (!m_creature->IsValidAttackTarget(target))
         return;
 
-    // Pet desactive (monture)
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    // Pet disabled (mounted)
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return;
 
     // Passive pets don't do anything
@@ -511,8 +514,8 @@ std::pair<Unit*, ePetSelectTargetReason> PetAI::SelectNextTarget() const
     // This function should only be called internally by the AI
     // Targets are not evaluated here for being valid targets, that is done in _CanAttack()
 
-    // Pet desactive (monture)
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    // Pet disabled (mounted)
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return std::make_pair(nullptr, PSTR_FAIL_NOT_ENABLED);
 
     // Passive pets don't do next target selection
@@ -523,7 +526,7 @@ std::pair<Unit*, ePetSelectTargetReason> PetAI::SelectNextTarget() const
     Unit* owner = m_creature->GetCharmerOrOwner();
     if (!owner)
         return std::make_pair(nullptr, PSTR_FAIL_NO_OWNER);
-    
+
     if (Creature const* pOwnerCreature = owner->ToCreature())
     {
         // Owner is creature and is evading. We must not re-aggro.
@@ -552,7 +555,7 @@ std::pair<Unit*, ePetSelectTargetReason> PetAI::SelectNextTarget() const
     {
         if (Unit* pVictim = owner->GetVictim())
         {
-            if (!pVictim->HasAuraPetShouldAvoidBreaking() && 
+            if (!pVictim->HasAuraPetShouldAvoidBreaking() &&
                (!m_creature->GetCharmInfo()->IsAtStay() || m_creature->CanReachWithMeleeAutoAttack(pVictim)))
                 return std::make_pair(pVictim, PSTR_SUCCESS_OWNER_VICTIM);
         }
@@ -602,8 +605,7 @@ void PetAI::HandleReturnMovement()
             ClearCharmInfoFlags();
             m_creature->GetCharmInfo()->SetIsReturning(true);
             m_creature->GetMotionMaster()->Clear(false);
-            m_creature->GetMotionMaster()->MoveFollow(m_creature->GetCharmerOrOwner(), PET_FOLLOW_DIST,
-                                                      m_creature->IsPet() ? static_cast<Pet*>(m_creature)->GetFollowAngle() : PET_FOLLOW_ANGLE);
+            m_creature->GetMotionMaster()->MoveFollow(m_creature->GetCharmerOrOwner(), PET_FOLLOW_DIST, m_creature->GetFollowAngle());
         }
     }
 }
@@ -712,8 +714,8 @@ bool PetAI::CanAttack(Unit* target)
         return false;
     }
 
-    // Pet desactive (monture)
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    // Pet disabled (mounted)
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return false;
 
     // Passive - passive pets can attack if told to
@@ -727,7 +729,7 @@ bool PetAI::CanAttack(Unit* target)
     // CC - mobs under crowd control can be attacked if owner commanded
     if (target->HasAuraPetShouldAvoidBreaking())
         return m_creature->GetCharmInfo()->IsCommandAttack();
-        
+
     // Returning - pets ignore attacks only if owner clicked follow
     if (m_creature->GetCharmInfo()->IsReturning())
         return !m_creature->GetCharmInfo()->IsCommandFollow();
@@ -786,8 +788,8 @@ void PetAI::AttackedBy(Unit* attacker)
     if (!m_creature->IsValidAttackTarget(attacker))
         return;
 
-    // Pet desactive (monture)
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    // Pet disabled (mounted)
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return;
 
     // Passive pets don't do anything
@@ -801,4 +803,3 @@ void PetAI::AttackedBy(Unit* attacker)
     // Continue to evaluate and attack if necessary
     AttackStart(attacker);
 }
-

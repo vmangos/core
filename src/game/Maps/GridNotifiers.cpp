@@ -23,27 +23,21 @@
 #include "WorldPacket.h"
 #include "WorldSession.h"
 #include "UpdateData.h"
-#include "Item.h"
 #include "Map.h"
 #include "Transport.h"
 #include "ObjectAccessor.h"
 #include "BattleGroundMgr.h"
-
-#include "MovementBroadcaster.h"
 #include "PlayerBroadcaster.h"
-#include "World.h"
 
 using namespace MaNGOS;
 
-void
-VisibleChangesNotifier::Visit(CameraMapType& m)
+void VisibleChangesNotifier::Visit(CameraMapType& m)
 {
     for (const auto& iter : m)
         iter.getSource()->UpdateVisibilityOf(&i_object);
 }
 
-void
-VisibleNotifier::Notify()
+void VisibleNotifier::Notify()
 {
     Player& player = *i_camera.GetOwner();
     // at this moment i_clientGUIDs have guids that not iterate at grid level checks
@@ -58,17 +52,17 @@ VisibleNotifier::Notify()
                 switch (itr->GetTypeId())
                 {
                     case TYPEID_GAMEOBJECT:
-                        player.UpdateVisibilityOf(&player, itr->ToGameObject(), i_data, i_visibleNow);
+                        player.UpdateVisibilityOf(&player, itr->ToGameObject(), i_data);
                         break;
                     case TYPEID_PLAYER:
-                        player.UpdateVisibilityOf(&player, itr->ToPlayer(), i_data, i_visibleNow);
+                        player.UpdateVisibilityOf(&player, itr->ToPlayer(), i_data);
                         itr->ToPlayer()->UpdateVisibilityOf(itr, &player);
                         break;
                     case TYPEID_UNIT:
-                        player.UpdateVisibilityOf(&player, itr->ToCreature(), i_data, i_visibleNow);
+                        player.UpdateVisibilityOf(&player, itr->ToCreature(), i_data);
                         break;
                     case TYPEID_DYNAMICOBJECT:
-                        player.UpdateVisibilityOf(&player, (DynamicObject*)itr, i_data, i_visibleNow);
+                        player.UpdateVisibilityOf(&player, (DynamicObject*)itr, i_data);
                         break;
                     default:
                         break;
@@ -80,11 +74,11 @@ VisibleNotifier::Notify()
     // Update current map active objects, modifies i_clientGUIDs so we are not sending
     // out of range updates for an active obj
     if (player.GetMap())
-        player.GetMap()->UpdateActiveObjectVisibility(&player, i_clientGUIDs, i_data, i_visibleNow);
+        player.GetMap()->UpdateActiveObjectVisibility(&player, i_clientGUIDs, i_data);
 
     // generate outOfRange for not iterate objects
     i_data.AddOutOfRangeGUID(i_clientGUIDs);
-    std::unique_lock<std::shared_timed_mutex> lock(player.m_visibleGUIDs_lock);
+    std::unique_lock<nonstd::shared_mutex> lock(player.m_visibleGUIDs_lock);
     for (ObjectGuidSet::iterator itr = i_clientGUIDs.begin(); itr != i_clientGUIDs.end(); ++itr)
     {
         if ((*itr).IsPlayer())
@@ -101,26 +95,26 @@ VisibleNotifier::Notify()
     }
     lock.unlock();
 
+    // VisibleChangesNotifier only reaches observers within `player`'s visibility range,
+    // so one that fell out of it in a single step re-evaluates `player` from its own view.
+    // Send() consumes the out-of-range set, so this has to run first.
+    for (ObjectGuid const& guid : i_data.GetOutOfRangeGUIDs())
+    {
+        if (!guid.IsPlayer())
+            continue;
+
+        if (Player* other = player.GetMap()->GetPlayer(guid))
+            other->UpdateVisibilityOf(other->GetCamera().GetBody(), &player);
+    }
+
     if (i_data.HasData())
     {
         // send create/outofrange packet to player (except player create updates that already sent using SendUpdateToPlayer)
         i_data.Send(player.GetSession());
-
-        // send out of range to other players if need
-        ObjectGuidSet const& oor = i_data.GetOutOfRangeGUIDs();
-        for (const auto& iter : oor)
-        {
-            if (!iter.IsPlayer())
-                continue;
-
-            if (Player* plr = ObjectAccessor::FindPlayer(iter))
-                plr->UpdateVisibilityOf(plr->GetCamera().GetBody(), &player);
-        }
     }
 }
 
-void
-MessageDeliverer::Visit(CameraMapType& m)
+void MessageDeliverer::Visit(CameraMapType& m)
 {
     for (const auto& iter : m)
     {
@@ -149,8 +143,7 @@ void MessageDelivererExcept::Visit(CameraMapType& m)
 }
 
 
-void
-ObjectMessageDeliverer::Visit(CameraMapType& m)
+void ObjectMessageDeliverer::Visit(CameraMapType& m)
 {
     for (const auto& iter : m)
     {
@@ -159,8 +152,7 @@ ObjectMessageDeliverer::Visit(CameraMapType& m)
     }
 }
 
-void
-MessageDistDeliverer::Visit(CameraMapType& m)
+void MessageDistDeliverer::Visit(CameraMapType& m)
 {
     for (const auto& iter : m)
     {
@@ -176,8 +168,7 @@ MessageDistDeliverer::Visit(CameraMapType& m)
     }
 }
 
-void
-ObjectMessageDistDeliverer::Visit(CameraMapType& m)
+void ObjectMessageDistDeliverer::Visit(CameraMapType& m)
 {
     for (const auto& iter : m)
     {
@@ -189,8 +180,8 @@ ObjectMessageDistDeliverer::Visit(CameraMapType& m)
     }
 }
 
-template<class T> void
-ObjectUpdater::Visit(GridRefManager<T>& m)
+template<class T>
+void ObjectUpdater::Visit(GridRefManager<T>& m)
 {
     for (typename GridRefManager<T>::iterator iter = m.begin(); iter != m.end(); ++iter)
     {

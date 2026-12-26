@@ -29,7 +29,8 @@
 
 class WorldSession;
 
-#define GOSSIP_MAX_MENU_ITEMS       32                      // client supports showing max 32 items
+#define GOSSIP_MAX_MENU_ITEMS       15                      // client reads max 15 options and takes further ones for quests
+#define GOSSIP_MAX_MENU_QUESTS      32                      // client does not check the count, more overwrite its memory
 #define DEFAULT_GOSSIP_MESSAGE      0xffffff
 
 enum Gossip_Option
@@ -264,9 +265,9 @@ class QuestMenu
             return m_qItems.empty();
         }
 
-        bool HasItem(uint32 questid);
+        bool HasItem(uint32 questid) const;
 
-        QuestMenuItem const& GetItem(uint16 Id)
+        QuestMenuItem const& GetItem(uint16 Id) const
         {
             return m_qItems[Id];
         }
@@ -301,16 +302,14 @@ class PlayerMenu
         void CloseGossip();
         void SendPointOfInterest(float X, float Y, uint32 Icon, uint32 Flags, uint32 Data, char const*  locName);
         void SendPointOfInterest(uint32 poi_id);
-        void SendTalking(uint32 textID);
-        void SendTalking(char const* title, char const* text);
 
         /*********************************************************/
         /***                    QUEST SYSTEM                   ***/
         /*********************************************************/
-        void SendQuestGiverStatus(uint8 questStatus, ObjectGuid npcGUID);
-        void SendQuestGiverQuestList(QEmote eEmote, std::string const& Title, ObjectGuid guid);
-        void SendQuestGiverQuestDetails(Quest const* pQuest, ObjectGuid npcGUID, bool ActivateAccept);
-        void SendQuestGiverOfferReward(Quest const* pQuest, ObjectGuid npcGUID, bool EnbleNext);
-        void SendQuestGiverRequestItems(Quest const* pQuest, ObjectGuid npcGUID, bool Completable, bool CloseOnCancel);
+        void SendQuestGiverStatus(uint8 questStatus, ObjectGuid npcGUID) const;
+        void SendQuestGiverQuestList(QuestNpcEmoteInfo fallbackEmote, std::string const& Title, ObjectGuid guid) const;
+        void SendQuestGiverQuestDetails(Quest const* pQuest, ObjectGuid npcGUID, bool ActivateAccept) const;
+        void SendQuestGiverOfferReward(Quest const* pQuest, ObjectGuid npcGuid, bool EnbleNext) const;
+        void SendQuestGiverRequestItems(Quest const* pQuest, ObjectGuid npcGuid, bool isComplete, bool closeOnCancel) const;
 };
 #endif

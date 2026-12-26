@@ -27,16 +27,12 @@
 #include "DBCEnums.h"
 #include "ObjectGuid.h"
 #include "LootMgr.h"
+#include "Object.h"
 #include "Player.h"
-
-#ifdef USE_STANDARD_MALLOC
+#include "SpellCastTargetsInfo.h"
+#include "Packets/SpellPackets.h"
 #include <vector>
-#else
-#include "tbb/concurrent_vector.h"
-#endif
-
 #include <memory>
-
 
 struct SpellScript;
 class WorldSession;
@@ -47,26 +43,46 @@ class GameObject;
 class Group;
 class Aura;
 
+// Sent as uint16 in SMSG_SPELL_START and SMSG_SPELL_GO. The 1.12.1 client reads only
+// 0x1 and 0x20 in SMSG_SPELL_START and 0x1, 0x20, 0x40, 0x400 and 0x1000 in SMSG_SPELL_GO,
+// all other bits are ignored.
 enum SpellCastFlags
 {
     CAST_FLAG_NONE              = 0x00000000,
-    CAST_FLAG_HIDDEN_COMBATLOG  = 0x00000001,               // hide in combat log?
-    CAST_FLAG_UNKNOWN2          = 0x00000002,
-    CAST_FLAG_UNKNOWN3          = 0x00000004,
-    CAST_FLAG_UNKNOWN4          = 0x00000008,
-    CAST_FLAG_UNKNOWN5          = 0x00000010,
-    CAST_FLAG_AMMO              = 0x00000020,               // Projectiles visual
-    CAST_FLAG_UNKNOWN7          = 0x00000040,               // !0x41 mask used to call CGTradeSkillInfo::DoRecast
-    CAST_FLAG_UNKNOWN8          = 0x00000080,
-    CAST_FLAG_UNKNOWN9          = 0x00000100,
+    CAST_FLAG_TRIGGERED         = 0x00000001, // SMSG_SPELL_START: no cast visual for a caster other than the player.
+                                              // SMSG_SPELL_GO: the caster's chain target list (beams of Chain Lightning, Drain Life, ...) is not filled,
+                                              // unless 0x1000 is set or the spell has AttributesEx2 0x40000000; also blocks the tradeskill repeat (see 0x40).
+                                              // In wotlk sniffs appears to mark a cast the server started itself.
+    CAST_FLAG_UNKNOWN2          = 0x00000002, // ignored by the vanilla client
+                                              // In wotlk sniffs always set for SMSG_SPELL_START, and never set for SMSG_SPELL_GO.
+    CAST_FLAG_UNKNOWN3          = 0x00000004, // ignored by the vanilla client
+                                              // In wotlk sniffs appears to be triggered spells, never normal player abilities.
+    CAST_FLAG_UNKNOWN4          = 0x00000008, // ignored by the vanilla client
+                                              // In wotlk sniffs almost always set for spells that ignore line of sight.
+    CAST_FLAG_UNKNOWN5          = 0x00000010, // ignored by the vanilla client
+                                              // In wotlk sniffs only set for Use effect of items.
+    CAST_FLAG_AMMO              = 0x00000020, // Projectiles visual, ammo display id and inventory type are part of the packet.
+    CAST_FLAG_UNKNOWN7          = 0x00000040, // SMSG_SPELL_GO of the player's own cast: with 0x1 or 0x40 set the client does not count down the
+                                              // tradeskill repeat ("Create All"), so the repeat stops after the first item.
+                                              // In wotlk sniffs only set for Equip effects of items.
+    CAST_FLAG_UNKNOWN8          = 0x00000080, // ignored by the vanilla client
+                                              // In wotlk sniffs only set in SMSG_SPELL_GO, and it's always Fishing.
+    CAST_FLAG_UNKNOWN9          = 0x00000100, // ignored by the vanilla client
+                                              // In wotlk sniffs always set for SMSG_SPELL_GO, and never set for SMSG_SPELL_START.
+    CAST_FLAG_UNKNOWN10         = 0x00000200, // ignored by the vanilla client
+                                              // In wotlk sniffs only set in SMSG_SPELL_GO, mostly when there's no hit targets but not always.
+    CAST_FLAG_UNKNOWN11         = 0x00000400, // SMSG_SPELL_GO, misses are put before the hits in the chain target list.
+                                              // In wotlk sniffs only set in SMSG_SPELL_GO, and it always contains miss targets.
+    CAST_FLAG_UNKNOWN12         = 0x00000800, // ignored by the vanilla client
+                                              // In wotlk sniffs only set in SMSG_SPELL_GO, and almost never on spells without power cost.
+    CAST_FLAG_UNKNOWN13         = 0x00001000, // SMSG_SPELL_GO, the chain target list is filled despite 0x1.
+                                              // In wotlk sniffs only set in SMSG_SPELL_GO, and only for gameobject trap caster.
 };
+
 
 enum SpellNotifyPushType
 {
-    PUSH_IN_FRONT,
-    PUSH_IN_FRONT_90,
-    PUSH_IN_FRONT_15,
-    PUSH_IN_BACK,
+    PUSH_IN_CONE,
     PUSH_SELF_CENTER,
     PUSH_SRC_CENTER,
     PUSH_DEST_CENTER,
@@ -77,119 +93,6 @@ namespace MaNGOS
 {
     struct SpellNotifierPlayer;
     struct SpellNotifierCreatureAndPlayer;
-}
-
-class SpellCastTargets;
-
-struct SpellCastTargetsReader
-{
-    explicit SpellCastTargetsReader(SpellCastTargets& _targets, Unit* _caster) : targets(_targets), caster(_caster) {}
-
-    SpellCastTargets& targets;
-    Unit* caster;
-};
-
-class SpellCastTargets
-{
-    public:
-        SpellCastTargets();
-        ~SpellCastTargets();
-
-        void read(ByteBuffer& data, Unit* caster);
-        void write(ByteBuffer& data) const;
-
-        SpellCastTargetsReader ReadForCaster(Unit* caster) { return SpellCastTargetsReader(*this,caster); }
-
-        SpellCastTargets& operator=(SpellCastTargets const& target)
-        {
-            m_unitTarget = target.m_unitTarget;
-            m_itemTarget = target.m_itemTarget;
-            m_GOTarget   = target.m_GOTarget;
-
-            m_unitTargetGUID    = target.m_unitTargetGUID;
-            m_GOTargetGUID      = target.m_GOTargetGUID;
-            m_CorpseTargetGUID  = target.m_CorpseTargetGUID;
-            m_itemTargetGUID    = target.m_itemTargetGUID;
-
-            m_itemTargetEntry  = target.m_itemTargetEntry;
-
-            m_srcX = target.m_srcX;
-            m_srcY = target.m_srcY;
-            m_srcZ = target.m_srcZ;
-
-            m_destX = target.m_destX;
-            m_destY = target.m_destY;
-            m_destZ = target.m_destZ;
-
-            m_strTarget = target.m_strTarget;
-
-            m_targetMask = target.m_targetMask;
-
-            return *this;
-        }
-
-        ObjectGuid getUnitTargetGuid() const { return m_unitTargetGUID; }
-        Unit* getUnitTarget() const { return m_unitTarget; }
-        void setUnitTarget(Unit* target);
-        void setDestination(float x, float y, float z);
-        void setSource(float x, float y, float z);
-        void getDestination(float& x, float& y, float& z) const { x = m_destX; y = m_destY; z = m_destZ; }
-        void getSource(float& x, float& y, float& z) const { x = m_srcX; y = m_srcY, z = m_srcZ; }
-
-        ObjectGuid getGOTargetGuid() const { return m_GOTargetGUID; }
-        GameObject* getGOTarget() const { return m_GOTarget; }
-        void setGOTarget(GameObject* target);
-
-        ObjectGuid getCorpseTargetGuid() const { return m_CorpseTargetGUID; }
-        void setCorpseTarget(Corpse* corpse);
-
-        ObjectGuid getItemTargetGuid() const { return m_itemTargetGUID; }
-        Item* getItemTarget() const { return m_itemTarget; }
-        uint32 getItemTargetEntry() const { return m_itemTargetEntry; }
-        void setItemTarget(Item* item);
-        void setTradeItemTarget(Player* caster);
-        void updateTradeSlotItem()
-        {
-            if (m_itemTarget && (m_targetMask & TARGET_FLAG_TRADE_ITEM))
-            {
-                m_itemTargetGUID = m_itemTarget->GetObjectGuid();
-                m_itemTargetEntry = m_itemTarget->GetEntry();
-            }
-        }
-
-        bool IsEmpty() const { return !m_GOTargetGUID && !m_unitTargetGUID && !m_itemTarget && !m_CorpseTargetGUID; }
-
-        void Update(SpellCaster* caster);
-
-        float m_srcX, m_srcY, m_srcZ;
-        float m_destX, m_destY, m_destZ;
-        std::string m_strTarget;
-
-        uint16 m_targetMask;
-    private:
-        // objects (can be used at spell creating and after Update at casting
-        Unit* m_unitTarget;
-        GameObject* m_GOTarget;
-        Item *m_itemTarget;
-
-        // object GUID/etc, can be used always
-        ObjectGuid m_unitTargetGUID;
-        ObjectGuid m_GOTargetGUID;
-        ObjectGuid m_CorpseTargetGUID;
-        ObjectGuid m_itemTargetGUID;
-        uint32 m_itemTargetEntry;
-};
-
-inline ByteBuffer& operator<< (ByteBuffer& buf, SpellCastTargets const& targets)
-{
-    targets.write(buf);
-    return buf;
-}
-
-inline ByteBuffer& operator>> (ByteBuffer& buf, SpellCastTargetsReader const& targets)
-{
-    targets.targets.read(buf,targets.caster);
-    return buf;
 }
 
 enum SpellState
@@ -359,6 +262,7 @@ class Spell
         SpellCastResult CheckRange(bool strict);
         SpellCastResult CheckPower() const;
         SpellCastResult CheckCasterAuras() const;
+        bool ValidateExplicitTargetMask() const;
 
         float CalculateDamage(SpellEffectIndex i, Unit* target) { return m_caster->CalculateSpellEffectValue(target, m_spellInfo, i, &m_currentBasePoints[i], this); }
         static uint32 CalculatePowerCost(SpellEntry const* spellInfo, Unit* caster, Spell* spell = nullptr, Item* castItem = nullptr, bool dropModCharge = true);
@@ -371,8 +275,8 @@ class Spell
 
         void DoCreateItem(SpellEffectIndex effIdx, uint32 itemtype);
 
-        void WriteSpellGoTargets(WorldPacket* data);
-        void WriteAmmoToPacket(WorldPacket* data);
+        void WriteSpellGoTargets(WorldPackets::Spell::SpellGo& packet);
+        void WriteAmmoToPacket(uint32& ammoDisplayId, uint32& ammoInventoryType);
 
         typedef std::list<Unit*> UnitList;
         void FillTargetMap();
@@ -387,7 +291,7 @@ class Spell
         bool CanAutoCast(Unit* target);
         PetTameFailureReason CheckTamingSpell(Player* caster, bool gm);
 
-        static void SendCastResult(Player* caster, SpellEntry const* spellInfo, SpellCastResult result);
+        static void SendCastResult(Player const* caster, SpellEntry const* spellInfo, SpellCastResult result);
         void SendCastResult(SpellCastResult result);
         void SendSpellStart();
         void SendSpellGo();
@@ -398,7 +302,6 @@ class Spell
         void SendChannelUpdate(uint32 time, bool interrupted = false);
         void SendChannelStart(uint32 duration);
         void SendResurrectRequest(Player* target, bool sickness);
-
         void HandleEffects(Unit* pUnitTarget,Item *pItemTarget,GameObject* pGOTarget,SpellEffectIndex i, float DamageMultiplier = 1.0);
         void HandleThreatSpells();
         //void HandleAddAura(Unit* Target);
@@ -411,6 +314,7 @@ class Spell
         Item* m_CastItem = nullptr;
         SpellCastTargets m_targets;
 
+        void SetCastTime(int32 castTime) { m_casttime = castTime; }
         int32 GetCastTime() const { return m_casttime; }
         uint32 GetCastedTime() const { return m_timer; }
         bool IsChanneled() const { return m_channeled; }
@@ -449,14 +353,6 @@ class Spell
         void UpdatePointers();                              // must be used at call Spell code after time delay (non triggered spell cast/update spell call/etc)
 
         bool CheckTargetCreatureType(Unit* target) const;
-
-        void AddTriggeredSpell(SpellEntry const* spellInfo) { m_TriggerSpells.push_back(spellInfo); }
-        void AddPrecastSpell(SpellEntry const* spellInfo) { m_preCastSpells.push_back(spellInfo); }
-        void AddTriggeredSpell(uint32 spellId);
-        void AddPrecastSpell(uint32 spellId);
-        void CastPreCastSpells(Unit* target);
-        void CastTriggerSpells();
-
         void CleanupTargetList();
         void ClearCastItem();
 
@@ -464,14 +360,15 @@ class Spell
         void SetClientStarted(bool isClientStarted);
         bool IsTriggered() const       { return m_IsTriggeredSpell; }
         bool IsTriggeredByAura() const { return m_triggeredByAuraSpell; }
+        bool IsTriggeredByPermanentAura() const;
         bool IsTriggeredByProc() const;
         bool IsCastByItem() const      { return m_CastItem; }
         void SetCastItem(Item* item)
         {
             m_CastItem = item;
         }
-        bool ShouldRemoveStealthAuras();
 
+        WorldObject* GetChannelTarget() const;
         void AddChanneledAuraHolder(SpellAuraHolder* holder);
         void RemoveChanneledAuraHolder(SpellAuraHolder* holder, AuraRemoveMode mode);
         void UpdateCastStartPosition();
@@ -499,6 +396,8 @@ class Spell
         void SendLoot(ObjectGuid guid, LootType loottype, LockType lockType);
         bool IgnoreItemRequirements() const;                // some item use spells have unexpected reagent data
         void UpdateOriginalCasterPointer();
+        bool ShouldRemoveStealthAuras() const;
+        bool ShouldExecuteCastInstantly() const;
 
         ObjectGuid m_originalCasterGUID;                    // real source of cast (aura caster/etc), used for spell targets selection
                                                             // e.g. damage around area spell trigered by victim aura and damage enemies of aura caster
@@ -593,13 +492,14 @@ class Spell
         {
             ObjectGuid targetGUID;
             uint64 timeDelay;
-            uint32 HitInfo;
+            uint32 hitTypeFlags; // enum SpellHitType
+            uint32 meleeHitInfo; // enum HitInfo
             uint32 damage;
             SpellMissInfo missCondition:8;
             SpellMissInfo reflectResult:8;
             uint8  effectMask:8;
             bool   processed:1;
-            bool   isCrit:1;
+            bool   isCrit : 1;
             bool   deleted:1;
         };
 
@@ -619,15 +519,9 @@ class Spell
             bool   deleted:1;
         };
 
-#ifndef USE_STANDARD_MALLOC
-        typedef tbb::concurrent_vector<TargetInfo>     TargetList;
-        typedef tbb::concurrent_vector<GOTargetInfo>   GOTargetList;
-        typedef tbb::concurrent_vector<ItemTargetInfo> ItemTargetList;
-#else
         typedef std::vector<TargetInfo> TargetList;
         typedef std::vector<GOTargetInfo> GOTargetList;
         typedef std::vector<ItemTargetInfo> ItemTargetList;
-#endif
 
         TargetList     m_UniqueTargetInfo;
         GOTargetList   m_UniqueGOTargetInfo;
@@ -652,13 +546,11 @@ class Spell
         void DoAllEffectOnTarget(GOTargetInfo *target);
         void DoAllEffectOnTarget(ItemTargetInfo *target);
         bool HasValidUnitPresentInTargetList();
+        void SendMeleeAttackingStateUpdate(TargetInfo const* target, SpellNonMeleeDamage const* damageInfo);
         SpellCastResult CanOpenLock(SpellEffectIndex effIndex, uint32 lockid, SkillType& skillid, int32& reqSkillValue, int32& skillValue);
         uint32 GetSpellBatchingEffectDelay(SpellCaster const* pTarget, SpellEffectIndex effIndex) const;
+        bool CanDelaySpellDueToBatching() const;
         // -------------------------------------------
-
-        //List For Triggered Spells
-        std::vector<SpellEntry const*> m_TriggerSpells;                      // casted by caster to same targets settings in m_targets at success finish of current spell
-        std::vector<SpellEntry const*> m_preCastSpells;                      // casted by caster to each target at spell hit before spell effects apply
 
         // Scripting System
         SpellScript* m_spellScript = nullptr;
@@ -679,65 +571,9 @@ class Spell
         SpellEntry const* m_triggeredByAuraSpell = nullptr;
     protected:
 
-        struct ExecuteLogInfo
-        {
-            ExecuteLogInfo() {}
-            ExecuteLogInfo(ObjectGuid _targetGuid) : targetGuid(_targetGuid) {}
+        std::vector<WorldPackets::Spell::SpellLogExecute::ExecuteLogInfo> m_executeLogInfo[MAX_EFFECT_INDEX];
 
-            ObjectGuid targetGuid;
-
-            union
-            {
-                struct
-                {
-                    uint32 power;
-                    uint32 amount;
-                    float multiplier;
-                } powerDrain;
-
-                struct
-                {
-                    uint32 count;
-                } extraAttacks;
-
-                struct
-                {
-                    uint32 itemEntry;
-                } createItem;
-
-                struct
-                {
-                    uint32 spellId;
-                } interruptCast;
-
-                struct
-                {
-                    uint32 itemEntry;
-                } feedPet;
-
-                struct
-                {
-                    int32 itemEntry;
-                    int32 unk;
-                } durabilityDamage;
-
-                struct
-                {
-                    uint32 amount;
-                    uint8 critical;
-                } heal;
-
-                struct
-                {
-                    uint32 amount;
-                    uint32 powerType;
-                } energize;
-            };
-        };
-
-        std::vector<ExecuteLogInfo> m_executeLogInfo[MAX_EFFECT_INDEX];
-
-        void AddExecuteLogInfo(SpellEffectIndex i, ExecuteLogInfo info)
+        void AddExecuteLogInfo(SpellEffectIndex i, WorldPackets::Spell::SpellLogExecute::ExecuteLogInfo info)
         {
             m_executeLogInfo[i].push_back(info);
         }

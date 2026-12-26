@@ -41,7 +41,11 @@ GossipMenu::~GossipMenu()
 
 void GossipMenu::AddMenuItem(uint8 Icon, std::string const& Message, uint32 dtSender, uint32 dtAction, std::string const& BoxMessage, bool Coded)
 {
-    MANGOS_ASSERT(m_gItems.size() <= GOSSIP_MAX_MENU_ITEMS);
+    if (m_gItems.size() >= GOSSIP_MAX_MENU_ITEMS)
+    {
+        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "GossipMenu::AddMenuItem: menu %u has more than %u options, '%s' is not shown", m_gMenuId, GOSSIP_MAX_MENU_ITEMS, Message.c_str());
+        return;
+    }
 
     GossipMenuItem gItem;
 
@@ -155,59 +159,35 @@ bool PlayerMenu::GossipOptionCoded(unsigned int Selection) const
 
 void PlayerMenu::SendGossipMenu(uint32 textId, ObjectGuid objectGuid)
 {
-    constexpr size_t mainPartSize =
-        sizeof(ObjectGuid) + // objectGuid
-        sizeof(uint32) + // textId
-        sizeof(uint32) + // gossipOptionsCount
-        sizeof(uint32); // questOptionsCount
+    auto packet = std::make_unique<WorldPackets::Npc::GossipMessage>();
+    packet->npcGuid = objectGuid;
+    packet->textId = textId;
 
-    constexpr size_t gossipPartSize =
-        sizeof(uint32) + // index
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
-        sizeof(uint8) + // icon
-        sizeof(uint8) + // coded
-#else
-        sizeof(uint32) + // icon
-#endif
-        128; // message (average)
-
-    constexpr size_t questPartSize =
-        sizeof(uint32) + // questId
-        sizeof(uint32) + // icon
-        sizeof(uint32) + // level
-        64; // title (average)
-
-    WorldPacket data(SMSG_GOSSIP_MESSAGE, (mainPartSize + gossipPartSize * mGossipMenu.MenuItemCount() + questPartSize * mQuestMenu.MenuItemCount()));
-    data << ObjectGuid(objectGuid);
-    data << uint32(textId);
-    data << uint32(mGossipMenu.MenuItemCount());            // [ZERO] max count 15
-
+    packet->options.reserve(mGossipMenu.MenuItemCount());
     for (uint32 iI = 0; iI < mGossipMenu.MenuItemCount(); ++iI)
     {
         GossipMenuItem const& gItem = mGossipMenu.GetItem(iI);
-        data << uint32(iI);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
-        data << uint8(gItem.m_gIcon);
-        data << uint8(gItem.m_gCoded);                      // makes pop up box password
-#else
-        data << uint32(gItem.m_gIcon);
-#endif
-        data << gItem.m_gMessage;                           // text for gossip item, max 0x800
+
+        WorldPackets::Npc::GossipMessageOption option;
+        option.index = iI;
+        option.icon = gItem.m_gIcon;
+        option.isCoded = gItem.m_gCoded;
+        option.message = gItem.m_gMessage;
+        packet->options.push_back(std::move(option));
     }
 
-    data << uint32(mQuestMenu.MenuItemCount());             // max count 0x20
-
+    packet->quests.reserve(mQuestMenu.MenuItemCount());
     for (uint32 iI = 0; iI < mQuestMenu.MenuItemCount(); ++iI)
     {
         QuestMenuItem const& qItem = mQuestMenu.GetItem(iI);
         uint32 questID = qItem.m_qId;
         Quest const* pQuest = sObjectMgr.GetQuestTemplate(questID);
 
-        data << uint32(questID);
-        data << uint32(qItem.m_qIcon);
-        data << uint32(pQuest->GetQuestLevel());
-        char const* title = pQuest->GetTitle().c_str();
-        size_t titleLen = pQuest->GetTitle().length();
+        WorldPackets::Npc::GossipMessageQuest quest;
+        quest.questId = questID;
+        quest.icon = qItem.m_qIcon;
+        quest.level = pQuest->GetQuestLevel();
+        quest.title = pQuest->GetTitle();
 
         int loc_idx = GetMenuSession()->GetSessionDbLocaleIndex();
         if (loc_idx >= 0)
@@ -215,23 +195,19 @@ void PlayerMenu::SendGossipMenu(uint32 textId, ObjectGuid objectGuid)
             if (QuestLocale const* ql = sObjectMgr.GetQuestLocale(questID))
             {
                 if (ql->Title.size() > (size_t)loc_idx && !ql->Title[loc_idx].empty())
-                {
-                    title = ql->Title[loc_idx].c_str();
-                    titleLen = ql->Title[loc_idx].length();
-                }
+                    quest.title = ql->Title[loc_idx];
             }
         }
-        data.append(title, titleLen + 1); // max 0x200
+        packet->quests.push_back(std::move(quest));
     }
 
-    GetMenuSession()->SendPacket(&data);
+    GetMenuSession()->SendPacket(std::move(packet));
     //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: Sent SMSG_GOSSIP_MESSAGE NPCGuid=%u",GUID_LOPART(npcGUID));
 }
 
 void PlayerMenu::CloseGossip()
 {
-    WorldPacket data(SMSG_GOSSIP_COMPLETE, 0);
-    GetMenuSession()->SendPacket(&data);
+    GetMenuSession()->SendPacket(std::make_unique<WorldPackets::Npc::GossipComplete>());
 
     //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: Sent SMSG_GOSSIP_COMPLETE");
 }
@@ -239,15 +215,15 @@ void PlayerMenu::CloseGossip()
 // Outdated
 void PlayerMenu::SendPointOfInterest(float X, float Y, uint32 Icon, uint32 Flags, uint32 Data, char const* locName)
 {
-    WorldPacket data(SMSG_GOSSIP_POI, (4 + 4 + 4 + 4 + 4 + 40)); // guess size
-    data << uint32(Flags);
-    data << float(X);
-    data << float(Y);
-    data << uint32(Icon);
-    data << uint32(Data);
-    data << locName;
+    auto packet = std::make_unique<WorldPackets::Npc::GossipPoi>();
+    packet->flags = Flags;
+    packet->x = X;
+    packet->y = Y;
+    packet->icon = Icon;
+    packet->data = Data;
+    packet->name = locName;
 
-    GetMenuSession()->SendPacket(&data);
+    GetMenuSession()->SendPacket(std::move(packet));
     //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: Sent SMSG_GOSSIP_POI");
 }
 
@@ -260,8 +236,13 @@ void PlayerMenu::SendPointOfInterest(uint32 poi_id)
         return;
     }
 
-    char const* iconName = poi->icon_name.c_str();
-    size_t iconNameLen = poi->icon_name.length();
+    auto packet = std::make_unique<WorldPackets::Npc::GossipPoi>();
+    packet->flags = poi->flags;
+    packet->x = poi->x;
+    packet->y = poi->y;
+    packet->icon = poi->icon;
+    packet->data = poi->data;
+    packet->name = poi->icon_name;
 
     int loc_idx = GetMenuSession()->GetSessionDbLocaleIndex();
     if (loc_idx >= 0)
@@ -269,128 +250,12 @@ void PlayerMenu::SendPointOfInterest(uint32 poi_id)
         if (PointOfInterestLocale const* pl = sObjectMgr.GetPointOfInterestLocale(poi_id))
         {
             if (pl->IconName.size() > size_t(loc_idx) && !pl->IconName[loc_idx].empty())
-            {
-                iconName = pl->IconName[loc_idx].c_str();
-                iconNameLen = pl->IconName[loc_idx].length();
-            }
+                packet->name = pl->IconName[loc_idx];
         }
     }
 
-    constexpr size_t fixedSize =
-        sizeof(uint32) + // flags
-        sizeof(float) + // x
-        sizeof(float) + // y
-        sizeof(uint32) + // icon
-        sizeof(uint32) + // data
-        sizeof(char); // icon name
-
-    WorldPacket data(SMSG_GOSSIP_POI, fixedSize + iconNameLen);
-    data << uint32(poi->flags);
-    data << float(poi->x);
-    data << float(poi->y);
-    data << uint32(poi->icon);
-    data << uint32(poi->data);
-    data.append(iconName, iconNameLen + 1);
-
-    GetMenuSession()->SendPacket(&data);
+    GetMenuSession()->SendPacket(std::move(packet));
     //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: Sent SMSG_GOSSIP_POI");
-}
-
-void PlayerMenu::SendTalking(uint32 textID)
-{
-    NpcText const* pGossip = sObjectMgr.GetNpcText(textID);
-
-    WorldPacket data(SMSG_NPC_TEXT_UPDATE, 512);            // guess size
-    data << textID;                                         // can be < 0
-
-    if (!pGossip)
-    {
-        for (uint32 i = 0; i < 8; ++i)
-        {
-            data << float(0);
-            data << "Greetings $N";
-            data << "Greetings $N";
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-        }
-    }
-    else
-    {
-        int loc_idx = GetMenuSession()->GetSessionDbLocaleIndex();
-        for (int i = 0; i < 8; ++i)
-        {
-            BroadcastText const* bct = sObjectMgr.GetBroadcastTextLocale(pGossip->Options[i].BroadcastTextID);
-            if (bct)
-            {
-                std::string const& maleText = bct->GetText(loc_idx, GENDER_MALE, true);
-                std::string const& femaleText = bct->GetText(loc_idx, GENDER_FEMALE, true);
-
-                data << pGossip->Options[i].Probability;
-
-                if (maleText.empty())
-                    data << femaleText;
-                else
-                    data << maleText;
-
-                if (femaleText.empty())
-                    data << maleText;
-                else
-                    data << femaleText;
-
-                data << bct->languageId;
-
-                data << bct->emoteDelay1;
-                data << bct->emoteId1;
-                data << bct->emoteDelay2;
-                data << bct->emoteId2;
-                data << bct->emoteDelay3;
-                data << bct->emoteId3;
-            }
-            else
-            {
-                data << float(0);
-                data << "Greetings $N";
-                data << "Greetings $N";
-                data << uint32(0);
-                data << uint32(0);
-                data << uint32(0);
-                data << uint32(0);
-                data << uint32(0);
-                data << uint32(0);
-                data << uint32(0);
-            }
-        }
-    }
-    GetMenuSession()->SendPacket(&data);
-}
-
-void PlayerMenu::SendTalking(char const* title, char const* text)
-{
-    size_t const titleLen = strlen(title) + 1;
-    size_t const textLen = strlen(text) + 1;
-
-    WorldPacket data(SMSG_NPC_TEXT_UPDATE, sizeof(uint32) + 8 * (8 * sizeof(uint32) + titleLen + textLen));
-    data << uint32(0);
-    for (uint32 i = 0; i < 8; ++i)
-    {
-        data << float(0);
-        data.append(title, titleLen);
-        data.append(text, textLen);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-    }
-
-    GetMenuSession()->SendPacket(&data);
 }
 
 /*********************************************************/
@@ -413,7 +278,11 @@ void QuestMenu::AddMenuItem(uint32 QuestId, uint8 Icon)
     if (!qinfo)
         return;
 
-    MANGOS_ASSERT(m_qItems.size() <= GOSSIP_MAX_MENU_ITEMS);
+    if (m_qItems.size() >= GOSSIP_MAX_MENU_QUESTS)
+    {
+        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "QuestMenu::AddMenuItem: more than %u quests, quest %u is not shown", GOSSIP_MAX_MENU_QUESTS, QuestId);
+        return;
+    }
 
     QuestMenuItem qItem;
 
@@ -423,7 +292,7 @@ void QuestMenu::AddMenuItem(uint32 QuestId, uint8 Icon)
     m_qItems.push_back(qItem);
 }
 
-bool QuestMenu::HasItem(uint32 questid)
+bool QuestMenu::HasItem(uint32 questid) const
 {
     for (const auto& qItem : m_qItems)
         if (qItem.m_qId == questid)
@@ -436,422 +305,71 @@ void QuestMenu::ClearMenu()
     m_qItems.clear();
 }
 
-void PlayerMenu::SendQuestGiverQuestList(QEmote eEmote, std::string const& Title, ObjectGuid guid)
+void PlayerMenu::SendQuestGiverQuestList(QuestNpcEmoteInfo fallbackEmote, std::string const& Title, ObjectGuid guid) const
 {
-    WorldPacket data(SMSG_QUESTGIVER_QUEST_LIST, 256);      // guess size
-    data << ObjectGuid(guid);
+    auto packet = std::make_unique<WorldPackets::Quest::QuestGiverQuestList>();
+    packet->sessionDbLocaleIndex = GetMenuSession()->GetSessionDbLocaleIndex();
+    packet->npcGuid = guid;
+    packet->fallbackTitle = Title;
+    packet->fallbackEmoteDelay = fallbackEmote.delay;
+    packet->fallbackEmote = fallbackEmote.emote;
 
-    if (QuestGreetingLocale const* questGreeting = sObjectMgr.GetQuestGreetingLocale(guid.GetEntry(), (guid.IsAnyTypeCreature() ? 0 : 1)))
-    {
-        int locale_idx = GetMenuSession()->GetSessionDbLocaleIndex();
-
-        if ((int32)questGreeting->Content.size() > locale_idx + 1 && !questGreeting->Content[locale_idx + 1].empty())
-            data << questGreeting->Content[locale_idx + 1];
-        else
-            data << questGreeting->Content[0];
-
-        data << uint32(questGreeting->EmoteDelay);
-        data << uint32(questGreeting->Emote);
-    }
-    else
-    {
-        data << Title;
-        data << uint32(eEmote._Delay);                          // player emote
-        data << uint32(eEmote._Emote);                          // NPC emote
-    }
-
-    size_t count_pos = data.wpos();
-    data << uint8(mQuestMenu.MenuItemCount());
-    uint32 count = 0;
-    for (; count < mQuestMenu.MenuItemCount(); ++count)
+    for (uint32 count = 0; count < mQuestMenu.MenuItemCount(); ++count)
     {
         QuestMenuItem const& qmi = mQuestMenu.GetItem(count);
-
-        uint32 questID = qmi.m_qId;
-
-        if (Quest const* pQuest = sObjectMgr.GetQuestTemplate(questID))
-        {
-            char const* title = pQuest->GetTitle().c_str();
-            size_t titleLen = pQuest->GetTitle().length();
-
-            int loc_idx = GetMenuSession()->GetSessionDbLocaleIndex();
-            if (loc_idx >= 0)
-            {
-                if (QuestLocale const* ql = sObjectMgr.GetQuestLocale(questID))
-                {
-                    if (ql->Title.size() > (size_t)loc_idx && !ql->Title[loc_idx].empty())
-                    {
-                        title = ql->Title[loc_idx].c_str();
-                        titleLen = ql->Title[loc_idx].length();
-                    }
-                }
-            }
-
-            data << uint32(questID);
-            data << uint32(qmi.m_qIcon);
-            data << uint32(pQuest->GetQuestLevel());
-            data.append(title, titleLen + 1);
-        }
+        if (Quest const* pQuest = sObjectMgr.GetQuestTemplate(qmi.m_qId))
+            packet->quests.push_back(WorldPackets::Quest::QuestListEntry(pQuest, qmi.m_qIcon));
     }
-    data.put<uint8>(count_pos, count);
-    GetMenuSession()->SendPacket(&data);
-    //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: Sent SMSG_QUESTGIVER_QUEST_LIST NPC Guid = %s", guid.GetString().c_str());
+    GetMenuSession()->SendPacket(std::move(packet));
 }
 
-void PlayerMenu::SendQuestGiverStatus(uint8 questStatus, ObjectGuid npcGUID)
+void PlayerMenu::SendQuestGiverStatus(uint8 questStatus, ObjectGuid npcGUID) const
 {
-    WorldPacket data(SMSG_QUESTGIVER_STATUS, 12);
-    data << ObjectGuid(npcGUID);
-    data << uint32(questStatus);
-
-    GetMenuSession()->SendPacket(&data);
+    auto packet = std::make_unique<WorldPackets::Quest::QuestGiverStatus>();
+    packet->npcGuid = npcGUID;
+    packet->status = questStatus;
+    GetMenuSession()->SendPacket(std::move(packet));
 }
 
-void PlayerMenu::SendQuestGiverQuestDetails(Quest const* pQuest, ObjectGuid npcGUID, bool ActivateAccept)
+void PlayerMenu::SendQuestGiverQuestDetails(Quest const* pQuest, ObjectGuid npcGUID, bool ActivateAccept) const
 {
-    char const* Title      = pQuest->GetTitle().c_str();
-    size_t titleLen        = pQuest->GetTitle().length();
-    char const* Details    = pQuest->GetDetails().c_str();
-    size_t detailsLen      = pQuest->GetDetails().length();
-    char const* Objectives = pQuest->GetObjectives().c_str();
-    size_t objectivesLen   = pQuest->GetObjectives().length();
-
-    int loc_idx = GetMenuSession()->GetSessionDbLocaleIndex();
-    if (loc_idx >= 0)
-    {
-        if (QuestLocale const* ql = sObjectMgr.GetQuestLocale(pQuest->GetQuestId()))
-        {
-            if (ql->Title.size() > (size_t)loc_idx && !ql->Title[loc_idx].empty())
-            {
-                Title = ql->Title[loc_idx].c_str();
-                titleLen = ql->Title[loc_idx].length();
-            }
-            if (ql->Details.size() > (size_t)loc_idx && !ql->Details[loc_idx].empty())
-            {
-                Details = ql->Details[loc_idx].c_str();
-                detailsLen = ql->Details[loc_idx].length();
-            }
-            if (ql->Objectives.size() > (size_t)loc_idx && !ql->Objectives[loc_idx].empty())
-            {
-                Objectives = ql->Objectives[loc_idx].c_str();
-                objectivesLen = ql->Objectives[loc_idx].length();
-            }
-        }
-    }
-
-    constexpr size_t mainPartSize =
-        sizeof(ObjectGuid) + // npcGUID
-        sizeof(uint32) + // QuestId
-        sizeof(char) + // Title
-        sizeof(char) + // Details
-        sizeof(char) + // Objectives
-        sizeof(uint32) + // ActivateAccept
-        sizeof(uint32) + // RewChoiceItemsCount
-        sizeof(uint32) + // RewItemsCount
-        sizeof(uint32) + // RewOrReqMoney
-        sizeof(uint32) + // RewSpell
-        sizeof(uint32) + // QUEST_EMOTE_COUNT
-        sizeof(uint32) * QUEST_EMOTE_COUNT + // DetailsEmote
-        sizeof(uint32) * QUEST_EMOTE_COUNT; // DetailsEmoteDelay
-
-    constexpr size_t rewChoiceItemsPartSize =
-        sizeof(uint32) + // RewChoiceItemId
-        sizeof(uint32) + // RewChoiceItemCount
-        sizeof(uint32); // DisplayInfoID
-
-    constexpr size_t rewItemsPartSize =
-        sizeof(uint32) + // RewItemId
-        sizeof(uint32) + // RewItemCount
-        sizeof(uint32); // DisplayInfoID
-
-    WorldPacket data(SMSG_QUESTGIVER_QUEST_DETAILS, mainPartSize + titleLen + detailsLen + objectivesLen + 
-        pQuest->GetRewChoiceItemsCount() * rewChoiceItemsPartSize +
-        pQuest->GetRewItemsCount() * rewItemsPartSize);
-
-    data << ObjectGuid(npcGUID);
-    data << uint32(pQuest->GetQuestId());
-    data.append(Title, titleLen + 1);
-    data.append(Details, detailsLen + 1);
-    data.append(Objectives, objectivesLen + 1);
-    data << uint32(ActivateAccept ? 1 : 0);                 // auto finish
-
-    if (pQuest->HasQuestFlag(QUEST_FLAGS_HIDDEN_REWARDS))
-    {
-        data << uint32(0);                                  // Rewarded chosen items hidden
-        data << uint32(0);                                  // Rewarded items hidden
-        data << uint32(0);                                  // Rewarded money hidden
-    }
-    else
-    {
-        ItemPrototype const* IProto;
-
-        auto count = pQuest->GetRewChoiceItemsCount(); // QUEST_REWARD_CHOICES_COUNT
-        data << uint32(count); 
-
-        for (uint32 i = 0; i < count; ++i)
-        {
-            data << uint32(pQuest->RewChoiceItemId[i]);
-            data << uint32(pQuest->RewChoiceItemCount[i]);
-
-            IProto = sObjectMgr.GetItemPrototype(pQuest->RewChoiceItemId[i]);
-
-            if (IProto)
-                data << uint32(IProto->DisplayInfoID);
-            else
-                data << uint32(0x00);
-        }
-
-        count = pQuest->GetRewItemsCount(); // QUEST_REWARDS_COUNT
-        data << uint32(count);
-        
-        for (uint32 i = 0; i < count; ++i)
-        {
-            data << uint32(pQuest->RewItemId[i]);
-            data << uint32(pQuest->RewItemCount[i]);
-
-            IProto = sObjectMgr.GetItemPrototype(pQuest->RewItemId[i]);
-
-            if (IProto)
-                data << uint32(IProto->DisplayInfoID);
-            else
-                data << uint32(0x00);
-        }
-
-        data << uint32(pQuest->GetRewOrReqMoney());
-    }
-
-    data << uint32(pQuest->GetRewSpell());                  // reward spell, this spell will display (icon) (casted if RewSpellCast==0)
-    data << uint32(QUEST_EMOTE_COUNT);
-
-    for (uint32 i = 0; i < QUEST_EMOTE_COUNT; ++i)
-    {
-        data << uint32(pQuest->DetailsEmote[i]);
-        data << uint32(pQuest->DetailsEmoteDelay[i]); // delay between emotes in ms
-    }
-
-    GetMenuSession()->SendPacket(&data);
+    auto packet = std::make_unique<WorldPackets::Quest::QuestGiverQuestDetails>();
+    packet->sessionDbLocaleIndex = GetMenuSession()->GetSessionDbLocaleIndex();
+    packet->npcGuid = npcGUID;
+    packet->quest = pQuest;
+    packet->autoFinish = ActivateAccept; // I have no idea here this is used
+    GetMenuSession()->SendPacket(std::move(packet));
 }
 
-void PlayerMenu::SendQuestGiverOfferReward(Quest const* pQuest, ObjectGuid npcGUID, bool EnableNext)
+void PlayerMenu::SendQuestGiverOfferReward(Quest const* pQuest, ObjectGuid npcGuid, bool EnableNext) const
 {
-    char const* Title = pQuest->GetTitle().c_str();
-    size_t titleLen = pQuest->GetTitle().length();
-    char const* OfferRewardText = pQuest->GetOfferRewardText().c_str();
-    size_t offerRewardLen = pQuest->GetOfferRewardText().length();
-
-    int loc_idx = GetMenuSession()->GetSessionDbLocaleIndex();
-    if (loc_idx >= 0)
-    {
-        if (QuestLocale const* ql = sObjectMgr.GetQuestLocale(pQuest->GetQuestId()))
-        {
-            if (ql->Title.size() > (size_t)loc_idx && !ql->Title[loc_idx].empty())
-            {
-                Title = ql->Title[loc_idx].c_str();
-                titleLen = ql->Title[loc_idx].length();
-            }
-            if (ql->OfferRewardText.size() > (size_t)loc_idx && !ql->OfferRewardText[loc_idx].empty())
-            {
-                OfferRewardText = ql->OfferRewardText[loc_idx].c_str();
-                offerRewardLen = ql->OfferRewardText[loc_idx].length();
-            }
-        }
-    }
-
-    constexpr size_t mainPartSize =
-        sizeof(ObjectGuid) + // npcGUID
-        sizeof(uint32) + // QuestId
-        sizeof(char) + // Title
-        sizeof(char) + // OfferRewardText
-        sizeof(uint32) + // EnableNext
-        sizeof(uint32) + // EmoteCount
-        sizeof(uint32) + // RewChoiceItemsCount
-        sizeof(uint32) + // RewItemsCount
-        sizeof(uint32) + // RewOrReqMoney
-        sizeof(uint32) + // unused
-        sizeof(uint32); // RewSpell
-
-    constexpr size_t emotePartSize =
-        sizeof(uint32) + // OfferRewardEmoteDelay
-        sizeof(uint32); // OfferRewardEmote
-
-    constexpr size_t rewChoiceItemsPartSize =
-        sizeof(uint32) + // RewChoiceItemId
-        sizeof(uint32) + // RewChoiceItemCount
-        sizeof(uint32); // DisplayInfoID
-
-    constexpr size_t rewItemsPartSize =
-        sizeof(uint32) + // RewItemId
-        sizeof(uint32) + // RewItemCount
-        sizeof(uint32); // DisplayInfoID
-
-    uint32 EmoteCount = 0;
-    for (uint32 i : pQuest->OfferRewardEmote)
-    {
-        if (i <= 0)
-            break;
-        ++EmoteCount;
-    }
-
-    WorldPacket data(SMSG_QUESTGIVER_OFFER_REWARD, mainPartSize + titleLen + offerRewardLen + EmoteCount * emotePartSize +
-        pQuest->GetRewChoiceItemsCount() * rewChoiceItemsPartSize +
-        pQuest->GetRewItemsCount() * rewItemsPartSize
-    );
-
-    data << ObjectGuid(npcGUID);
-    data << uint32(pQuest->GetQuestId());
-    data.append(Title, titleLen + 1);
-    data.append(OfferRewardText, offerRewardLen + 1);
-    data << uint32(EnableNext ? 1 : 0);                     // Auto Finish
-
-    data << EmoteCount;                                     // Emote Count
-    for (uint32 i = 0; i < EmoteCount; ++i)
-    {
-        data << uint32(pQuest->OfferRewardEmoteDelay[i]);   // Delay Emote
-        data << uint32(pQuest->OfferRewardEmote[i]);
-    }
-
-    ItemPrototype const* pItem;
-
-    data << uint32(pQuest->GetRewChoiceItemsCount());
-    for (uint32 i = 0; i < pQuest->GetRewChoiceItemsCount(); ++i)
-    {
-        pItem = sObjectMgr.GetItemPrototype(pQuest->RewChoiceItemId[i]);
-
-        data << uint32(pQuest->RewChoiceItemId[i]);
-        data << uint32(pQuest->RewChoiceItemCount[i]);
-
-        if (pItem)
-            data << uint32(pItem->DisplayInfoID);
-        else
-            data << uint32(0x00);
-    }
-
-    data << uint32(pQuest->GetRewItemsCount());
-    for (uint32 i = 0; i < pQuest->GetRewItemsCount(); ++i)
-    {
-        pItem = sObjectMgr.GetItemPrototype(pQuest->RewItemId[i]);
-        data << uint32(pQuest->RewItemId[i]);
-        data << uint32(pQuest->RewItemCount[i]);
-
-        if (pItem)
-            data << uint32(pItem->DisplayInfoID);
-        else
-            data << uint32(0x00);
-    }
-
-    data << uint32(pQuest->GetRewOrReqMoney());
-
-    data << uint32(0);              // unused
-    data << uint32(pQuest->GetRewSpell());                  // reward spell, this spell will display (icon) (casted if RewSpellCast==0)
-    GetMenuSession()->SendPacket(&data);
+    auto packet = std::make_unique<WorldPackets::Quest::QuestGiverOfferReward>();
+    packet->sessionDbLocaleIndex = GetMenuSession()->GetSessionDbLocaleIndex();
+    packet->npcGuid = npcGuid;
+    packet->quest = pQuest;
+    packet->autoFinish = EnableNext; // I have no idea here this is used
+    GetMenuSession()->SendPacket(std::move(packet));
 }
 
-void PlayerMenu::SendQuestGiverRequestItems(Quest const* pQuest, ObjectGuid npcGUID, bool Completable, bool CloseOnCancel)
+void PlayerMenu::SendQuestGiverRequestItems(Quest const* pQuest, ObjectGuid npcGuid, bool isComplete, bool closeOnCancel) const
 {
     // We can always call to RequestItems, but this packet only goes out if there are actually
-    // items.  Otherwise, we'll skip straight to the OfferReward
-
-    char const* Title = pQuest->GetTitle().c_str();
-    size_t titleLen = pQuest->GetTitle().length();
-    char const* RequestItemsText = pQuest->GetRequestItemsText().c_str();
-    size_t requestItemsLen = pQuest->GetRequestItemsText().length();
-
-    int loc_idx = GetMenuSession()->GetSessionDbLocaleIndex();
-    if (loc_idx >= 0)
+    // items. Otherwise, we'll skip straight to the OfferReward
+    if (pQuest->GetRequestItemsText().empty() || ((pQuest->GetReqItemsCount() == 0) && isComplete))
     {
-        if (QuestLocale const* ql = sObjectMgr.GetQuestLocale(pQuest->GetQuestId()))
-        {
-            if (ql->Title.size() > (size_t)loc_idx && !ql->Title[loc_idx].empty())
-            {
-                Title = ql->Title[loc_idx].c_str();
-                titleLen = ql->Title[loc_idx].length();
-            }
-            if (ql->RequestItemsText.size() > (size_t)loc_idx && !ql->RequestItemsText[loc_idx].empty())
-            {
-                RequestItemsText = ql->RequestItemsText[loc_idx].c_str();
-                requestItemsLen = ql->RequestItemsText[loc_idx].length();
-            }
-        }
-    }
-
-    // Quests that don't require items use the RequestItemsText field to store the text
-    // that is shown when you talk to the quest giver while the quest is incomplete.
-    // Therefore the text should not be shown for them when the quest is complete.
-    // For quests that do require items, it is self explanatory.
-    if (!requestItemsLen || ((pQuest->GetReqItemsCount() == 0) && Completable))
-    {
-        SendQuestGiverOfferReward(pQuest, npcGUID, true);
+        // Quests that don't require items use the RequestItemsText field to store the text
+        // that is shown when you talk to the quest giver while the quest is incomplete.
+        // Therefore the text should not be shown for them when the quest is complete.
+        // For quests that do require items, it is self explanatory.
+        SendQuestGiverOfferReward(pQuest, npcGuid, true);
         return;
     }
 
-    constexpr size_t mainPartSize =
-        sizeof(ObjectGuid) + // npcGUID
-        sizeof(uint32) + // QuestId
-        sizeof(char) + // Title
-        sizeof(char) + // RequestItemsText
-        sizeof(uint32) + // emote delay
-        sizeof(uint32) + // emote id
-        sizeof(uint32) + // CloseOnCancel
-        sizeof(uint32) + // RewOrReqMoney
-        sizeof(uint32) + // ReqItemsCount
-        sizeof(uint32) + // unknown
-        sizeof(uint32) + // flags1
-        sizeof(uint32) + // flags2
-        sizeof(uint32); // flags3
-
-    constexpr size_t reqItemsPartSize =
-        sizeof(uint32) + // ReqItemId
-        sizeof(uint32) + // ReqItemCount
-        sizeof(uint32); // DisplayInfoID
-
-    WorldPacket data(SMSG_QUESTGIVER_REQUEST_ITEMS, mainPartSize + titleLen + requestItemsLen + pQuest->GetReqItemsCount() * reqItemsPartSize);
-    data << ObjectGuid(npcGUID);
-    data << uint32(pQuest->GetQuestId());
-    data.append(Title, titleLen + 1);
-    data.append(RequestItemsText, requestItemsLen + 1);
-
-    data << uint32(0x00);                                   // emote delay
-
-    if (Completable)
-        data << pQuest->GetCompleteEmote();                 // emote id
-    else
-        data << pQuest->GetIncompleteEmote();
-
-    // Close Window after cancel
-    if (CloseOnCancel)
-        data << uint32(0x01);                               // auto finish
-    else
-        data << uint32(0x00);
-
-    // Required Money
-    data << uint32(pQuest->GetRewOrReqMoney() < 0 ? -pQuest->GetRewOrReqMoney() : 0);
-
-    data << uint32(pQuest->GetReqItemsCount());
-    ItemPrototype const* pItem;
-    for (int i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; ++i)
-    {
-        if (!pQuest->ReqItemId[i])
-            continue;
-        pItem = sObjectMgr.GetItemPrototype(pQuest->ReqItemId[i]);
-        data << uint32(pQuest->ReqItemId[i]);
-        data << uint32(pQuest->ReqItemCount[i]);
-
-        if (pItem)
-            data << uint32(pItem->DisplayInfoID);
-        else
-            data << uint32(0);
-    }
-
-    data << uint32(0x02);
-
-    if (!Completable)                                       // Completable = flags1 && flags2 && flags3 && flags4
-        data << uint32(0x00);                               // flags1
-    else
-        data << uint32(0x03);
-
-    data << uint32(0x04);                                   // flags2
-    data << uint32(0x08);                                   // flags3
-    //data << uint32(0x10);                                 // [-ZERO] flags4
-
-    GetMenuSession()->SendPacket(&data);
+    auto packet = std::make_unique<WorldPackets::Quest::QuestGiverRequestItems>();
+    packet->sessionDbLocaleIndex = GetMenuSession()->GetSessionDbLocaleIndex();
+    packet->npcGuid = npcGuid;
+    packet->quest = pQuest;
+    packet->isComplete = isComplete;
+    packet->closeOnCancel = closeOnCancel;
+    GetMenuSession()->SendPacket(std::move(packet));
 }

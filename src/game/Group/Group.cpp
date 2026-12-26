@@ -33,26 +33,28 @@
 #include "BattleGround.h"
 #include "MapManager.h"
 #include "MapPersistentStateMgr.h"
-#include "Util.h"
 #include "LootMgr.h"
 #include "LFGMgr.h"
 #include "LFGQueue.h"
 #include "UpdateMask.h"
+#include "Utilities/Random.h"
 
 #include <array>
 
+
 GroupMemberStatus GetGroupMemberStatus(Player const* member = nullptr)
 {
-    uint8 flags = MEMBER_STATUS_OFFLINE;
+    uint8 flags = 0;
     if (member && !member->GetSession()->PlayerLogout())
     {
         flags |= MEMBER_STATUS_ONLINE;
         if (member->IsPvP())
             flags |= MEMBER_STATUS_PVP;
-        if (member->IsDead())
-            flags |= MEMBER_STATUS_DEAD;
+        // a released member keeps the corpse death state, but it is a ghost, not dead
         if (member->HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_GHOST))
             flags |= MEMBER_STATUS_GHOST;
+        else if (member->IsDead())
+            flags |= MEMBER_STATUS_DEAD;
         if (member->IsFFAPvP())
             flags |= MEMBER_STATUS_PVP_FFA;
         if (member->IsAFK())
@@ -60,6 +62,7 @@ GroupMemberStatus GetGroupMemberStatus(Player const* member = nullptr)
         if (member->IsDND())
             flags |= MEMBER_STATUS_DND;
     }
+
     return GroupMemberStatus(flags);
 }
 
@@ -79,7 +82,7 @@ void Roll::targetObjectBuildLink()
 //============== Group ==============================
 //===================================================
 
-Group::Group() : m_Id(0), m_leaderLastOnline(0), m_groupType(GROUPTYPE_NORMAL), 
+Group::Group() : m_Id(0), m_leaderLastOnline(0), m_groupType(GROUPTYPE_NORMAL),
                  m_bgGroup(nullptr), m_lootMethod(FREE_FOR_ALL), m_lootThreshold(ITEM_QUALITY_UNCOMMON),
                  m_subGroupsCounts(nullptr), m_groupTeam(TEAM_NONE), m_LFGAreaId(0)
 {
@@ -376,7 +379,6 @@ bool Group::AddMember(ObjectGuid guid, char const* name, uint8 joinMethod)
         {
             // Broadcast new player group member fields to rest of the group
             UpdateData groupData;
-            WorldPacket groupDataPacket;
 
             // Broadcast group members' fields to player
             for (GroupReference* itr = GetFirstMember(); itr != nullptr; itr = itr->next())
@@ -404,23 +406,15 @@ bool Group::AddMember(ObjectGuid guid, char const* name, uint8 joinMethod)
                         {
                             UpdateData newData;
                             player->BuildValuesUpdateBlockForPlayer(newData, updateMask, member);
-
                             if (newData.HasData())
-                            {
-                                WorldPacket newDataPacket;
-                                newData.BuildPacket(&newDataPacket);
-                                member->SendDirectMessage(&newDataPacket);
-                            }
+                                newData.Send(member->GetSession());
                         }
                     }
                 }
             }
 
             if (groupData.HasData())
-            {
-                groupData.BuildPacket(&groupDataPacket);
-                player->SendDirectMessage(&groupDataPacket);
-            }
+                groupData.Send(player->GetSession());
         }
 
         if (IsInLFG())
@@ -454,18 +448,21 @@ uint32 Group::RemoveMember(ObjectGuid guid, uint8 removeMethod)
                 }, 1);
             }
 
-            WorldPacket data;
-
             if (removeMethod == GROUP_KICK)
             {
-                data.Initialize(SMSG_GROUP_UNINVITE, 0);
-                player->GetSession()->SendPacket(&data);
+                player->GetSession()->SendPacket(std::make_unique<WorldPackets::Group::GroupUninviteNotification>());
 
                 if (IsInLFG())
                 {
-                    data.Initialize(SMSG_MEETINGSTONE_SETQUEUE, 5);
-                    data << 0 << uint8(MEETINGSTONE_STATUS_PARTY_MEMBER_REMOVED_PARTY_REMOVED);
-                    BroadcastPacket(&data, true);
+                    auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneSetQueue>();
+                    packet->areaId = 0;
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
+                    packet->idempotencyToken = 0;
+#else
+                    packet->status = MEETINGSTONE_STATUS_PARTY_MEMBER_REMOVED_PARTY_REMOVED;
+#endif
+                    BroadcastPacket(std::move(packet), true);
+
                     leftGroup = true;
                     sWorld.GetLFGQueue().GetMessager().AddMessage([groupId = GetId()](LFGQueue* queue)
                     {
@@ -485,9 +482,14 @@ uint32 Group::RemoveMember(ObjectGuid guid, uint8 removeMethod)
 
                 if (!leaderChanged)
                 {
-                    data.Initialize(SMSG_MEETINGSTONE_SETQUEUE, 5);
-                    data << m_LFGAreaId << uint8(MEETINGSTONE_STATUS_PARTY_MEMBER_LEFT_LFG);
-                    BroadcastPacket(&data, true);
+                    auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneSetQueue>();
+                    packet->areaId = m_LFGAreaId;
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
+                    packet->idempotencyToken = 0;
+#else
+                    packet->status = MEETINGSTONE_STATUS_PARTY_MEMBER_LEFT_LFG;
+#endif
+                    BroadcastPacket(std::move(packet), true);
                 }
             }
 
@@ -495,11 +497,7 @@ uint32 Group::RemoveMember(ObjectGuid guid, uint8 removeMethod)
             if (Group* group = player->GetGroup())
                 group->SendUpdate();
             else
-            {
-                data.Initialize(SMSG_GROUP_LIST, 24);
-                data << uint64(0) << uint64(0) << uint64(0);
-                player->GetSession()->SendPacket(&data);
-            }
+                player->GetSession()->SendPacket(std::make_unique<WorldPackets::Group::GroupList>()); // default packet = not in group
 
             _homebindIfInstance(player);
         }
@@ -508,9 +506,9 @@ uint32 Group::RemoveMember(ObjectGuid guid, uint8 removeMethod)
         {
             leftGroup = true;
 
-            WorldPacket data(SMSG_GROUP_SET_LEADER, (m_leaderName.size() + 1));
-            data << m_leaderName;
-            BroadcastPacket(&data, true);
+            auto packet = std::make_unique<WorldPackets::Group::GroupSetLeaderNotification>();
+            packet->leaderName = m_leaderName;
+            BroadcastPacket(std::move(packet), true);
 
             sWorld.GetLFGQueue().GetMessager().AddMessage([groupId = GetId()](LFGQueue* queue)
             {
@@ -538,9 +536,9 @@ void Group::ChangeLeader(ObjectGuid guid)
 
     _setLeader(guid);
 
-    WorldPacket data(SMSG_GROUP_SET_LEADER, slot->name.size() + 1);
-    data << slot->name;
-    BroadcastPacket(&data, true);
+    auto packet = std::make_unique<WorldPackets::Group::GroupSetLeaderNotification>();
+    packet->leaderName = slot->name;
+    BroadcastPacket(std::move(packet), true);
     SendUpdate();
 }
 
@@ -577,21 +575,15 @@ void Group::Disband(bool hideDestroy, ObjectGuid initiator)
             }, 1);
         }
 
-        WorldPacket data;
         if (!hideDestroy)
-        {
-            data.Initialize(SMSG_GROUP_DESTROYED, 0);
-            player->GetSession()->SendPacket(&data);
-        }
+            player->GetSession()->SendPacket(std::make_unique<WorldPackets::Group::GroupDestroyed>());
 
         //we already removed player from group and in player->GetGroup() is his original group, send update
         if (Group* group = player->GetGroup())
             group->SendUpdate();
         else
         {
-            data.Initialize(SMSG_GROUP_LIST, 24);
-            data << uint64(0) << uint64(0) << uint64(0);
-            player->GetSession()->SendPacket(&data);
+            player->GetSession()->SendPacket(std::make_unique<WorldPackets::Group::GroupList>()); // default packet = not in group
 
             if (IsInLFG())
                 player->GetSession()->SendMeetingstoneSetqueue(0, MEETINGSTONE_STATUS_NONE);
@@ -756,13 +748,17 @@ bool Group::FillPremadeLFG(ObjectGuid const& plrGuid, Classes playerClass, LfgRo
 
 void Group::SendLootStartRoll(uint32 CountDown, Roll const& r)
 {
-    WorldPacket data(SMSG_LOOT_START_ROLL, (8 + 4 + 4 + 4 + 4 + 4));
-    data << r.lootedTargetGUID;                             // creature guid what we're looting
-    data << uint32(r.itemSlot);                             // item slot in loot
-    data << uint32(r.itemid);                               // the itemEntryId for the item that shall be rolled for
-    data << uint32(0);                                      // randomSuffix - not used ?
-    data << uint32(r.itemRandomPropId);                     // item random property ID
-    data << uint32(CountDown);                              // the countdown time to choose "need" or "greed"
+    auto packet = std::make_unique<WorldPackets::Loot::LootStartRoll>();
+    packet->lootedTargetGuid = r.lootedTargetGUID;
+    packet->itemSlot = r.itemSlot;
+    packet->itemEntryId = r.itemid;
+    packet->randomSuffix = 0;
+    packet->itemRandomPropId = r.itemRandomPropId;
+    packet->countdownTime = CountDown;
+
+    // TODO Use broadcaster which does the binary conversion automatically
+    WorldPacket data;
+    packet->WritePacket(data);
 
     for (const auto& itr : r.playerVote)
     {
@@ -779,15 +775,19 @@ void Group::SendLootStartRoll(uint32 CountDown, Roll const& r)
 
 void Group::SendLootRoll(ObjectGuid const& targetGuid, uint8 rollNumber, uint8 rollType, Roll const& r)
 {
-    WorldPacket data(SMSG_LOOT_ROLL, (8 + 4 + 8 + 4 + 4 + 4 + 1 + 1));
-    data << r.lootedTargetGUID;                             // creature guid that we're looting
-    data << uint32(r.itemSlot);
-    data << targetGuid;                                     // player guid
-    data << uint32(r.itemid);                               // the itemEntryId for the item that shall be rolled for
-    data << uint32(0);                                      // randomSuffix - not used?
-    data << uint32(r.itemRandomPropId);                     // Item random property ID
-    data << uint8(rollNumber);                              // 0: "Need for: [item name]" > 127: "you passed on: [item name]"      Roll number
-    data << uint8(rollType);                                // 0: "Need for: [item name]" 0: "You have selected need for [item name] 1: need roll 2: greed roll
+    auto packet = std::make_unique<WorldPackets::Loot::LootRollResponse>();
+    packet->lootedTargetGuid = r.lootedTargetGUID;
+    packet->itemSlot = r.itemSlot;
+    packet->rollerGuid = targetGuid;
+    packet->itemEntryId = r.itemid;
+    packet->randomSuffix = 0;
+    packet->itemRandomPropId = r.itemRandomPropId;
+    packet->rollNumber = rollNumber;
+    packet->rollType = rollType;
+
+    // TODO Use broadcaster which does the binary conversion automatically
+    WorldPacket data;
+    packet->WritePacket(data);
 
     for (const auto& itr : r.playerVote)
     {
@@ -802,15 +802,19 @@ void Group::SendLootRoll(ObjectGuid const& targetGuid, uint8 rollNumber, uint8 r
 
 void Group::SendLootRollWon(ObjectGuid const& targetGuid, uint8 rollNumber, RollVote rollType, Roll const& r)
 {
-    WorldPacket data(SMSG_LOOT_ROLL_WON, (8 + 4 + 4 + 4 + 4 + 8 + 1 + 1));
-    data << r.lootedTargetGUID;                             // creature guid what we're looting
-    data << uint32(r.itemSlot);                             // item slot in loot
-    data << uint32(r.itemid);                               // the itemEntryId for the item that shall be rolled for
-    data << uint32(0);                                      // randomSuffix - not used ?
-    data << uint32(r.itemRandomPropId);                     // Item random property
-    data << targetGuid;                                     // guid of the player who won.
-    data << uint8(rollNumber);                              // rollnumber related to SMSG_LOOT_ROLL
-    data << uint8(rollType);                                // Rolltype related to SMSG_LOOT_ROLL
+    auto packet = std::make_unique<WorldPackets::Loot::LootRollWon>();
+    packet->lootedTargetGuid = r.lootedTargetGUID;
+    packet->itemSlot = r.itemSlot;
+    packet->itemEntryId = r.itemid;
+    packet->randomSuffix = 0;
+    packet->itemRandomPropId = r.itemRandomPropId;
+    packet->winnerGuid = targetGuid;
+    packet->rollNumber = rollNumber;
+    packet->rollType = uint8(rollType);
+
+    // TODO Use broadcaster which does the binary conversion automatically
+    WorldPacket data;
+    packet->WritePacket(data);
 
     for (const auto& itr : r.playerVote)
     {
@@ -825,12 +829,16 @@ void Group::SendLootRollWon(ObjectGuid const& targetGuid, uint8 rollNumber, Roll
 
 void Group::SendLootAllPassed(Roll const& r)
 {
-    WorldPacket data(SMSG_LOOT_ALL_PASSED, (8 + 4 + 4 + 4 + 4));
-    data << r.lootedTargetGUID;                             // creature guid what we're looting
-    data << uint32(r.itemSlot);                             // item slot in loot
-    data << uint32(r.itemid);                               // The itemEntryId for the item that shall be rolled for
-    data << uint32(r.itemRandomPropId);                     // Item random property ID
-    data << uint32(0);                                      // Item random suffix ID - not used ?
+    auto packet = std::make_unique<WorldPackets::Loot::LootAllPassed>();
+    packet->lootedTargetGuid = r.lootedTargetGUID;
+    packet->itemSlot = r.itemSlot;
+    packet->itemEntryId = r.itemid;
+    packet->itemRandomPropId = r.itemRandomPropId;
+    packet->randomSuffixId = 0;
+
+    // TODO Use broadcaster which does the binary conversion automatically
+    WorldPacket data;
+    packet->WritePacket(data);
 
     for (const auto& itr : r.playerVote)
     {
@@ -900,10 +908,8 @@ void Group::MasterLoot(Creature* creature, Loot* loot, Player* player)
             i.is_underthreshold = 1;
     }
 
-    uint32 playerCount = 0;
-
-    WorldPacket data(SMSG_LOOT_MASTER_LIST, 330);
-    data << uint8(0);
+    auto packet = std::make_unique<WorldPackets::Group::LootMasterList>();
+    packet->eligibleLooters.reserve(GetMembersCount());
 
     for (GroupReference* itr = GetFirstMember(); itr != nullptr; itr = itr->next())
     {
@@ -913,13 +919,11 @@ void Group::MasterLoot(Creature* creature, Loot* loot, Player* player)
 
         if (looter->IsWithinLootXPDist(creature) && loot->IsAllowedLooter(looter->GetObjectGuid(), false))
         {
-            data << looter->GetObjectGuid();
-            ++playerCount;
+            packet->eligibleLooters.push_back(looter->GetObjectGuid());
         }
     }
 
-    data.put<uint8>(0, playerCount);
-    player->GetSession()->SendPacket(&data);
+    player->GetSession()->SendPacket(std::move(packet));
 }
 
 bool Group::CountRollVote(Player* player, ObjectGuid const& lootedTarget, uint32 itemSlot, RollVote vote)
@@ -944,6 +948,9 @@ bool Group::CountRollVote(ObjectGuid const& playerGUID, Rolls::iterator& rollI, 
     // this condition means that player joins to the party after roll begins
     if (itr == roll->playerVote.end())
         return true;                                        // result used for need iterator ++, so avoid for end of list
+
+    if (itr->second != ROLL_NOT_EMITED_YET)
+        return false;   // player already rolled for this loot!
 
     if (Loot* pLoot = roll->getLoot())
         if (pLoot->items.empty())
@@ -1057,15 +1064,15 @@ void Group::SendLootStartRollsForPlayer(Player* pPlayer)
             if (!countDown)
                 continue;
 
-            WorldPacket data(SMSG_LOOT_START_ROLL, (8 + 4 + 4 + 4 + 4 + 4));
-            data << roll->lootedTargetGUID;                   // creature guid what we're looting
-            data << uint32(roll->itemSlot);                   // item slot in loot
-            data << uint32(roll->itemid);                     // the itemEntryId for the item that shall be rolled for
-            data << uint32(0);                                // randomSuffix - not used ?
-            data << uint32(roll->itemRandomPropId);           // item random property ID
-            data << uint32(countDown);                        // the countdown time to choose "need" or "greed"
+            auto packet = std::make_unique<WorldPackets::Loot::LootStartRoll>();
+            packet->lootedTargetGuid = roll->lootedTargetGUID;
+            packet->itemSlot = roll->itemSlot;
+            packet->itemEntryId = roll->itemid;
+            packet->randomSuffix = 0;
+            packet->itemRandomPropId = roll->itemRandomPropId;
+            packet->countdownTime = countDown;
 
-            pPlayer->GetSession()->SendPacket(&data);
+            pPlayer->GetSession()->SendPacket(std::move(packet));
         }
     }
 }
@@ -1105,12 +1112,14 @@ void Group::CountSingleLooterRoll(Roll* roll)
                 player->GetShortDescription().c_str(), item->count, item->itemid, roll->lootedTargetGUID.GetString().c_str());
             if (Item* newItem = player->StoreNewItem(dest, roll->itemid, true, item->randomPropertyId))
                 player->OnReceivedItem(newItem);
+            if (roll->getLoot()->isLooted())
+                player->GetSession()->DoLootRelease(roll->getLoot()->GetLootTarget()->GetObjectGuid());
         }
         else
         {
             item->is_blocked = false;
             item->lootOwner = playerGuid;
-            player->SendEquipError(msg, nullptr, nullptr, roll->itemid);
+            player->SendEquipError(msg, nullptr, nullptr, 0, roll->itemid);
         }
     }
 
@@ -1166,12 +1175,14 @@ void Group::CountTheRoll(Rolls::iterator& rollI)
                              player->GetShortDescription().c_str(), item->count, item->itemid, roll->lootedTargetGUID.GetString().c_str());
                     if (Item* newItem = player->StoreNewItem(dest, roll->itemid, true, item->randomPropertyId))
                         player->OnReceivedItem(newItem);
+                    if (roll->getLoot()->isLooted())
+                        player->GetSession()->DoLootRelease(roll->getLoot()->GetLootTarget()->GetObjectGuid());
                 }
                 else
                 {
                     item->is_blocked = false;
                     item->lootOwner = maxguid;
-                    player->SendEquipError(msg, nullptr, nullptr, roll->itemid);
+                    player->SendEquipError(msg, nullptr, nullptr, 0, roll->itemid);
                 }
             }
             else
@@ -1217,11 +1228,13 @@ void Group::CountTheRoll(Rolls::iterator& rollI)
                              player->GetShortDescription().c_str(), item->count, item->itemid, roll->lootedTargetGUID.GetString().c_str());
                     if (Item* newItem = player->StoreNewItem(dest, roll->itemid, true, item->randomPropertyId))
                         player->OnReceivedItem(newItem);
+                    if (roll->getLoot()->isLooted())
+                        player->GetSession()->DoLootRelease(roll->getLoot()->GetLootTarget()->GetObjectGuid());
                 }
                 else
                 {
                     item->is_blocked = false;
-                    player->SendEquipError(msg, nullptr, nullptr, roll->itemid);
+                    player->SendEquipError(msg, nullptr, nullptr, 0, roll->itemid);
                 }
             }
         }
@@ -1250,11 +1263,10 @@ void Group::SetTargetIcon(uint8 id, ObjectGuid targetGuid)
     m_targetIcons[id] = targetGuid;
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
-    WorldPacket data(MSG_RAID_TARGET_UPDATE, (1 + 1 + 8));
-    data << uint8(0); // 1 - full icon list, 0 - delta update
-    data << uint8(id);
-    data << targetGuid;
-    BroadcastPacket(&data, true);
+    auto deltaPacket = std::make_unique<WorldPackets::Group::RaidTargetUpdateDelta>();
+    deltaPacket->iconId = id;
+    deltaPacket->targetGuid = targetGuid;
+    BroadcastPacket(std::move(deltaPacket), true);
 #endif
 }
 
@@ -1314,44 +1326,78 @@ void Group::SendTargetIconList(WorldSession* session)
     if (!session)
         return;
 
-    WorldPacket data(MSG_RAID_TARGET_UPDATE, (1 + TARGET_ICON_COUNT * 9));
-    data << uint8(1); // 1 - full icon list, 0 - delta update
+    if (auto packet = BuildTargetIconList())
+        session->SendPacket(std::move(packet));
+#endif
+}
 
+std::unique_ptr<ServerPacket> Group::BuildTargetIconList()
+{
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+    std::unique_ptr<WorldPackets::Group::RaidTargetUpdateAll> packet;
     for (int i = 0; i < TARGET_ICON_COUNT; ++i)
     {
         if (!m_targetIcons[i])
             continue;
 
-        data << uint8(i);
-        data << m_targetIcons[i];
+        if (!packet)
+            packet = std::make_unique<WorldPackets::Group::RaidTargetUpdateAll>();
+
+        WorldPackets::Group::RaidTargetUpdateAll::IconEntry entry;
+        entry.iconId = i;
+        entry.targetGuid = m_targetIcons[i];
+        packet->icons.push_back(entry);
+    }
+    return packet;
+#else
+    return nullptr;
+#endif
+}
+
+std::unique_ptr<ServerPacket> Group::BuildUpdate(member_citerator self)
+{
+    auto packet = std::make_unique<WorldPackets::Group::GroupList>();
+    packet->groupType = m_groupType;                              // group type
+    packet->ownGroupAndAssistantFlag = uint8(self->group | (self->assistant ? 0x80 : 0)); // own flags (groupid | (assistant?0x80:0))
+
+    packet->members.reserve(m_memberSlots.size());
+    for (const auto& itr : m_memberSlots)
+    {
+        if (self->guid == itr.guid)
+            continue;
+
+        WorldPackets::Group::GroupList::Member member;
+        member.name = itr.name;
+        member.guid = itr.guid;
+        member.onlineStatus = GetGroupMemberStatus(sObjectMgr.GetPlayer(itr.guid));
+        member.groupAndAssistantFlag = uint8(itr.group | (itr.assistant ? 0x80 : 0));
+        packet->members.push_back(std::move(member));
     }
 
-    session->SendPacket(&data);
+    packet->leaderGuid = m_leaderGuid;
+    if (!packet->members.empty())
+    {
+        packet->lootMethod = m_lootMethod;
+        if (GetLootMethod() == MASTER_LOOT)
+            packet->looterGuid = m_looterGuid;
+        packet->lootThreshold = m_lootThreshold;
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+        packet->dungeonDifficulty = 0;
 #endif
+    }
+
+    return packet;
 }
 
 void Group::SendUpdate()
 {
     // sending full group list update clears marked targets when not in a raid, so we need to resend them
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
-    std::unique_ptr<WorldPacket> markedTargets;
+    WorldPacket markedTargets;
     if (!isRaidGroup())
-    {
-        for (int i = 0; i < TARGET_ICON_COUNT; ++i)
-        {
-            if (!m_targetIcons[i])
-                continue;
-
-            if (!markedTargets)
-            {
-                markedTargets = std::make_unique<WorldPacket>(MSG_RAID_TARGET_UPDATE, (1 + TARGET_ICON_COUNT * 9));
-                *markedTargets << uint8(1); // 1 - full icon list, 0 - delta update
-            }
-                
-            *markedTargets << uint8(i);
-            *markedTargets << m_targetIcons[i];
-        }
-    }
+        if (auto packet = BuildTargetIconList())
+            packet->WritePacket(markedTargets);
 #endif
 
     for (member_citerator citr = m_memberSlots.begin(); citr != m_memberSlots.end(); ++citr)
@@ -1360,46 +1406,11 @@ void Group::SendUpdate()
         if (!player || player->GetGroup() != this)
             continue;
 
-        // guess size
-        WorldPacket data(SMSG_GROUP_LIST, (1 + 1 + 1 + 4 + GetMembersCount() * 20) + 8 + 1 + 8 + 1);
-        data << (uint8)m_groupType;                         // group type
-        data << (uint8)(citr->group | (citr->assistant ? 0x80 : 0)); // own flags (groupid | (assistant?0x80:0))
-
-        uint32 count = 0;
-        size_t countPos = data.wpos();
-        data << uint32(0);
-        for (const auto& itr : m_memberSlots)
-        {
-            if (citr->guid == itr.guid)
-                continue;
-
-            data << itr.name;
-            data << itr.guid;
-            data << uint8(GetGroupMemberStatus(sObjectMgr.GetPlayer(itr.guid)));
-            data << (uint8)(itr.group | (itr.assistant ? 0x80 : 0));
-            count++;
-        }
-        data.put<uint32>(countPos, count);
-
-        data << m_leaderGuid;                               // leader guid
-        if (count)
-        {
-            data << uint8(m_lootMethod);                    // loot method
-            if (GetLootMethod() == MASTER_LOOT)
-                data << m_looterGuid;                       // looter guid
-            else
-                data << uint64(0);
-            data << uint8(m_lootThreshold);                 // loot threshold
+        player->GetSession()->SendPacket(BuildUpdate(citr));
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
-            data << uint8(0);                               // dungeon difficulty
-#endif
-        }
-        player->GetSession()->SendPacket(&data);
-
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
-        if (markedTargets)
-            player->GetSession()->SendPacket(markedTargets.get());
+        if (!markedTargets.empty())
+            player->GetSession()->SendPacket(&markedTargets);
 #endif
     }
 }
@@ -1413,7 +1424,7 @@ void Group::UpdatePlayerOutOfRange(Player* pPlayer)
         return;
 
     WorldPacket data;
-    pPlayer->GetSession()->BuildPartyMemberStatsChangedPacket(pPlayer, &data);
+    pPlayer->GetSession()->BuildPartyMemberStatsChangedPacket(pPlayer)->WritePacket(data);
 
     for (GroupReference* itr = GetFirstMember(); itr != nullptr; itr = itr->next())
         if (Player* player = itr->getSource())
@@ -1426,17 +1437,24 @@ void Group::UpdatePlayerOnlineStatus(Player* player, bool online /*= true*/)
     if (!player)
         return;
     ObjectGuid const guid = player->GetObjectGuid();
-    if (!IsMember(guid))
+    member_citerator mslot = _getMemberCSlot(guid);
+    if (mslot == m_memberSlots.end())
         return;
 
-    SendUpdate();
     if (online)
     {
+        player->GetSession()->SendPacket(BuildUpdate(mslot));
+        SendTargetIconList(player->GetSession());
         player->SetGroupUpdateFlag(GROUP_UPDATE_FULL);
-        UpdatePlayerOutOfRange(player);
     }
-    else if (IsLeader(guid))
-        m_leaderLastOnline = time(nullptr);
+    else
+    {
+        player->SetGroupUpdateFlag(GROUP_UPDATE_FLAG_STATUS);
+        if (IsLeader(guid))
+            m_leaderLastOnline = time(nullptr);
+    }
+
+    UpdatePlayerOutOfRange(player);
 }
 
 void Group::UpdateOfflineLeader(time_t time, uint32 delay)
@@ -1465,7 +1483,15 @@ void Group::UpdateOfflineLeader(time_t time, uint32 delay)
     _chooseLeader(true);
 }
 
-void Group::BroadcastPacket(WorldPacket* packet, bool ignorePlayersInBGRaid, int group, ObjectGuid ignore)
+void Group::BroadcastPacket(std::unique_ptr<ServerPacket> packet, bool ignorePlayersInBGRaid, int raidSubGroup, ObjectGuid ignore)
+{
+    // TODO Use broadcaster/scheduler which does the binary conversion automatically
+    WorldPacket data;
+    packet->WritePacket(data);
+    BroadcastPacket(&data, ignorePlayersInBGRaid, raidSubGroup, ignore);
+}
+
+void Group::BroadcastPacket(WorldPacket* packet, bool ignorePlayersInBGRaid, int raidSubGroup, ObjectGuid ignore)
 {
     for (GroupReference* itr = GetFirstMember(); itr != nullptr; itr = itr->next())
     {
@@ -1473,7 +1499,7 @@ void Group::BroadcastPacket(WorldPacket* packet, bool ignorePlayersInBGRaid, int
         if (!pl || (ignore && pl->GetObjectGuid() == ignore) || (ignorePlayersInBGRaid && pl->GetGroup() != this))
             continue;
 
-        if (group == -1 || itr->getSubGroup() == group)
+        if (raidSubGroup == -1 || itr->getSubGroup() == raidSubGroup)
             pl->GetSession()->SendPacket(packet);
     }
 }

@@ -43,7 +43,10 @@ void HomeMovementGenerator<Creature>::_setTargetLocation(Creature & owner)
 
     if (!owner.HasStaticFlag(CREATURE_STATIC_FLAG_SESSILE))
     {
-        float x, y, z, o;
+        float x = 0.0f;
+        float y = 0.0f;
+        float z = 0.0f;
+        float o = 0.0f;
         bool setFacing = false;
         // at apply we can select more nice return points base at current movegen
         if (owner.GetMotionMaster()->empty() || !owner.GetMotionMaster()->top()->GetResetPosition(owner, x, y, z))
@@ -56,7 +59,7 @@ void HomeMovementGenerator<Creature>::_setTargetLocation(Creature & owner)
         path.calculate(x, y, z, true);
         if (path.getPathType() & PATHFIND_NORMAL)
         {
-            Movement::MoveSplineInit init(owner, "HomeMovementGenerator");
+            Movement::MoveSplineInit init(owner, "HomeMovementGenerator<Creature>::_setTargetLocation");
 
             if (setFacing)
                 init.SetFacing(o);
@@ -68,7 +71,7 @@ void HomeMovementGenerator<Creature>::_setTargetLocation(Creature & owner)
         else // too far away or no path
             owner.NearTeleportTo(x, y, z, setFacing ? o : owner.GetOrientation());
     }
-    
+
     arrived = false;
 
     owner.ClearUnitState(UNIT_STATE_ALL_DYN_STATES);
@@ -87,7 +90,7 @@ void HomeMovementGenerator<Creature>::Finalize(Creature& owner)
         if (owner.GetTemporaryFactionFlags() & TEMPFACTION_RESTORE_REACH_HOME)
             owner.ClearTemporaryFaction();
 
-        owner.SetWalk(!owner.HasUnitState(UNIT_STATE_RUNNING) && !owner.IsLevitating(), false);
+        owner.SetWalk(!owner.HasUnitState(UNIT_STATE_RUNNING), false);
         owner.LoadCreatureAddon(true);
         owner.AI()->JustReachedHome();
     }

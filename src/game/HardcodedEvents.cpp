@@ -5,13 +5,16 @@
 #include "HardcodedEvents.h"
 #include "World.h"
 #include "MapManager.h"
+#include "WaypointManager.h"
+#include "Chat.h"
+#include "GridSearchers.h"
 #include "world/scourge_invasion.h"
 #include "world/world_event_wareffort.h"
-#include "GridSearchers.h"
+#include "Utilities/Random.h"
+
 #include <chrono>
 #include <random>
 #include <limits>
-#include "WaypointManager.h"
 
 /*
  * Elemental Invasion
@@ -113,7 +116,7 @@ void ElementalInvasion::StartLocalBoss(uint8 index, uint32 stage, uint8 delay)
     // Similarly, if the boss is dead but we're delaying the despawn, start the
     // event. Must do this or the next time the event is triggered the boss will
     // be spawned dead
-    if (((stage == STAGE_BOSS_DOWN && delay > 0) || stage == STAGE_BOSS) && 
+    if (((stage == STAGE_BOSS_DOWN && delay > 0) || stage == STAGE_BOSS) &&
             !sGameEventMgr.IsActiveEvent(InvasionData[index].eventBoss))
         sGameEventMgr.StartEvent(InvasionData[index].eventBoss, true);
 }
@@ -174,8 +177,10 @@ void DragonsOfNightmare::Update()
     {
         // Event is active, dragons exist in the world
         uint32 alive = 0;
+
         // Update respawn time to max time value if the dragon is dead, get current alive count
-        GetAliveCountAndUpdateRespawnTime(dragonGUIDs, alive, std::numeric_limits<time_t>::max());
+        if (!GetAliveCountAndUpdateRespawnTime(dragonGUIDs, alive, std::numeric_limits<time_t>::max()))
+            return;
 
         // If any dragons are still alive, do not pass go. We'll update once they are all dead
         if (alive)
@@ -248,8 +253,9 @@ void DragonsOfNightmare::CheckSingleVariable(uint32 idx, uint32& value)
     }
 }
 
-void DragonsOfNightmare::GetAliveCountAndUpdateRespawnTime(std::vector<ObjectGuid> const& dragons, uint32& alive, time_t respawnTime)
+bool DragonsOfNightmare::GetAliveCountAndUpdateRespawnTime(std::vector<ObjectGuid> const& dragons, uint32& alive, time_t respawnTime)
 {
+    bool allFound = true;
     for (auto const& guid : dragons)
     {
         auto cData = sObjectMgr.GetCreatureData(guid.GetCounter());
@@ -257,6 +263,7 @@ void DragonsOfNightmare::GetAliveCountAndUpdateRespawnTime(std::vector<ObjectGui
         if (!cData)
         {
             sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "GameEventMgr: [Dragons of Nightmare] creature data %u not found!", guid.GetCounter());
+            allFound = false;
             continue;
         }
 
@@ -268,6 +275,7 @@ void DragonsOfNightmare::GetAliveCountAndUpdateRespawnTime(std::vector<ObjectGui
         if (!map)
         {
             sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "GameEventMgr: [Dragons of Nightmare] instance %u of map %u not found!", instanceId, cData->position.mapId);
+            allFound = false;
             continue;
         }
 
@@ -276,6 +284,7 @@ void DragonsOfNightmare::GetAliveCountAndUpdateRespawnTime(std::vector<ObjectGui
         if (!pCreature)
         {
             sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "GameEventMgr: [Dragons of Nightmare] creature %u not found!", guid.GetCounter());
+            allFound = false;
             continue;
         }
 
@@ -284,10 +293,12 @@ void DragonsOfNightmare::GetAliveCountAndUpdateRespawnTime(std::vector<ObjectGui
         else
             ++alive;
     }
+    return allFound;
 }
 
 bool DragonsOfNightmare::LoadDragons(std::vector<ObjectGuid>& dragonGUIDs)
 {
+    bool allFound = true;
     for (uint32 entry : NightmareDragons)
     {
         // lookup the dragon
@@ -296,13 +307,14 @@ bool DragonsOfNightmare::LoadDragons(std::vector<ObjectGuid>& dragonGUIDs)
         if (dCreatureGuid.IsEmpty())
         {
             sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "GameEventMgr: [Dragons of Nightmare] creature %u not found in world!", entry);
-            return false;
+            allFound = false;
+            continue;
         }
 
         dragonGUIDs.push_back(dCreatureGuid);
     }
 
-    return true;
+    return allFound;
 }
 
 //void DragonsOfNightmare::GetAliveCount(std::vector<ObjectGuid> dragonGUIDs, uint32& alive)
@@ -500,6 +512,7 @@ ScourgeInvasionEvent::ScourgeInvasionEvent()
     invasion6Loaded(false)
 {
     memset(&previousRemainingCounts[0], -1, sizeof(int) * 6);
+    previousVictories = -1;
 
     // At start up VARIABLE_SI_LATEST_ATTACK_ZONE
     sObjectMgr.InitSavedVariable(VARIABLE_TANARIS_ATTACK_TIME, time(nullptr));
@@ -527,7 +540,7 @@ ScourgeInvasionEvent::ScourgeInvasionEvent()
         winterspring.zoneId = ZONEID_WINTERSPRING;
         winterspring.remainingVar = VARIABLE_SI_WINTERSPRING_REMAINING;
         winterspring.necroAmount = 3;
-        winterspring.mouth.emplace_back(7736.56f, -4033.75f, 696.327f, 5.51524f);
+        winterspring.mouthPos = Position(7736.56f, -4033.75f, 696.327f, 5.51524f);
     }
 
     InvasionZone tanaris;
@@ -536,7 +549,7 @@ ScourgeInvasionEvent::ScourgeInvasionEvent()
         tanaris.zoneId = ZONEID_TANARIS;
         tanaris.remainingVar = VARIABLE_SI_TANARIS_REMAINING;
         tanaris.necroAmount = 3;
-        tanaris.mouth.emplace_back(-8352.68f, -3972.68f, 10.0753f, 2.14675f);
+        tanaris.mouthPos = Position(-8352.68f, -3972.68f, 10.0753f, 2.14675f);
     }
 
     InvasionZone azshara;
@@ -545,7 +558,7 @@ ScourgeInvasionEvent::ScourgeInvasionEvent()
         azshara.zoneId = ZONEID_AZSHARA;
         azshara.remainingVar = VARIABLE_SI_AZSHARA_REMAINING;
         azshara.necroAmount = 2;
-        azshara.mouth.emplace_back(3273.75f, -4276.98f, 125.509f, 5.44543f);
+        azshara.mouthPos = Position(3273.75f, -4276.98f, 125.509f, 5.44543f);
     }
 
     InvasionZone blasted_lands;
@@ -554,7 +567,7 @@ ScourgeInvasionEvent::ScourgeInvasionEvent()
         blasted_lands.zoneId = ZONEID_BLASTED_LANDS;
         blasted_lands.remainingVar = VARIABLE_SI_BLASTED_LANDS_REMAINING;
         blasted_lands.necroAmount = 2;
-        blasted_lands.mouth.emplace_back(-11429.3f, -3327.82f, 7.73628f, 1.0821f);
+        blasted_lands.mouthPos = Position(-11429.3f, -3327.82f, 7.73628f, 1.0821f);
     }
 
     InvasionZone eastern_plaguelands;
@@ -563,7 +576,7 @@ ScourgeInvasionEvent::ScourgeInvasionEvent()
         eastern_plaguelands.zoneId = ZONEID_EASTERN_PLAGUELANDS;
         eastern_plaguelands.remainingVar = VARIABLE_SI_EASTERN_PLAGUELANDS_REMAINING;
         eastern_plaguelands.necroAmount = 2;
-        eastern_plaguelands.mouth.emplace_back(2014.55f, -4934.52f, 73.9846f, 0.0698132f);
+        eastern_plaguelands.mouthPos = Position(2014.55f, -4934.52f, 73.9846f, 0.0698132f);
     }
 
     InvasionZone burning_steppes;
@@ -572,7 +585,7 @@ ScourgeInvasionEvent::ScourgeInvasionEvent()
         burning_steppes.zoneId = ZONEID_BURNING_STEPPES;
         burning_steppes.remainingVar = VARIABLE_SI_BURNING_STEPPES_REMAINING;
         burning_steppes.necroAmount = 2;
-        burning_steppes.mouth.emplace_back(-8229.53f, -1118.11f, 144.012f, 6.17846f);
+        burning_steppes.mouthPos = Position(-8229.53f, -1118.11f, 144.012f, 6.17846f);
     }
 
     invasionPoints.push_back(winterspring);
@@ -586,16 +599,16 @@ ScourgeInvasionEvent::ScourgeInvasionEvent()
     {
         undercity.map = 0;
         undercity.zoneId = ZONEID_UNDERCITY;
-        undercity.pallid.emplace_back(1595.87f, 440.539f, -46.3349f, 2.28207f); // Royal Quarter
-        undercity.pallid.emplace_back(1659.2f, 265.988f, -62.1788f, 3.64283f); // Trade Quarter
+        undercity.pallidPos.emplace_back(1595.87f, 440.539f, -46.3349f, 2.28207f); // Royal Quarter
+        undercity.pallidPos.emplace_back(1659.2f, 265.988f, -62.1788f, 3.64283f); // Trade Quarter
     }
 
     CityAttack stormwind;
     {
         stormwind.map = 0;
         stormwind.zoneId = ZONEID_STORMWIND;
-        stormwind.pallid.emplace_back(-8578.15f, 886.382f, 87.3148f, 0.586275f); // Stormwind Keep
-        stormwind.pallid.emplace_back(-8578.15f, 886.382f, 87.3148f, 0.586275f); // Trade District
+        stormwind.pallidPos.emplace_back(-8578.15f, 886.382f, 87.3148f, 0.586275f); // Stormwind Keep
+        stormwind.pallidPos.emplace_back(-8578.15f, 886.382f, 87.3148f, 0.586275f); // Trade District
     }
 
     attackPoints.push_back(undercity);
@@ -610,13 +623,13 @@ void ScourgeInvasionEvent::LogNextZoneTime()
     time_t now = time(nullptr);
     uint32 timer = 0;
     uint32 zoneid = 0;
-    
+
     for (const auto& invasionPoint : invasionPoints)
     {
         if (invasionPoint.zoneId == sObjectMgr.GetSavedVariable(VARIABLE_SI_LAST_ATTACK_ZONE))
             continue;
 
-        Map* mapPtr = GetMap(invasionPoint.map, invasionPoint.mouth[0]);
+        Map* mapPtr = GetMap(invasionPoint.map, invasionPoint.mouthPos);
 
         if (!mapPtr)
             continue;
@@ -635,7 +648,12 @@ void ScourgeInvasionEvent::LogNextZoneTime()
         }
     }
 
-    time_t newtimeToNextAttack = timer - now;
+    // Every zone is either active or was the last one attacked, so there is nothing to announce.
+    // Without this the subtraction below would report a nonsense number of minutes.
+    if (!timer)
+        return;
+
+    time_t newtimeToNextAttack = timer > now ? timer - now : 0;
     sLog.Out(LOG_BASIC, LOG_LVL_BASIC, "[Scourge Invasion Event] Next invasion zone %d is in %d minutes.", zoneid, uint32(newtimeToNextAttack / 60));
 }
 
@@ -664,11 +682,13 @@ void ScourgeInvasionEvent::EnableAndStartEvent(uint16 event_id)
 
 void ScourgeInvasionEvent::DisableAndStopEvent(uint16 event_id)
 {
-    if (sGameEventMgr.IsActiveEvent(event_id))
-        sGameEventMgr.StopEvent(event_id);
-
+    // Disabling comes first: EnableEvent only reaches the hardcoded Disable() hook while the
+    // event is still active, and StopEvent on its own never calls it.
     if (sGameEventMgr.IsEnabled(event_id))
         sGameEventMgr.EnableEvent(event_id, false);
+
+    if (sGameEventMgr.IsActiveEvent(event_id))
+        sGameEventMgr.StopEvent(event_id);
 }
 
 void ScourgeInvasionEvent::HandleDefendedZones()
@@ -712,12 +732,6 @@ void ScourgeInvasionEvent::Update()
             HandleActiveCity(VARIABLE_SI_STORMWIND_TIME, now, zone.zoneId);
     }
 
-    // Waiting until all invasions have been loaded. OnEnable will return true
-    // if no invasions are supposed to be started, so this will only be the case if any of the 
-    // maps required for a current invasionZone were not yet loaded
-    if (!invasion1Loaded || !invasion2Loaded || !invasion3Loaded || !invasion4Loaded || !invasion5Loaded || !invasion6Loaded)
-        return;
-
     if (!invasion1Loaded)
         invasion1Loaded = OnEnable(ZONEID_TANARIS, VARIABLE_TANARIS_ATTACK_TIME);
 
@@ -736,6 +750,12 @@ void ScourgeInvasionEvent::Update()
     if (!invasion6Loaded)
         invasion6Loaded = OnEnable(ZONEID_AZSHARA, VARIABLE_AZSHARA_ATTACK_TIME);
 
+    // Waiting until all invasions have been loaded. OnEnable will return true
+    // if no invasions are supposed to be started, so this will only be the case if any of the
+    // maps required for a current invasionZone were not yet loaded
+    if (!invasion1Loaded || !invasion2Loaded || !invasion3Loaded || !invasion4Loaded || !invasion5Loaded || !invasion6Loaded)
+        return;
+
     for (InvasionZone& zone : invasionPoints)
     {
         uint32 TEMP_SI_ATTACK_TIME = 0;
@@ -743,24 +763,24 @@ void ScourgeInvasionEvent::Update()
 
         switch (zone.zoneId)
         {
-        case ZONEID_TANARIS:
-            TEMP_SI_ATTACK_TIME = VARIABLE_TANARIS_ATTACK_TIME;
-            break;
-        case ZONEID_BLASTED_LANDS:
-            TEMP_SI_ATTACK_TIME = VARIABLE_BLASTED_LANDS_ATTACK_TIME;
-            break;
-        case ZONEID_EASTERN_PLAGUELANDS:
-            TEMP_SI_ATTACK_TIME = VARIABLE_EASTERN_PLAGUELANDS_ATTACK_TIME;
-            break;
-        case ZONEID_BURNING_STEPPES:
-            TEMP_SI_ATTACK_TIME = VARIABLE_BURNING_STEPPES_ATTACK_TIME;
-            break;
-        case ZONEID_WINTERSPRING:
-            TEMP_SI_ATTACK_TIME = VARIABLE_WINTERSPRING_ATTACK_TIME;
-            break;
-        case ZONEID_AZSHARA:
-            TEMP_SI_ATTACK_TIME = VARIABLE_AZSHARA_ATTACK_TIME;
-            break;
+            case ZONEID_TANARIS:
+                TEMP_SI_ATTACK_TIME = VARIABLE_TANARIS_ATTACK_TIME;
+                break;
+            case ZONEID_BLASTED_LANDS:
+                TEMP_SI_ATTACK_TIME = VARIABLE_BLASTED_LANDS_ATTACK_TIME;
+                break;
+            case ZONEID_EASTERN_PLAGUELANDS:
+                TEMP_SI_ATTACK_TIME = VARIABLE_EASTERN_PLAGUELANDS_ATTACK_TIME;
+                break;
+            case ZONEID_BURNING_STEPPES:
+                TEMP_SI_ATTACK_TIME = VARIABLE_BURNING_STEPPES_ATTACK_TIME;
+                break;
+            case ZONEID_WINTERSPRING:
+                TEMP_SI_ATTACK_TIME = VARIABLE_WINTERSPRING_ATTACK_TIME;
+                break;
+            case ZONEID_AZSHARA:
+                TEMP_SI_ATTACK_TIME = VARIABLE_AZSHARA_ATTACK_TIME;
+                break;
         }
 
         HandleActiveZone(TEMP_SI_ATTACK_TIME, zone.zoneId, zone.remainingVar, now);
@@ -777,7 +797,7 @@ uint32 ScourgeInvasionEvent::GetNextUpdateDelay()
 }
 
 void ScourgeInvasionEvent::Enable()
-{ 
+{
     invasion1Loaded = OnEnable(ZONEID_TANARIS, VARIABLE_TANARIS_ATTACK_TIME);
     invasion2Loaded = OnEnable(ZONEID_BLASTED_LANDS, VARIABLE_BLASTED_LANDS_ATTACK_TIME);
     invasion3Loaded = OnEnable(ZONEID_EASTERN_PLAGUELANDS, VARIABLE_EASTERN_PLAGUELANDS_ATTACK_TIME);
@@ -795,25 +815,27 @@ void ScourgeInvasionEvent::Disable()
         if (!zone.mouthGuid)
             continue;
 
-        Map* mapPtr = GetMap(zone.map, zone.mouth[0]);
+        Map* mapPtr = GetMap(zone.map, zone.mouthPos);
         if (!mapPtr)
             continue;
-        
+
         Creature* pMouth = mapPtr->GetCreature(zone.mouthGuid);
-        
+
         if (!pMouth)
             continue;
 
         pMouth->RemoveFromWorld();
         pMouth->DeleteLater();
     }
-    
+
     for (CityAttack& zone : attackPoints)
     {
         if (!zone.pallidGuid)
             continue;
 
-        Map* mapPtr = GetMap(zone.map, zone.pallid[0]);
+        Map* mapPtr = GetMap(zone.map, zone.pallidPos[zone.spawnLocationId]);
+        if (!mapPtr)
+            continue;
 
         Creature* pPallid = mapPtr->GetCreature(zone.pallidGuid);
 
@@ -855,7 +877,7 @@ Map* ScourgeInvasionEvent::GetMap(uint32 mapId, Position const& invZone)
     uint32 instId = sMapMgr.GetContinentInstanceId(mapId, invZone.x, invZone.y);
     Map* pMap = sMapMgr.FindMap(mapId, instId);
     if (!pMap)
-        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::GetMap found no map with mapId %d, x: %d, y: %d.", mapId, invZone.x, invZone.y);
+        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::GetMap found no map with mapId %u, x: %g, y: %g.", mapId, invZone.x, invZone.y);
     return pMap;
 }
 
@@ -864,11 +886,14 @@ void ScourgeInvasionEvent::HandleActiveZone(uint32 attackTimeVar, uint32 zoneId,
     uint32 t = sObjectMgr.GetSavedVariable(attackTimeVar);
 
     InvasionZone* zone = GetInvasionZone(zoneId);
-    if (!zone) return;
+    if (!zone)
+        return;
 
-    Map* pMap = sMapMgr.FindMap(zone->map);
+    Map* pMap = GetMap(zone->map, zone->mouthPos);
+    if (!pMap)
+        return;
 
-    Creature* pMouth = pMap->GetCreature(zone->mouthGuid);
+    Creature* pMouth = zone->mouthGuid ? pMap->GetCreature(zone->mouthGuid) : nullptr;
 
     if (zone->zoneId != zoneId)
         return;
@@ -882,11 +907,10 @@ void ScourgeInvasionEvent::HandleActiveZone(uint32 attackTimeVar, uint32 zoneId,
     if (!pMouth)
     {
         // If more than one zones are alreay being attacked, set the timer again to ZONE_ATTACK_TIMER.
-        if (GetActiveZones() > 1)
-        {
-            time_t newtimeToNextAttack = t - now;
+        // Only once it has run out: ZONE_ATTACK_TIMER is rerolled on every update, so writing it
+        // unconditionally moves the next attack further away forever and dirties `worldstates` every tick.
+        if (t < now && GetActiveZones() > 1)
             sObjectMgr.SetSavedVariable(attackTimeVar, now + ZONE_ATTACK_TIMER, true);
-        }
 
         // Try to start the zone if attackTimeVar is 0.
         StartNewInvasionIfTime(attackTimeVar, zoneId);
@@ -910,14 +934,21 @@ void ScourgeInvasionEvent::HandleActiveZone(uint32 attackTimeVar, uint32 zoneId,
 
 void ScourgeInvasionEvent::HandleActiveCity(uint32 attackTimeVar, time_t now, uint32 zoneId)
 {
-    uint32 t = sObjectMgr.GetSavedVariable(attackTimeVar);
     // if this zone remaining var is already 0, it means we are waiting for the time to start a new event
+    uint32 t = sObjectMgr.GetSavedVariable(attackTimeVar);
+
     CityAttack* zone = GetCityZone(zoneId);
-    if (!zone) return;
+    if (!zone)
+        return;
 
-    Map* pMap = sMapMgr.FindMap(zone->map);
-
-    Creature* pPallid = pMap->GetCreature(zone->pallidGuid);
+    Creature* pPallid = nullptr;
+    if (zone->pallidGuid)
+    {
+        if (Map* pMap = GetMap(zone->map, zone->pallidPos[zone->spawnLocationId]))
+        {
+            pPallid = pMap->GetCreature(zone->pallidGuid);
+        }
+    }
 
     // No Pallid found and the timer is over.
     if (!pPallid && t < now)
@@ -973,19 +1004,9 @@ void ScourgeInvasionEvent::StartNewCityAttackIfTime(uint32 timeVariable, uint32 
     if (!zone)
         return;
 
-    uint32 SpawnLocationID = (urand(0, zone->pallid.size() - 1));
+    uint32 spawnLocId = (urand(0, zone->pallidPos.size() - 1));
 
-    Map* mapPtr = GetMap(zone->map, zone->pallid[SpawnLocationID]);
-
-    // If any of the required maps are not available we return. Will cause the invasion to be started
-    // on next update instead
-    if (!mapPtr)
-    {
-        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::StartNewCityAttackIfTime unable to access required map (%d). Retrying next update.", zone->map);
-        return;
-    }
-
-    if (mapPtr && SummonPallid(mapPtr, zone, zone->pallid[SpawnLocationID], SpawnLocationID))
+    if (SummonPallid(zone, spawnLocId))
         sLog.Out(LOG_BASIC, LOG_LVL_BASIC, "[Scourge Invasion Event] Pallid Horror summoned in zone %d.", zoneId);
     else
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::StartNewCityAttackIfTime unable to spawn pallid in %d.", zone->map);
@@ -1023,15 +1044,7 @@ void ScourgeInvasionEvent::StartNewInvasionIfTime(uint32 timeVariable, uint32 zo
     if (!zone)
         return;
 
-    Map* mapPtr = GetMap(zone->map, zone->mouth[0]);
-
-    if (!mapPtr)
-    {
-        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::StartNewInvasionIfTime unable to access required map (%d). Retrying next update.", zone->map);
-        return;
-    }
-
-    if (mapPtr && SummonMouth(mapPtr, zone, zone->mouth[0]))
+    if (SummonMouth(zone))
         sObjectMgr.SetSavedVariable(zone->remainingVar, zone->necroAmount, true);
     else
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::StartNewInvasionIfTime unable to spawn mouth in %d.", zone->map);
@@ -1044,55 +1057,52 @@ bool ScourgeInvasionEvent::ResumeInvasion(uint32 zoneId)
     // just summon the same amount, but not necessarily the same necropolises
     sLog.Out(LOG_BASIC, LOG_LVL_BASIC, "[Scourge Invasion Event] Resuming Scourge invasion in zone %d", zoneId);
     InvasionZone* zone = GetInvasionZone(zoneId);
-    if (!zone) {
+    if (!zone)
+    {
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::ResumeInvasion somehow magically could not find InvasionZone object for zoneId: %d.", zoneId);
         return false;
     }
-    
-    uint32 num_necropolises_remaining = sObjectMgr.GetSavedVariable(zone->remainingVar);
 
-    // Just making sure we can access all maps before starting the invasion
-    for (uint32 i = 0; i < num_necropolises_remaining; i++)
+    return SummonMouth(zone);
+}
+
+bool ScourgeInvasionEvent::SummonPallid(CityAttack* zone, uint32 spawnLocId)
+{
+    // Remove old pallid if required.
+    if (zone->pallidGuid)
     {
-        if (!GetMap(zone->map, zone->mouth[0]))
+        if (Map* pMap = GetMap(zone->map, zone->pallidPos[zone->spawnLocationId]))
         {
-            sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::ResumeInvasion map %d not accessible. Retry next update.", zone->map);
-            return false;
+            if (Creature* pPallid = pMap->GetCreature(zone->pallidGuid))
+                pPallid->RemoveFromWorld();
         }
     }
 
-    Map* mapPtr = GetMap(zone->map, zone->mouth[0]);
-    if (!mapPtr)
+    Position const& position = zone->pallidPos[spawnLocId];
+    Map* pMap = GetMap(zone->map, position);
+
+    // If any of the required maps are not available we return. Will cause the invasion to be started
+    // on next update instead
+    if (!pMap)
     {
-        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::ResumeInvasion failed getting map, even after making sure they were loaded....");
+        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::SummonPallid unable to access required map (%d). Retrying next update.", zone->map);
         return false;
     }
-
-    SummonMouth(mapPtr, zone, zone->mouth[0]);
-
-    return true;
-}
-
-bool ScourgeInvasionEvent::SummonPallid(Map* pMap, CityAttack* zone, Position position, uint32 SpawnLocationID)
-{
-    // Remove old pallid if required.
-    Creature* pPallid = pMap->GetCreature(zone->pallidGuid);
-    uint32 pathID = 0;
-
-    if (pPallid)
-        pPallid->RemoveFromWorld();
 
     if (Creature* pPallid = pMap->SummonCreature(PickRandomValue(NPC_PALLID_HORROR, NPC_PATCHWORK_TERROR), position.x, position.y, position.z, position.o, TEMPSUMMON_DEAD_DESPAWN, 0, true))
     {
         pPallid->GetMotionMaster()->Clear(false, true);
+
+        uint32 pathID = 0;
         if (pPallid->GetZoneId() == ZONEID_UNDERCITY)
-            pathID = SpawnLocationID == 0 ? 149702 : 149701;
+            pathID = spawnLocId == 0 ? 149702 : 149701;
         else
-            pathID = SpawnLocationID == 0 ? 151901 : 151902;
+            pathID = spawnLocId == 0 ? 151901 : 151902;
 
         pPallid->GetMotionMaster()->MoveWaypoint(0, PATH_FROM_SPECIAL, 0, 0, pathID, false);
 
         zone->pallidGuid = pPallid->GetObjectGuid();
+        zone->spawnLocationId = spawnLocId;
     }
     else
     {
@@ -1103,14 +1113,20 @@ bool ScourgeInvasionEvent::SummonPallid(Map* pMap, CityAttack* zone, Position po
     return true;
 }
 
-bool ScourgeInvasionEvent::SummonMouth(Map* pMap, InvasionZone* zone, Position position)
+bool ScourgeInvasionEvent::SummonMouth(InvasionZone* zone)
 {
-    // Remove old mouth if required.
-    Creature* pMouth = pMap->GetCreature(zone->mouthGuid);
+    Map* pMap = GetMap(zone->map, zone->mouthPos);
+    if (!pMap)
+    {
+        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::SummonMouth unable to access required map (%d). Retrying next update.", zone->map);
+        return false;
+    }
 
-    if (pMouth)
+    // Remove old mouth if required.
+    if (Creature* pMouth = pMap->GetCreature(zone->mouthGuid))
         pMouth->RemoveFromWorld();
 
+    Position const& position = zone->mouthPos;
     if (Creature* pMouth = pMap->SummonCreature(NPC_MOUTH_OF_KELTHUZAD, position.x, position.y, position.z, position.o, TEMPSUMMON_DEAD_DESPAWN, 0, true))
     {
         pMouth->AI()->OnScriptEventHappened(EVENT_MOUTH_OF_KELTHUZAD_ZONE_START);
@@ -1140,7 +1156,7 @@ bool ScourgeInvasionEvent::isActiveZone(uint32 zoneId)
     {
         if (invasionPoint.zoneId == zoneId)
         {
-            Map* mapPtr = GetMap(invasionPoint.map, invasionPoint.mouth[0]);
+            Map* mapPtr = GetMap(invasionPoint.map, invasionPoint.mouthPos);
             if (!mapPtr)
             {
                 sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::isValidZoneId no map for zone %d.", invasionPoint.map);
@@ -1160,13 +1176,13 @@ uint32 ScourgeInvasionEvent::GetActiveZones()
     int i = 0;
     for (const auto& invasionPoint : invasionPoints)
     {
-        Map* mapPtr = GetMap(invasionPoint.map, invasionPoint.mouth[0]);
+        Map* mapPtr = GetMap(invasionPoint.map, invasionPoint.mouthPos);
         if (!mapPtr)
         {
             sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "ScourgeInvasionEvent::GetActiveZones no map for zone %d.", invasionPoint.map);
             continue;
         }
-        
+
         Creature* pMouth = mapPtr->GetCreature(invasionPoint.mouthGuid);
         if (pMouth)
             i++;
@@ -1200,7 +1216,7 @@ void ScourgeInvasionEvent::UpdateWorldState()
 {
     // Updating map icon worlstate
     int VICTORIES = sObjectMgr.GetSavedVariable(VARIABLE_SI_ATTACK_COUNT);
-    
+
     int REMAINING_AZSHARA = sObjectMgr.GetSavedVariable(VARIABLE_SI_AZSHARA_REMAINING);
     int REMAINING_BLASTED_LANDS = sObjectMgr.GetSavedVariable(VARIABLE_SI_BLASTED_LANDS_REMAINING);
     int REMAINING_BURNING_STEPPES = sObjectMgr.GetSavedVariable(VARIABLE_SI_BURNING_STEPPES_REMAINING);
@@ -1208,13 +1224,15 @@ void ScourgeInvasionEvent::UpdateWorldState()
     int REMAINING_TANARIS = sObjectMgr.GetSavedVariable(VARIABLE_SI_TANARIS_REMAINING);
     int REMAINING_WINTERSPRING = sObjectMgr.GetSavedVariable(VARIABLE_SI_WINTERSPRING_REMAINING);
 
-    if (previousRemainingCounts[0] != REMAINING_AZSHARA ||
+    if (previousVictories != VICTORIES ||
+        previousRemainingCounts[0] != REMAINING_AZSHARA ||
         previousRemainingCounts[1] != REMAINING_BLASTED_LANDS ||
         previousRemainingCounts[2] != REMAINING_BURNING_STEPPES ||
         previousRemainingCounts[3] != REMAINING_EASTERN_PLAGUELANDS ||
         previousRemainingCounts[4] != REMAINING_TANARIS ||
-        previousRemainingCounts[5] != REMAINING_WINTERSPRING) 
+        previousRemainingCounts[5] != REMAINING_WINTERSPRING)
     {
+        previousVictories = VICTORIES;
         previousRemainingCounts[0] = REMAINING_AZSHARA;
         previousRemainingCounts[1] = REMAINING_BLASTED_LANDS;
         previousRemainingCounts[2] = REMAINING_BURNING_STEPPES;
@@ -1384,7 +1402,7 @@ void WarEffortEvent::Update()
             // mobs spawn
             UpdateStageTransitionTime();
 
-            sWorld.SendWorldText(WAR_EFFORT_TEXT_CRYSTALS);
+            sWorld.SendBroadcastTextToWorld(WAR_EFFORT_TEXT_CRYSTALS);
 
             BeginWar();
 
@@ -1415,7 +1433,7 @@ void WarEffortEvent::Update()
             // 10 hours have passed, it's all over
             if (now - gongRingTime > WAR_EFFORT_GONG_DURATION)
             {
-                sWorld.SendWorldText(WAR_EFFORT_TEXT_BATTLE_OVER);
+                sWorld.SendBroadcastTextToWorld(WAR_EFFORT_TEXT_BATTLE_OVER);
 
                 stage = WAR_EFFORT_STAGE_COMPLETE;
                 UpdateStageTransitionTime();
@@ -1624,8 +1642,6 @@ uint32 WarEffortEvent::GetNextUpdateDelay()
         default:
             return max_ge_check_delay;
     }
-
-    return max_ge_check_delay;
 }
 
 void WarEffortEvent::EnableAndStartEvent(uint16 event_id)

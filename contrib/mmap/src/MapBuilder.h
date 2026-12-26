@@ -30,7 +30,6 @@
 #include "TileWorker.h"
 
 using namespace VMAP;
-// G3D namespace typedefs conflicts with ACE typedefs
 
 using json = nlohmann::json;
 
@@ -90,15 +89,23 @@ namespace MMAP
             void buildAllMaps();
             // builds all mmap tiles for the specified map id (ignores skip map id settings)
             void buildSingleMap(uint32 mapID);
+            void processQueuedTiles();
 
             void buildGameObject(std::string modelName, uint32 displayId);
             void buildTransports();
 
             bool IsBusy();
 
+            // true if any tile failed to build - lets the process exit non-zero
+            // instead of pretending the run succeeded
+            bool HasErrors() const { return m_anyError.load(); }
+
         private:
             // detect maps and tiles
             void discoverTiles();
+            // warn about unknown config.json keys and reject non-numeric values that
+            // would otherwise throw (and std::terminate) inside a worker thread
+            void validateConfig(char const* configInputPath);
             std::set<uint32>& getTileList(uint32 mapID);
 
             void buildMap(uint32 mapID);
@@ -116,6 +123,7 @@ namespace MMAP
             bool m_debug;
 
             const char* m_offMeshFilePath;
+            bool m_skipLiquid;
             bool m_skipContinents;
             bool m_skipJunkMaps;
             bool m_skipBattlegrounds;
@@ -125,8 +133,10 @@ namespace MMAP
             // build performance - not really used for now
             rcContext* m_rcContext;
 
+            mutable std::mutex m_tilesMutex;
             ProducerConsumerQueue<TileInfo> m_tileQueue;
             std::atomic<bool> m_cancel;
+            std::atomic<bool> m_anyError;
             uint8 m_threads;
     };
 }

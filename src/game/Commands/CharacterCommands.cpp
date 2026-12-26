@@ -36,6 +36,7 @@
 #include "Config/Config.h"
 
 #include <regex>
+#include <iterator>
 
 bool ChatHandler::HandleCharacterAIInfoCommand(char* /*args*/)
 {
@@ -49,7 +50,8 @@ bool ChatHandler::HandleCharacterAIInfoCommand(char* /*args*/)
     }
 
     PSendSysMessage("AI info for %s", pTarget->GetObjectGuid().GetString().c_str());
-    char const* cstrAIClass = pTarget->AI() ? typeid(*pTarget->AI()).name() : " - ";
+    auto* pAI = pTarget->AI();
+    char const* cstrAIClass = pAI ? typeid(*pAI).name() : " - ";
     PSendSysMessage("Current AI: %s", cstrAIClass);
     MovementGeneratorType moveType = pTarget->GetMotionMaster()->GetCurrentMovementGeneratorType();
     PSendSysMessage(LANG_NPC_MOTION_TYPE, MotionMaster::GetMovementGeneratorTypeName(moveType), moveType);
@@ -108,15 +110,12 @@ bool ChatHandler::HandleCheatFlyCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_FLY, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_FLY_SET, value ? "on" : "off", GetNameLink().c_str());
-
-    if (value)
-        ChatHandler(target).SendSysMessage("WARNING: Do not jump or flying mode will be removed.");
+        target->PSendSysMessage(LANG_YOUR_FLY_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
 
-bool ChatHandler::HandleCheatFixedZCommand(char* args)
+bool ChatHandler::HandleCheatGravityCommand(char* args)
 {
     bool value;
     if (!ExtractOnOff(&args, value))
@@ -130,11 +129,11 @@ bool ChatHandler::HandleCheatFixedZCommand(char* args)
     if (!target)
         target = m_session->GetPlayer();
 
-    target->SetCheatFixedZ(value, true);
+    target->SetCheatGravity(value, true);
 
-    PSendSysMessage(LANG_YOU_SET_FIXED_Z, value ? "on" : "off", GetNameLink(target).c_str());
+    PSendSysMessage(LANG_YOU_SET_GRAVITY, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_FIXED_Z_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_GRAVITY_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -157,7 +156,7 @@ bool ChatHandler::HandleCheatGodCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_GOD, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_GOD_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_GOD_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -180,7 +179,7 @@ bool ChatHandler::HandleCheatCooldownCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_NO_CD, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_NO_CD_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_NO_CD_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -203,7 +202,7 @@ bool ChatHandler::HandleCheatCastTimeCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_INSTANT_CAST, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_INSTANT_CAST_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_INSTANT_CAST_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -226,7 +225,7 @@ bool ChatHandler::HandleCheatPowerCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_NO_POWER_COST, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_NO_POWER_COST_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_NO_POWER_COST_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -249,7 +248,7 @@ bool ChatHandler::HandleCheatDebuffImmunityCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_DEBUFF_IMMUNITY, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_DEBUFF_IMMUNITY_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_DEBUFF_IMMUNITY_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -272,7 +271,7 @@ bool ChatHandler::HandleCheatAlwaysCritCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_ALWAYS_CRIT, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_ALWAYS_CRIT_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_ALWAYS_CRIT_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -295,7 +294,7 @@ bool ChatHandler::HandleCheatNoCastCheckCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_NO_CAST_CHECK, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_NO_CAST_CHECK_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_NO_CAST_CHECK_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -318,7 +317,7 @@ bool ChatHandler::HandleCheatAlwaysProcCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_ALWAYS_PROC, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_ALWAYS_PROC_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_ALWAYS_PROC_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -341,7 +340,7 @@ bool ChatHandler::HandleCheatTriggerPassCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_TRIGGER_PASS, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_TRIGGER_PASS_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_TRIGGER_PASS_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -364,7 +363,7 @@ bool ChatHandler::HandleCheatIgnoreTriggersCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_IGNORE_TRIGGERS, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_IGNORE_TRIGGERS_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_IGNORE_TRIGGERS_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -387,7 +386,7 @@ bool ChatHandler::HandleCheatBeastmasterCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_BEASTMASTER, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_BEASTMASTER_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_BEASTMASTER_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -413,7 +412,7 @@ bool ChatHandler::HandleCheatImmuneToPlayersCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_IMMUNE_PC, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_IMMUNE_PC_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_IMMUNE_PC_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -439,7 +438,7 @@ bool ChatHandler::HandleCheatImmuneToCreaturesCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_IMMUNE_NPC, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_IMMUNE_NPC_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_IMMUNE_NPC_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -465,7 +464,7 @@ bool ChatHandler::HandleCheatUntargetableCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_UNTARGETABLE, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_UNTARGETABLE_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_UNTARGETABLE_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -500,7 +499,7 @@ bool ChatHandler::HandleCheatWaterwalkCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_WATERWALK, value ? "on" : "off", GetNameLink(player).c_str());
     if (needReportToTarget(player))
-        ChatHandler(player).PSendSysMessage(LANG_YOUR_WATERWALK_SET, value ? "on" : "off", GetNameLink().c_str());
+        player->PSendSysMessage(LANG_YOUR_WATERWALK_SET, value ? "on" : "off", GetNameLink().c_str());
     return true;
 }
 
@@ -534,7 +533,7 @@ bool ChatHandler::HandleCheatWallclimbCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_WALLCLIMB, value ? "on" : "off", GetNameLink(player).c_str());
     if (needReportToTarget(player))
-        ChatHandler(player).PSendSysMessage(LANG_YOUR_WALLCLIMB_SET, value ? "on" : "off", GetNameLink().c_str());
+        player->PSendSysMessage(LANG_YOUR_WALLCLIMB_SET, value ? "on" : "off", GetNameLink().c_str());
     return true;
 }
 
@@ -556,7 +555,7 @@ bool ChatHandler::HandleCheatDebugTargetInfoCommand(char* args)
 
     PSendSysMessage(LANG_YOU_SET_DEBUG_TARGET_INFO, value ? "on" : "off", GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_DEBUG_TARGET_INFO_SET, value ? "on" : "off", GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_DEBUG_TARGET_INFO_SET, value ? "on" : "off", GetNameLink().c_str());
 
     return true;
 }
@@ -604,8 +603,8 @@ bool ChatHandler::HandleCheatStatusCommand(char* args)
         SendSysMessage("- Wall climbing");
     if (target->HasCheatOption(PLAYER_CHEAT_DEBUG_TARGET_INFO))
         SendSysMessage("- Debug target info");
-    if (target->HasCheatOption(PLAYER_CHEAT_FIXED_Z))
-        SendSysMessage("- Fixed Z");
+    if (target->HasCheatOption(PLAYER_CHEAT_DISABLE_GRAVITY))
+        SendSysMessage("- Disable Gravity");
 
     return true;
 }
@@ -654,13 +653,13 @@ bool ChatHandler::HandleExploreCheatCommand(char* args)
     {
         PSendSysMessage(LANG_YOU_SET_EXPLORE_ALL, GetNameLink(chr).c_str());
         if (needReportToTarget(chr))
-            ChatHandler(chr).PSendSysMessage(LANG_YOURS_EXPLORE_SET_ALL, GetNameLink().c_str());
+            chr->PSendSysMessage(LANG_YOURS_EXPLORE_SET_ALL, GetNameLink().c_str());
     }
     else
     {
         PSendSysMessage(LANG_YOU_SET_EXPLORE_NOTHING, GetNameLink(chr).c_str());
         if (needReportToTarget(chr))
-            ChatHandler(chr).PSendSysMessage(LANG_YOURS_EXPLORE_SET_NOTHING, GetNameLink().c_str());
+            chr->PSendSysMessage(LANG_YOURS_EXPLORE_SET_NOTHING, GetNameLink().c_str());
     }
 
     for (uint8 i = 0; i < PLAYER_EXPLORED_ZONES_SIZE; ++i)
@@ -726,7 +725,7 @@ bool ChatHandler::HandleLevelUpCommand(char* args)
             pCreature->SetLevel(newlevel);
             pCreature->InitStatsForLevel();
             pCreature->UpdateAllStats();
-        }     
+        }
 
         PSendSysMessage(LANG_YOU_CHANGE_LVL, pCreature->GetName(), newlevel);
     }
@@ -918,7 +917,7 @@ bool ChatHandler::HandleRemoveRidingCommand(char* args)
     }
 
     auto it = skills.find(args);
-    
+
     if (it == skills.end())
     {
         std::stringstream options;
@@ -1158,13 +1157,13 @@ bool ChatHandler::HandleGroupInfoCommand(char* args)
     for (std::size_t i = 0, j = names.size(); i != j; ++i)
     {
         stream << names[i];
-        
+
         if (i + 1 != j)
         {
             stream << ", ";
         }
     }
-    
+
     PSendSysMessage(LANG_GROUP_INFO, (group->isRaidGroup() ? "Raid" : "Party"),
                     playerLink(std::to_string(group->GetId())).c_str(), playerLink(group->GetLeaderName()).c_str(),
                     group->GetMembersCount(), stream.str().c_str());
@@ -1196,7 +1195,7 @@ bool ChatHandler::HandleMountCommand(char* /*args*/)
         SetSentErrorMessage(true);
         return false;
     }
-    
+
     Creature* target = GetSelectedCreature();
     if (!target)
     {
@@ -1334,14 +1333,14 @@ bool ChatHandler::HandleTaxiCheatCommand(char* args)
         chr->SetTaxiCheater(true);
         PSendSysMessage(LANG_YOU_GIVE_TAXIS, GetNameLink(chr).c_str());
         if (needReportToTarget(chr))
-            ChatHandler(chr).PSendSysMessage(LANG_YOURS_TAXIS_ADDED, GetNameLink().c_str());
+            chr->PSendSysMessage(LANG_YOURS_TAXIS_ADDED, GetNameLink().c_str());
     }
     else
     {
         chr->SetTaxiCheater(false);
         PSendSysMessage(LANG_YOU_REMOVE_TAXIS, GetNameLink(chr).c_str());
         if (needReportToTarget(chr))
-            ChatHandler(chr).PSendSysMessage(LANG_YOURS_TAXIS_REMOVED, GetNameLink().c_str());
+            chr->PSendSysMessage(LANG_YOURS_TAXIS_REMOVED, GetNameLink().c_str());
     }
 
     return true;
@@ -1373,7 +1372,7 @@ bool ChatHandler::GetDeletedCharacterInfoList(DeletedInfoList& foundList, bool u
 
                 CharacterDatabase.escape_string(searchString);
 
-                resultChar = CharacterDatabase.PQuery("SELECT `guid`, `deleted_name`, `deleted_account`, `deleted_time` FROM `characters` WHERE `deleted_time` IS NOT NULL AND `deleted_name` " _LIKE_ " " _CONCAT2_("'%s'", "'%%'") " LIMIT 0,50", searchString.c_str());
+                resultChar = CharacterDatabase.PQuery("SELECT `guid`, `deleted_name`, `deleted_account`, `deleted_time` FROM `characters` WHERE `deleted_time` IS NOT NULL AND `deleted_name` LIKE CONCAT('%s','%%')" " LIMIT 0,50", searchString.c_str());
             }
         }
         else
@@ -1388,7 +1387,7 @@ bool ChatHandler::GetDeletedCharacterInfoList(DeletedInfoList& foundList, bool u
                     return false;
 
                 LoginDatabase.escape_string(searchString);
-                std::unique_ptr<QueryResult> result = LoginDatabase.PQuery("SELECT `id` FROM `account` WHERE `username` " _LIKE_ " " _CONCAT2_("'%s'", "'%%'"), searchString.c_str());
+                std::unique_ptr<QueryResult> result = LoginDatabase.PQuery("SELECT `id` FROM `account` WHERE `username` LIKE CONCAT('%s','%%')", searchString.c_str());
                 std::vector<uint32> list;
                 if (result)
                 {
@@ -1435,35 +1434,6 @@ bool ChatHandler::GetDeletedCharacterInfoList(DeletedInfoList& foundList, bool u
     }
 
     return true;
-}
-
-/**
- * Generate WHERE guids list by deleted info in way preventing return too long where list for existed query string length limit.
- *
- * @param itr          a reference to an deleted info list iterator, it updated in function for possible next function call if list to long
- * @param itr_end      a reference to an deleted info list iterator end()
- * @return             returns generated where list string in form: 'guid IN (gui1, guid2, ...)'
- */
-std::string ChatHandler::GenerateDeletedCharacterGUIDsWhereStr(DeletedInfoList::const_iterator& itr, DeletedInfoList::const_iterator const& itr_end)
-{
-    std::ostringstream wherestr;
-    wherestr << "guid IN ('";
-    for(; itr != itr_end; ++itr)
-    {
-        wherestr << itr->lowguid;
-
-        if (wherestr.str().size() > MAX_QUERY_LEN - 50)     // near to max query
-        {
-            ++itr;
-            break;
-        }
-
-        DeletedInfoList::const_iterator itr2 = itr;
-        if (++itr2 != itr_end)
-            wherestr << "','";
-    }
-    wherestr << "')";
-    return wherestr.str();
 }
 
 /**
@@ -1855,11 +1825,11 @@ void ChatHandler::HandleCharacterLevel(Player* player, ObjectGuid player_guid, u
         if (needReportToTarget(player))
         {
             if (oldlevel == newlevel)
-                ChatHandler(player).PSendSysMessage(LANG_YOURS_LEVEL_PROGRESS_RESET, GetNameLink().c_str());
+                player->PSendSysMessage(LANG_YOURS_LEVEL_PROGRESS_RESET, GetNameLink().c_str());
             else if (oldlevel < newlevel)
-                ChatHandler(player).PSendSysMessage(LANG_YOURS_LEVEL_UP, GetNameLink().c_str(), newlevel);
+                player->PSendSysMessage(LANG_YOURS_LEVEL_UP, GetNameLink().c_str(), newlevel);
             else                                                // if (oldlevel > newlevel)
-                ChatHandler(player).PSendSysMessage(LANG_YOURS_LEVEL_DOWN, GetNameLink().c_str(), newlevel);
+                player->PSendSysMessage(LANG_YOURS_LEVEL_DOWN, GetNameLink().c_str(), newlevel);
         }
     }
     else
@@ -2025,7 +1995,7 @@ bool ChatHandler::HandleCharacterPremadeGearCommand(char* args)
         SendSysMessage(LANG_NO_CHAR_SELECTED);
         return false;
     }
-        
+
     if (!*args)
     {
         PSendSysMessage("Listing available premade templates for %s:", pPlayer->GetName());
@@ -2208,7 +2178,7 @@ bool ChatHandler::HandleCharacterPremadeSaveSpecCommand(char* args)
         {
             Field* fields = result->Fetch();
             uint32 spellId = fields[0].GetUInt32();
-            
+
             if (!sSpellMgr.GetSpellEntry(spellId))
                 continue;
 
@@ -2560,7 +2530,7 @@ bool ChatHandler::HandleHonorSetRPCommand(char *args)
     float value;
     if (!ExtractFloat(&args, value))
         return false;
-    
+
     target->GetHonorMgr().SetRankPoints(value);
     target->GetHonorMgr().Update();
     PSendSysMessage("You have changed rank points of %s to %g.", target->GetName(), value);
@@ -2611,10 +2581,10 @@ bool ChatHandler::HandleLearnAllCommand(char* /*args*/)
                         pNewSpell->HasAttribute(SPELL_ATTR_DO_NOT_DISPLAY) ||
                         pNewSpell->HasAttribute(SPELL_ATTR_EX2_USE_SHAPESHIFT_BAR))
                         continue;
-                } 
+                }
 
                 pPlayer->LearnSpell(spellId, false);
-            }  
+            }
         }
     }
 
@@ -2641,6 +2611,18 @@ static uint32 gmSpellList[] =
     27261,  // dmg11
     25059,  // Dmg Shield
     26666,  // Dmg Shield2
+    24341,  // Revive
+    26687,  // Revall
+    29313,  // CooldownAll
+    1302,   // Damage Immunity Test
+    9454,   // Freeze
+    31366,  // Root Anybody Forever
+    1908,   // Uber Heal Over Time
+    30839,  // Debuff Uber Heal Over Time
+    8358,   // Mana Spike
+    23965,  // Instant Heal
+
+    // these spell ids are reused
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
     456,    // SHOWLABEL Only OFF
     2765,   // SHOWLABEL Only ON
@@ -2651,14 +2633,6 @@ static uint32 gmSpellList[] =
     20114,  // BM Only OFF
     20115,  // BM Only ON
 #endif
-    24341,  // Revive
-    29313,  // CooldownAll
-    1302,   // Damage Immunity Test
-    9454,   // Freeze
-    31366,  // Root Anybody Forever
-    1908,   // Uber Heal Over Time
-    8358,   // Mana Spike
-    23965,  // Instant Heal
 };
 
 bool ChatHandler::HandleLearnAllGMCommand(char* /*args*/)
@@ -2667,10 +2641,7 @@ bool ChatHandler::HandleLearnAllGMCommand(char* /*args*/)
     {
         SpellEntry const* spellInfo = sSpellMgr.GetSpellEntry(spell);
         if (!spellInfo || !SpellMgr::IsSpellValid(spellInfo, m_session->GetPlayer()))
-        {
-            PSendSysMessage(LANG_COMMAND_SPELL_BROKEN, spell);
             continue;
-        }
 
         m_session->GetPlayer()->LearnSpell(spell, false);
     }
@@ -2791,7 +2762,7 @@ bool ChatHandler::HandleLearnAllMyTalentsCommand(char* /*args*/)
 bool ChatHandler::HandleLearnAllTrainerCommand(char* args)
 {
     Player* pPlayer = m_session->GetPlayer();
-    
+
     uint32 trainerId;
     if (ExtractUInt32(&args, trainerId))
     {
@@ -2936,6 +2907,32 @@ bool ChatHandler::HandleLearnAllItemsCommand(char* args)
     return true;
 }
 
+bool ChatHandler::HandleLearnAllQuestsCommand(char* args)
+{
+    Player* pPlayer = m_session->GetPlayer();
+
+    for (auto const& itr : sObjectMgr.GetQuestTemplates())
+    {
+        Quest const* pQuest = itr.second.get();
+        if (!pQuest)
+            continue;
+
+        if (pQuest->GetMinLevel() > pPlayer->GetLevel())
+            continue;
+
+        if (pQuest->GetRequiredClasses() != pPlayer->GetClassMask())
+            continue;
+
+        if (pQuest->GetRequiredRaces() && !(pQuest->GetRequiredRaces() & pPlayer->GetRaceMask()))
+            continue;
+
+        pPlayer->LearnQuestRewardedSpells(pQuest);
+    }
+
+    SendSysMessage("Learned all available spells from quests.");
+    return true;
+}
+
 bool ChatHandler::HandleLearnAllMyTaxisCommand(char* /*args*/)
 {
     Player* player = m_session->GetPlayer();
@@ -2952,8 +2949,7 @@ bool ChatHandler::HandleLearnAllMyTaxisCommand(char* /*args*/)
                         if (uint32 taxiNode = sObjectMgr.GetNearestTaxiNode(data->position.x, data->position.y, data->position.z, data->position.mapId, player->GetTeam()))
                             if (player->GetTaxi().SetTaximaskNode(taxiNode))
                             {
-                                WorldPacket msg(SMSG_NEW_TAXI_PATH, 0);
-                                GetSession()->SendPacket(&msg);
+                                GetSession()->SendPacket(std::make_unique<WorldPackets::Taxi::NewTaxiPath>());
                             }
             }
     }
@@ -3473,7 +3469,7 @@ bool ChatHandler::HandleDeleteItemCommand(char* args)
                     SetSentErrorMessage(true);
                     return false;
                 }
-                
+
                 if (!CharacterDatabase.DirectPExecute("DELETE FROM `character_inventory` WHERE `item_guid` = %u", guid))
                 {
                     SendSysMessage("Encountered an error while attempting to remove item from inventory");
@@ -3547,7 +3543,7 @@ bool ChatHandler::HandleAddItemSetCommand(char* args)
             }
             else
             {
-                pl->SendEquipError(msg, nullptr, nullptr, itr.second.ItemId);
+                pl->SendEquipError(msg, nullptr, nullptr, 0, itr.second.ItemId);
                 PSendSysMessage(LANG_ITEM_CANNOT_CREATE, itr.second.ItemId, 1);
             }
         }
@@ -3880,7 +3876,7 @@ bool ChatHandler::HandleResetSpellsCommand(char* args)
 
     player->ResetSpells();
 
-    ChatHandler(player).SendSysMessage(LANG_RESET_SPELLS);
+    player->SendSysMessage(LANG_RESET_SPELLS);
     if (!m_session || m_session->GetPlayer() != player)
         PSendSysMessage(LANG_RESET_SPELLS_ONLINE, GetNameLink(player).c_str());
 
@@ -3899,7 +3895,7 @@ bool ChatHandler::HandleResetTalentsCommand(char* args)
     {
         target->ResetTalents(true);
 
-        ChatHandler(target).SendSysMessage(LANG_RESET_TALENTS);
+        target->SendSysMessage(LANG_RESET_TALENTS);
         if (!m_session || m_session->GetPlayer() != target)
             PSendSysMessage(LANG_RESET_TALENTS_ONLINE, GetNameLink(target).c_str());
     }
@@ -4013,7 +4009,7 @@ bool ChatHandler::HandleModifyBlockCommand(char *args)
     PSendSysMessage(LANG_YOU_CHANGE_BLOCK, player->GetName(), amount);
 
     if (needReportToTarget(player))
-        ChatHandler(player).PSendSysMessage(LANG_YOURS_BLOCK_CHANGED, GetNameLink().c_str(), amount);
+        player->PSendSysMessage(LANG_YOURS_BLOCK_CHANGED, GetNameLink().c_str(), amount);
 
     return true;
 }
@@ -4048,7 +4044,7 @@ bool ChatHandler::HandleModifyDodgeCommand(char *args)
     PSendSysMessage(LANG_YOU_CHANGE_DODGE, player->GetName(), amount);
 
     if (needReportToTarget(player))
-        ChatHandler(player).PSendSysMessage(LANG_YOURS_DODGE_CHANGED, GetNameLink().c_str(), amount);
+        player->PSendSysMessage(LANG_YOURS_DODGE_CHANGED, GetNameLink().c_str(), amount);
 
     return true;
 }
@@ -4083,7 +4079,7 @@ bool ChatHandler::HandleModifyParryCommand(char *args)
     PSendSysMessage(LANG_YOU_CHANGE_PARRY, player->GetName(), amount);
 
     if (needReportToTarget(player))
-        ChatHandler(player).PSendSysMessage(LANG_YOURS_PARRY_CHANGED, GetNameLink().c_str(), amount);
+        player->PSendSysMessage(LANG_YOURS_PARRY_CHANGED, GetNameLink().c_str(), amount);
 
     return true;
 }
@@ -4119,7 +4115,7 @@ bool ChatHandler::HandleModifyMeleeCritCommand(char *args)
     PSendSysMessage(LANG_YOU_CHANGE_MCRIT, player->GetName(), amount);
 
     if (needReportToTarget(player))
-        ChatHandler(player).PSendSysMessage(LANG_YOURS_MCRIT_CHANGED, GetNameLink().c_str(), amount);
+        player->PSendSysMessage(LANG_YOURS_MCRIT_CHANGED, GetNameLink().c_str(), amount);
 
     return true;
 }
@@ -4154,7 +4150,7 @@ bool ChatHandler::HandleModifyRangedCritCommand(char *args)
     PSendSysMessage(LANG_YOU_CHANGE_RCRIT, player->GetName(), amount);
 
     if (needReportToTarget(player))
-        ChatHandler(player).PSendSysMessage(LANG_YOURS_RCRIT_CHANGED, GetNameLink().c_str(), amount);
+        player->PSendSysMessage(LANG_YOURS_RCRIT_CHANGED, GetNameLink().c_str(), amount);
 
     return true;
 }
@@ -4195,7 +4191,7 @@ bool ChatHandler::HandleModifySpellCritCommand(char *args)
     PSendSysMessage(LANG_YOU_CHANGE_SCRIT, player->GetName(), amount);
 
     if (needReportToTarget(player))
-        ChatHandler(player).PSendSysMessage(LANG_YOURS_SCRIT_CHANGED, GetNameLink().c_str(), amount);
+        player->PSendSysMessage(LANG_YOURS_SCRIT_CHANGED, GetNameLink().c_str(), amount);
 
     return true;
 }
@@ -4256,7 +4252,7 @@ bool ChatHandler::HandleModifyGenderCommand(char *args)
     PSendSysMessage(LANG_YOU_CHANGE_GENDER, player->GetName(), gender_full);
 
     if (needReportToTarget(player))
-        ChatHandler(player).PSendSysMessage(LANG_YOUR_GENDER_CHANGED, gender_full, GetNameLink().c_str());
+        player->PSendSysMessage(LANG_YOUR_GENDER_CHANGED, gender_full, GetNameLink().c_str());
 
     return true;
 }
@@ -4426,7 +4422,7 @@ bool ChatHandler::HandleModifyMountCommand(char* args)
         return false;
 
     uint32 mountId = atoi(args);
-    
+
     if (!sObjectMgr.GetCreatureDisplayInfoAddon(mountId))
     {
         SendSysMessage(LANG_NO_MOUNT);
@@ -4450,7 +4446,7 @@ bool ChatHandler::HandleModifyMountCommand(char* args)
 
     PSendSysMessage(LANG_YOU_GIVE_MOUNT, GetNameLink(pPlayer).c_str());
     if (needReportToTarget(pPlayer))
-        ChatHandler(pPlayer).PSendSysMessage(LANG_MOUNT_GIVED, GetNameLink().c_str());
+        pPlayer->PSendSysMessage(LANG_MOUNT_GIVED, GetNameLink().c_str());
 
     return true;
 }
@@ -4487,7 +4483,7 @@ bool ChatHandler::HandleModifyMoneyCommand(char* args)
         {
             PSendSysMessage(LANG_YOU_TAKE_ALL_MONEY, GetNameLink(chr).c_str());
             if (needReportToTarget(chr))
-                ChatHandler(chr).PSendSysMessage(LANG_YOURS_ALL_MONEY_GONE, GetNameLink().c_str());
+                chr->PSendSysMessage(LANG_YOURS_ALL_MONEY_GONE, GetNameLink().c_str());
 
             chr->SetMoney(0);
         }
@@ -4498,7 +4494,7 @@ bool ChatHandler::HandleModifyMoneyCommand(char* args)
 
             PSendSysMessage(LANG_YOU_TAKE_MONEY, abs(addmoney), GetNameLink(chr).c_str());
             if (needReportToTarget(chr))
-                ChatHandler(chr).PSendSysMessage(LANG_YOURS_MONEY_TAKEN, GetNameLink().c_str(), abs(addmoney));
+                chr->PSendSysMessage(LANG_YOURS_MONEY_TAKEN, GetNameLink().c_str(), abs(addmoney));
             chr->SetMoney(newmoney);
         }
     }
@@ -4506,7 +4502,7 @@ bool ChatHandler::HandleModifyMoneyCommand(char* args)
     {
         PSendSysMessage(LANG_YOU_GIVE_MONEY, addmoney, GetNameLink(chr).c_str());
         if (needReportToTarget(chr))
-            ChatHandler(chr).PSendSysMessage(LANG_YOURS_MONEY_GIVEN, GetNameLink().c_str(), addmoney);
+            chr->PSendSysMessage(LANG_YOURS_MONEY_GIVEN, GetNameLink().c_str(), addmoney);
 
         if (addmoney >= MAX_MONEY_AMOUNT)
             chr->SetMoney(MAX_MONEY_AMOUNT);
@@ -4584,7 +4580,7 @@ bool ChatHandler::HandleModifySpeedCommand(char* args)
 
     PSendSysMessage(LANG_YOU_CHANGE_SPEED, modSpeed, chrNameLink.c_str());
     if (needReportToTarget(chr))
-        ChatHandler(chr).PSendSysMessage(LANG_YOURS_SPEED_CHANGED, GetNameLink().c_str(), modSpeed);
+        chr->PSendSysMessage(LANG_YOURS_SPEED_CHANGED, GetNameLink().c_str(), modSpeed);
 
     chr->UpdateSpeed(MOVE_RUN, false, modSpeed);
 
@@ -4631,7 +4627,7 @@ bool ChatHandler::HandleModifySwimCommand(char* args)
 
     PSendSysMessage(LANG_YOU_CHANGE_SWIM_SPEED, modSpeed, chrNameLink.c_str());
     if (needReportToTarget(chr))
-        ChatHandler(chr).PSendSysMessage(LANG_YOURS_SWIM_SPEED_CHANGED, GetNameLink().c_str(), modSpeed);
+        chr->PSendSysMessage(LANG_YOURS_SWIM_SPEED_CHANGED, GetNameLink().c_str(), modSpeed);
 
     chr->UpdateSpeed(MOVE_SWIM, false, modSpeed);
 
@@ -4678,7 +4674,7 @@ bool ChatHandler::HandleModifyBWalkCommand(char* args)
 
     PSendSysMessage(LANG_YOU_CHANGE_BACK_SPEED, modSpeed, chrNameLink.c_str());
     if (needReportToTarget(chr))
-        ChatHandler(chr).PSendSysMessage(LANG_YOURS_BACK_SPEED_CHANGED, GetNameLink().c_str(), modSpeed);
+        chr->PSendSysMessage(LANG_YOURS_BACK_SPEED_CHANGED, GetNameLink().c_str(), modSpeed);
 
     chr->UpdateSpeed(MOVE_RUN_BACK, false, modSpeed);
 
@@ -4720,7 +4716,7 @@ bool ChatHandler::HandleModifyFlyCommand(char* args)
 
     PSendSysMessage(LANG_YOU_CHANGE_FLY_SPEED, modSpeed, chrNameLink.c_str());
     if (needReportToTarget(chr))
-        ChatHandler(chr).PSendSysMessage(LANG_YOURS_FLY_SPEED_CHANGED, GetNameLink().c_str(), modSpeed);
+        chr->PSendSysMessage(LANG_YOURS_FLY_SPEED_CHANGED, GetNameLink().c_str(), modSpeed);
 
     FlightPathMovementGenerator* flight = (FlightPathMovementGenerator*)(chr->GetMotionMaster()->top());
     flight->Reset(*chr, modSpeed);
@@ -4746,7 +4742,7 @@ bool ChatHandler::HandleModifyEnergyCommand(char* args)
     if (!ExtractUInt32(&args, energyMax))
         energyMax = std::max(chr->GetMaxPower(POWER_ENERGY), energyMin);
 
-    if (energyMin < 0 || energyMax < 0 || energyMax < energyMin)
+    if (energyMax < energyMin)
     {
         SendSysMessage(LANG_BAD_VALUE);
         SetSentErrorMessage(true);
@@ -4759,7 +4755,7 @@ bool ChatHandler::HandleModifyEnergyCommand(char* args)
 
     PSendSysMessage(LANG_YOU_CHANGE_ENERGY, GetNameLink(chr).c_str(), energyMin, energyMax);
     if (needReportToTarget(chr))
-        ChatHandler(chr).PSendSysMessage(LANG_YOURS_ENERGY_CHANGED, GetNameLink().c_str(), energyMin, energyMax);
+        chr->PSendSysMessage(LANG_YOURS_ENERGY_CHANGED, GetNameLink().c_str(), energyMin, energyMax);
 
     chr->SetMaxPower(POWER_ENERGY, energyMax);
     chr->SetPower(POWER_ENERGY, energyMin);
@@ -4785,7 +4781,7 @@ bool ChatHandler::HandleModifyRageCommand(char* args)
     if (!ExtractUInt32(&args, rageMax))
         rageMax = std::max(chr->GetMaxPower(POWER_RAGE) / 10, rageMin);
 
-    if (rageMin < 0 || rageMax < 0 || rageMax < rageMin)
+    if (rageMax < rageMin)
     {
         SendSysMessage(LANG_BAD_VALUE);
         SetSentErrorMessage(true);
@@ -4801,7 +4797,7 @@ bool ChatHandler::HandleModifyRageCommand(char* args)
 
     PSendSysMessage(LANG_YOU_CHANGE_RAGE, GetNameLink(chr).c_str(), rageMin / 10, rageMax / 10);
     if (needReportToTarget(chr))
-        ChatHandler(chr).PSendSysMessage(LANG_YOURS_RAGE_CHANGED, GetNameLink().c_str(), rageMin / 10, rageMax / 10);
+        chr->PSendSysMessage(LANG_YOURS_RAGE_CHANGED, GetNameLink().c_str(), rageMin / 10, rageMax / 10);
 
     chr->SetMaxPower(POWER_RAGE, rageMax);
     chr->SetPower(POWER_RAGE, rageMin);
@@ -5108,7 +5104,7 @@ bool ChatHandler::HandleQuestRemoveCommand(char* args)
     player->SetQuestStatus(entry, QUEST_STATUS_NONE);
 
     // reset rewarded for restart repeatable quest
-    player->getQuestStatusMap()[entry].m_rewarded = false;
+    player->GetQuestStatusMap()[entry].m_rewarded = false;
 
     SendSysMessage(LANG_COMMAND_QUEST_REMOVED);
     return true;
@@ -5289,7 +5285,7 @@ bool ChatHandler::HandlePetUnlearnSpellCommand(char* args)
     if (!ExtractOptInt32(&args, spellId, 1))
         return false;
 
-    if (pet->unlearnSpell(spellId, false, true))
+    if (pet->UnlearnSpell(spellId, false, true))
         PSendSysMessage("Removed spell %u from pet %s.", spellId, pet->GetName());
     else
         PSendSysMessage("Failed to remove spell %u from pet %s.", spellId, pet->GetName());
@@ -5390,7 +5386,7 @@ bool ChatHandler::HandlePetLoyaltyCommand(char* args)
     if (!pet)
         return false;
 
-    if (pet->getPetType() != HUNTER_PET)
+    if (pet->GetPetType() != HUNTER_PET)
         return false;
 
     int32 loyaltyPoints;
@@ -5398,7 +5394,7 @@ bool ChatHandler::HandlePetLoyaltyCommand(char* args)
         return false;
 
     pet->ModifyLoyalty(loyaltyPoints);
-    
+
     return true;
 }
 
@@ -5410,7 +5406,7 @@ bool ChatHandler::HandlePetInfoCommand(char* args)
 
     PSendSysMessage("Info for %s", pPet->GetObjectGuid().GetString().c_str());
     PSendSysMessage("Owner: %s", pPet->GetOwnerGuid().GetString().c_str());
-    PSendSysMessage("Pet type: %u", pPet->getPetType());
+    PSendSysMessage("Pet type: %u", pPet->GetPetType());
     PSendSysMessage("Loyalty level: %hhu", pPet->GetByteValue(UNIT_FIELD_BYTES_1, UNIT_BYTES_1_OFFSET_PET_LOYALTY));
     PSendSysMessage("Pet number: %u", pPet->GetUInt32Value(UNIT_FIELD_PETNUMBER));
     PSendSysMessage("Pet name timestamp: %u", pPet->GetUInt32Value(UNIT_FIELD_PET_NAME_TIMESTAMP));
@@ -5421,22 +5417,22 @@ bool ChatHandler::HandlePetInfoCommand(char* args)
     return true;
 }
 
-bool ChatHandler::HandleChannelJoinCommand(char* c)
+bool ChatHandler::HandleChannelJoinCommand(char* args)
 {
-    WorldPacket pkt(CMSG_JOIN_CHANNEL, 4);
-    pkt << c;
-    pkt << ""; // Pass
+    WorldPackets::Channel::JoinChannel pkt;
+    pkt.channelName = args;
+    pkt.channelPassword = "";
     m_session->HandleJoinChannelOpcode(pkt);
-    PSendSysMessage("Joined channel \"%s\"", c);
+    PSendSysMessage("Joined channel \"%s\"", pkt.channelName.c_str());
     return true;
 }
 
-bool ChatHandler::HandleChannelLeaveCommand(char* c)
+bool ChatHandler::HandleChannelLeaveCommand(char* args)
 {
-    WorldPacket pkt(CMSG_LEAVE_CHANNEL, 4);
-    pkt << c;
+    WorldPackets::Channel::LeaveChannel pkt;
+    pkt.channelName = args;
     m_session->HandleLeaveChannelOpcode(pkt);
-    PSendSysMessage("Left channel \"%s\"", c);
+    PSendSysMessage("Left channel \"%s\"", pkt.channelName.c_str());
     return true;
 }
 
@@ -5671,7 +5667,7 @@ bool ChatHandler::HandleRepairitemsCommand(char* args)
 
     PSendSysMessage(LANG_YOU_REPAIR_ITEMS, GetNameLink(target).c_str());
     if (needReportToTarget(target))
-        ChatHandler(target).PSendSysMessage(LANG_YOUR_ITEMS_REPAIRED, GetNameLink().c_str());
+        target->PSendSysMessage(LANG_YOUR_ITEMS_REPAIRED, GetNameLink().c_str());
     return true;
 }
 
@@ -5856,5 +5852,23 @@ bool ChatHandler::HandleListExploredAreasCommand(char* args)
             SendSysMessage(ss.str().c_str());
         }
     }
+    return true;
+}
+
+bool ChatHandler::HandleListVisibleGuidsCommand(char* args)
+{
+    Player* pPlayer = GetSelectedPlayer();
+    if (!pPlayer)
+    {
+        SendSysMessage(LANG_NO_CHAR_SELECTED);
+        SetSentErrorMessage(true);
+        return false;
+    }
+
+    PSendSysMessage("Listing guids visible by %s", pPlayer->GetName());
+
+    for (auto const& guid : pPlayer->m_visibleGUIDs)
+        PSendSysMessage("- %s", guid.GetString().c_str());
+
     return true;
 }

@@ -86,7 +86,7 @@ bool ChatHandler::HandleNpcSpawnInfoCommand(char* /*args*/)
     }
     PSendSysMessage("Movement Type: %s", movementType.c_str());
     PSendSysMessage("Wander Distance: %g", pData->wander_distance);
-    PSendSysMessage(LANG_NPCINFO_ACTIVE_VISIBILITY, target->isActiveObject(), target->GetVisibilityModifier());
+    PSendSysMessage(LANG_NPCINFO_ACTIVE_VISIBILITY, target->IsActiveObject(), target->GetVisibilityModifier());
     ShowNpcOrGoSpawnInformation<Creature>(target->GetGUIDLow());
 
     return true;
@@ -130,7 +130,7 @@ bool ChatHandler::HandleNpcInfoCommand(char* /*args*/)
     PSendSysMessage(LANG_NPCINFO_DUNGEON_ID, target->GetInstanceId());
     PSendSysMessage(LANG_NPCINFO_POSITION, float(target->GetPositionX()), float(target->GetPositionY()), float(target->GetPositionZ()));
     PSendSysMessage(LANG_NPCINFO_AIINFO, target->GetAIName().c_str(), target->GetScriptName().c_str());
-    PSendSysMessage(LANG_NPCINFO_ACTIVE_VISIBILITY, target->isActiveObject(), target->GetVisibilityModifier());
+    PSendSysMessage(LANG_NPCINFO_ACTIVE_VISIBILITY, target->IsActiveObject(), target->GetVisibilityModifier());
 
     if ((npcflags & UNIT_NPC_FLAG_VENDOR))
         SendSysMessage(LANG_NPCINFO_VENDOR);
@@ -146,7 +146,15 @@ bool ChatHandler::HandleNpcAIInfoCommand(char* /*args*/)
 {
     Creature* pTarget = GetSelectedCreature();
 
-    if (!pTarget || !pTarget->AI())
+    if (!pTarget)
+    {
+        SendSysMessage(LANG_SELECT_CREATURE);
+        SetSentErrorMessage(true);
+        return false;
+    }
+
+    auto* targetAi = pTarget->AI();
+    if (!targetAi)
     {
         SendSysMessage(LANG_SELECT_CREATURE);
         SetSentErrorMessage(true);
@@ -157,7 +165,7 @@ bool ChatHandler::HandleNpcAIInfoCommand(char* /*args*/)
 
     std::string strScript = pTarget->GetScriptName();
     std::string strAI = pTarget->GetAIName();
-    char const* cstrAIClass = pTarget->AI() ? typeid(*pTarget->AI()).name() : " - ";
+    char const* cstrAIClass = targetAi ? typeid(*targetAi).name() : " - ";
 
     PSendSysMessage(LANG_NPC_AI_NAMES,
                     strAI.empty() ? " - " : strAI.c_str(),
@@ -169,8 +177,8 @@ bool ChatHandler::HandleNpcAIInfoCommand(char* /*args*/)
         PSendSysMessage("Charm React State: %s", ReactStateToString(pCharmInfo->GetReactState()));
         PSendSysMessage("Charm Command State: %s", CommandStateToString(pCharmInfo->GetCommandState()));
     }
-    PSendSysMessage(LANG_NPC_AI_MOVE, GetOnOffStr(pTarget->AI()->IsCombatMovementEnabled()));
-    PSendSysMessage(LANG_NPC_AI_ATTACK, GetOnOffStr(pTarget->AI()->IsMeleeAttackEnabled()));
+    PSendSysMessage(LANG_NPC_AI_MOVE, GetOnOffStr(targetAi->IsCombatMovementEnabled()));
+    PSendSysMessage(LANG_NPC_AI_ATTACK, GetOnOffStr(targetAi->IsMeleeAttackEnabled()));
     MovementGeneratorType moveType = pTarget->GetMotionMaster()->GetCurrentMovementGeneratorType();
     PSendSysMessage(LANG_NPC_MOTION_TYPE, MotionMaster::GetMovementGeneratorTypeName(moveType), moveType);
     if (!pTarget->movespline->Finalized())
@@ -180,7 +188,7 @@ bool ChatHandler::HandleNpcAIInfoCommand(char* /*args*/)
         TempSummonType despawnType = static_cast<TemporarySummon*>(pTarget)->GetDespawnType();
         PSendSysMessage("Despawn Type: %s (%u)", TempSummonTypeToString(despawnType), despawnType);
     }
-    pTarget->AI()->GetAIInformation(*this);
+    targetAi->GetAIInformation(*this);
 
     return true;
 }
@@ -507,7 +515,7 @@ bool ChatHandler::HandleNpcSpawnSetAurasCommand(char* args)
     {
         delete const_cast<CreatureDataAddon*>(pAddonEntry)->auras;
         const_cast<CreatureDataAddon*>(pAddonEntry)->auras = new uint32[auras.size()+1];
-        for (int i = 0; i < auras.size(); i++)
+        for (size_t i = 0; i < auras.size(); i++)
             const_cast<uint32*>(const_cast<CreatureDataAddon*>(pAddonEntry)->auras)[i] = atoi(auras[i].c_str());
         const_cast<uint32*>(const_cast<CreatureDataAddon*>(pAddonEntry)->auras)[auras.size()] = 0;
         WorldDatabase.PExecuteLog("UPDATE `creature_addon` SET `auras`='%s' WHERE `guid`=%u", args, pCreature->GetDBTableGUIDLow());
@@ -587,6 +595,56 @@ bool ChatHandler::HandleNpcTameCommand(char* /*args*/)
     }
 
     player->CastSpell(creatureTarget, 13481, true);         // Tame Beast, triggered effect
+    return true;
+}
+
+bool ChatHandler::HandleNpcSpawnLoadCommand(char* args)
+{
+    uint32 lowguid;
+    if (!ExtractUint32KeyFromLink(&args, "Hcreature", lowguid))
+        return false;
+
+    if (!lowguid)
+        return false;
+
+    if (m_session->GetPlayer()->GetMap()->LoadCreatureSpawn(lowguid))
+        PSendSysMessage("Loaded creature spawn with guid %u.", lowguid);
+    else
+        PSendSysMessage("Unable to load creature spawn with guid %u.", lowguid);
+
+    return true;
+}
+
+bool ChatHandler::HandleNpcSpawnUnloadCommand(char* args)
+{
+    Creature* pCreature = nullptr;
+
+    if (*args)
+    {
+        // number or [name] Shift-click form |color|Hcreature:creature_guid|h[name]|h|r
+        uint32 lowguid;
+        if (!ExtractUint32KeyFromLink(&args, "Hcreature", lowguid))
+            return false;
+
+        if (!lowguid)
+            return false;
+
+        if (CreatureData const* data = sObjectMgr.GetCreatureData(lowguid))
+            pCreature = m_session->GetPlayer()->GetMap()->GetCreature(data->GetObjectGuid(lowguid));
+    }
+    else
+        pCreature = GetSelectedCreature();
+
+    if (!pCreature)
+    {
+        SendSysMessage(LANG_SELECT_CREATURE);
+        SetSentErrorMessage(true);
+        return false;
+    }
+
+    pCreature->AddObjectToRemoveList();
+    PSendSysMessage("Unloaded creature spawn with guid %u.", pCreature->GetGUIDLow());
+
     return true;
 }
 
@@ -759,7 +817,7 @@ bool ChatHandler::HandleNpcSpawnSetRespawnTimeCommand(char* args)
     pData->spawntimesecsmax = timeMax;
     pCreature->SetRespawnDelay((timeMin + timeMax) / 2);
     WorldDatabase.PExecuteLog("UPDATE `creature` SET `spawntimesecsmin`=%u, `spawntimesecsmax`=%u WHERE `guid`=%u", timeMin, timeMax, pCreature->GetDBTableGUIDLow());
-    
+
     PSendSysMessage("Respawn time for guid %u updated to %u-%u.", pCreature->GetDBTableGUIDLow(), timeMin, timeMax);
     return true;
 }
@@ -1683,16 +1741,16 @@ bool ChatHandler::HandleNpcGroupLinkCommand(char * args)
     uint32 leaderGuidCounter = 0;
     if (!ExtractUInt32(&args, leaderGuidCounter))
         return false;
-    
+
     ExtractUInt32(&args, options);
-    
+
     Creature* leader = target->GetMap()->GetCreature(CreatureGroupsManager::ConvertDBGuid(leaderGuidCounter));
     if (!leader)
     {
         PSendSysMessage("Leader not found");
         return false;
     }
-    
+
     WorldDatabase.PExecute("DELETE FROM `creature_linking` WHERE `guid`=%u", target->GetGUIDLow());
         WorldDatabase.PExecute("INSERT INTO `creature_linking` SET `guid`=%u, `master_guid`=%u, `flag`='%u'",
             target->GetGUIDLow(), leaderGuidCounter, options);
@@ -1718,7 +1776,7 @@ inline Creature* Helper_CreateWaypointFor(Creature* wpOwner, WaypointPathOrigin 
     wpCreature->SetSummonPoint(pos);
     wpCreature->SetUInt32Value(UNIT_FIELD_LEVEL, wpId+1);
     wpCreature->SetActiveObjectState(true);
-    wpCreature->AddUnitMovementFlag(MOVEFLAG_FIXED_Z);
+    wpCreature->AddUnitMovementFlag(MOVEFLAG_DISABLE_GRAVITY);
 
     wpCreature->Summon(TEMPSUMMON_TIMED_DESPAWN, 5 * MINUTE * IN_MILLISECONDS); // Also initializes the AI and MMGen
     return wpCreature;
@@ -2487,8 +2545,8 @@ bool ChatHandler::HandleWpExportCommand(char* args)
     outfile.open(export_str);
 
     std::string table;
-    char const* key_field;
-    uint32 key;
+    char const* key_field = nullptr;
+    uint32 key = 0;
     switch (wpOrigin)
     {
         case PATH_FROM_ENTRY: key = wpOwner->GetEntry();    key_field = "entry";    table = "creature_movement_template"; break;
@@ -2535,7 +2593,7 @@ bool ChatHandler::HandleEscortShowWpCommand(char *args)
 
     CreatureInfo const* cInfo = nullptr;
     Creature const* pCreature = GetSelectedCreature();
-    uint32 cr_id;
+    uint32 cr_id = 0;
 
     // optional number or [name] Shift-click form |color|Hcreature_entry:creature_id|h[name]|h|r
     if (*args && ExtractUint32KeyFromLink(&args, "Hcreature_entry", cr_id))
@@ -2674,7 +2732,7 @@ bool ChatHandler::HandleEscortAddWpCommand(char *args)
                            creatureEntry, waypointId,
                            finiteAlways(pPlayer->GetPositionX()), finiteAlways(pPlayer->GetPositionY()), finiteAlways(pPlayer->GetPositionZ()),
                            waittime);
-    PSendSysMessage("Point de passage %u ajoute pour la creature %u (attente %u ms)", waypointId, creatureEntry, waittime);
+    PSendSysMessage("Waypoint %u added for creature %u (wait %u ms)", waypointId, creatureEntry, waittime);
     return true;
 }
 

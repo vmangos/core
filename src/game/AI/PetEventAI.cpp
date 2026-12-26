@@ -18,7 +18,6 @@
 
 #include "PetEventAI.h"
 #include "Pet.h"
-#include "Player.h"
 
 PetEventAI::PetEventAI(Creature* pCreature) : CreatureEventAI(pCreature)
 {}
@@ -64,7 +63,7 @@ void PetEventAI::MoveInLineOfSight(Unit* pWho)
 
 void PetEventAI::AttackStart(Unit* pWho)
 {
-    if (m_creature->IsPet() && !static_cast<Pet*>(m_creature)->IsEnabled())
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return;
 
     Unit* pOwner = m_creature->GetCharmerOrOwner();
@@ -191,8 +190,7 @@ void PetEventAI::UpdateAI(uint32 const uiDiff)
 
         if (hasAliveOwner && m_creature->GetCharmInfo()->HasCommandState(COMMAND_FOLLOW) && !m_creature->HasUnitState(UNIT_STATE_FOLLOW))
         {
-            m_creature->GetMotionMaster()->MoveFollow(m_creature->GetCharmerOrOwner(), PET_FOLLOW_DIST,
-                                                      m_creature->IsPet() ? static_cast<Pet*>(m_creature)->GetFollowAngle() : PET_FOLLOW_ANGLE);
+            m_creature->GetMotionMaster()->MoveFollow(m_creature->GetCharmerOrOwner(), PET_FOLLOW_DIST, m_creature->GetFollowAngle());
             if (m_creature->GetCharmInfo())
                 m_creature->GetCharmInfo()->SetIsReturning(true);
         }     

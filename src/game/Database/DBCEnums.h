@@ -52,16 +52,16 @@ enum AreaTeams
 
 enum AreaFlags
 {
-    AREA_FLAG_SNOW                  = 0x00000001,           // Has Breath Particles (only Dun Morogh, Naxxramas, Razorfen Downs and Winterspring)
-    AREA_FLAG_UNK1                  = 0x00000002,           // Override Parent Breath Particles (only Naxxramas and Razorfen Downs)
-    AREA_FLAG_UNK2                  = 0x00000004,           // Only used on development map
-    AREA_FLAG_SLAVE_CAPITAL         = 0x00000008,           // Allow trade channel
-    AREA_FLAG_UNK3                  = 0x00000010,           // Enemies PvP flagged
-    AREA_FLAG_SLAVE_CAPITAL2        = 0x00000020,           // Allow resting
-    AREA_FLAG_DUEL                  = 0x00000040,           // Zones where duels allowed
-    AREA_FLAG_ARENA                 = 0x00000080,           // Arena, both instanced and world arenas
-    AREA_FLAG_CAPITAL               = 0x00000100,           // Main capital city flag
-    AREA_FLAG_CITY                  = 0x00000200,           // Highest areaid with this flag will be name used on chat channels (e.g. Trade - City)
+    AREA_FLAG_EMIT_BREATH_PARTICLES            = 0x00000001, // Used for cold areas. (only Dun Morogh, Naxxramas, Razorfen Downs and Winterspring)
+    AREA_FLAG_BREATH_PARTICLES_OVERRIDE_PARENT = 0x00000002, // With it the area's own flags decide if breath particles are shown, instead of parent zone. (only Naxxramas and Razorfen Downs)
+    AREA_FLAG_ON_MAP_DUNGEON                   = 0x00000004, // Only used on development map.
+    AREA_FLAG_ALLOW_TRADE_CHANNEL              = 0x00000008, // Used for capital cities.
+    AREA_FLAG_ENEMIES_PVP_FLAGGED              = 0x00000010, // On a normal realm GetZonePVPInfo() reports friendly/hostile/contested only for a zone with this flag, on a PvP realm for every zone.
+    AREA_FLAG_ALLOW_RESTING                    = 0x00000020, // Used for capital cities and pvp vendor rooms.
+    AREA_FLAG_ALLOW_DUELING                    = 0x00000040, // Zones where duels are allowed.
+    AREA_FLAG_FFA_PVP                          = 0x00000080, // Arena, both instanced and world arenas.
+    AREA_FLAG_LINKED_CHAT                      = 0x00000100, // Used for capital cities, makes channels shared between cities.
+    AREA_FLAG_LINKED_CHAT_SPECIAL_AREA         = 0x00000200, // Highest areaid with this flag will be name used on chat channels. (e.g. Trade - City)
 };
 
 enum FactionTemplateFlags
@@ -178,60 +178,6 @@ enum SkillRaceClassInfoFlags
     SKILL_FLAG_INCLUDE_IN_SORT          = 0x80,     // Spells belonging to a skill with this flag will additionally compare skill ids when sorting spellbook in client
     SKILL_FLAG_NOT_TRAINABLE            = 0x100,
     SKILL_FLAG_MONO_VALUE               = 0x400     // Skill always has value 1 - clientside display flag, real value can be different
-};
-
-// SpellEntry::Targets
-enum SpellCastTargetFlags
-{
-    TARGET_FLAG_SELF            = 0x00000000,
-    TARGET_FLAG_UNUSED1         = 0x00000001,               // not used in any spells (can be set dynamically)
-    TARGET_FLAG_UNIT            = 0x00000002,               // pguid
-    TARGET_FLAG_UNUSED2         = 0x00000004,               // not used in any spells (can be set dynamically)
-    TARGET_FLAG_UNUSED3         = 0x00000008,               // not used in any spells (can be set dynamically)
-    TARGET_FLAG_ITEM            = 0x00000010,               // pguid
-    TARGET_FLAG_SOURCE_LOCATION = 0x00000020,               // 3 float
-    TARGET_FLAG_DEST_LOCATION   = 0x00000040,               // 3 float
-    TARGET_FLAG_OBJECT_UNK      = 0x00000080,               // used in 7 spells only
-    TARGET_FLAG_UNIT_UNK        = 0x00000100,               // looks like self target (389 spells)
-    TARGET_FLAG_PVP_CORPSE      = 0x00000200,               // pguid
-    TARGET_FLAG_UNIT_CORPSE     = 0x00000400,               // 10 spells (gathering professions)
-    TARGET_FLAG_OBJECT          = 0x00000800,               // pguid, 0 spells
-    TARGET_FLAG_TRADE_ITEM      = 0x00001000,               // pguid, 0 spells
-    TARGET_FLAG_STRING          = 0x00002000,               // string, 0 spells
-    TARGET_FLAG_UNK1            = 0x00004000,               // 199 spells, opening object/lock
-    TARGET_FLAG_CORPSE          = 0x00008000,               // pguid, resurrection spells
-    TARGET_FLAG_UNK2            = 0x00010000,               // pguid, not used in any spells (can be set dynamically)
-};
-
-enum SpellEffectIndex
-{
-    EFFECT_INDEX_0     = 0,
-    EFFECT_INDEX_1     = 1,
-    EFFECT_INDEX_2     = 2
-};
-
-#define MAX_EFFECT_INDEX 3
-
-enum SpellFamily
-{
-    SPELLFAMILY_GENERIC     = 0,
-    SPELLFAMILY_UNK1        = 1,                            // events, holidays
-    // 2 - unused
-    SPELLFAMILY_MAGE        = 3,
-    SPELLFAMILY_WARRIOR     = 4,
-    SPELLFAMILY_WARLOCK     = 5,
-    SPELLFAMILY_PRIEST      = 6,
-    SPELLFAMILY_DRUID       = 7,
-    SPELLFAMILY_ROGUE       = 8,
-    SPELLFAMILY_HUNTER      = 9,
-    SPELLFAMILY_PALADIN     = 10,
-    SPELLFAMILY_SHAMAN      = 11,
-    SPELLFAMILY_UNK2        = 12,
-    SPELLFAMILY_POTION      = 13,
-    // 14 - unused
-    SPELLFAMILY_DEATHKNIGHT = 15,
-    // 16 - unused
-    SPELLFAMILY_UNK3        = 17
 };
 
 #endif

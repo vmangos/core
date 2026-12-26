@@ -28,7 +28,7 @@
 #include "SpellClassMask.h"
 
 #include <map>
-#include <set>
+#include <unordered_set>
 #include <vector>
 #include <array>
 
@@ -220,8 +220,8 @@ enum CreatureModelDataFlags
 
 struct CreatureModelDataEntry
 {
-    uint32_t ID;                                            // 0        m_ID
-    uint32_t flags;                                         // 1        m_flags
+    uint32 ID;                                              // 0        m_ID
+    uint32 flags;                                           // 1        m_flags
     char* modelName;                                        // 2        m_modelName
     //uint32 sizeClass;                                     // 3        m_sizeClass
     float modelScale;                                       // 4        m_modelScale
@@ -233,11 +233,39 @@ struct CreatureModelDataEntry
     //uint32 foleyMaterial;                                 // 10       m_foleyMaterial
     //uint32 footstepShakeSize;                             // 11       m_footstepShakeSize
     //uint32 deathThudShakeSize;                            // 12       m_deathThudShakeSize
-    //uint32 creatureSoundId                                // 13       m_soundId
+    uint32 creatureSoundId;                                 // 13       m_soundId
     //float collisionWidth;                                 // 14       m_collisionWidth
     float collisionHeight;                                  // 15       m_collisionHeight
 
     inline bool HasFlag(CreatureModelDataFlags flag) const { return !!(flags & flag); }
+};
+
+struct CreatureSoundDataEntry
+{
+    uint32   ID;                                            // 0        m_ID
+    //uint32   soundExertionID;                             // 1        m_soundExertionID
+    //uint32   soundExertionCriticalID;                     // 2        m_soundExertionCriticalID
+    //uint32   soundInjuryID;                               // 3        m_soundInjuryID
+    //uint32   soundInjuryCriticalID;                       // 4        m_soundInjuryCriticalID
+    //uint32   soundInjuryCrushingBlowID;                   // 5        m_soundInjuryCrushingBlowID
+    //uint32   soundDeathID;                                // 6        m_soundDeathID
+    //uint32   soundStunID;                                 // 7        m_soundStunID
+    //uint32   soundStandID;                                // 8        m_soundStandID
+    //uint32   soundFootstepID;                             // 9        m_soundFootstepID
+    //uint32   soundAggroID;                                // 10       m_soundAggroID
+    //uint32   soundWingFlapID;                             // 11       m_soundWingFlapID
+    //uint32   soundWingGlideID;                            // 12       m_soundWingGlideID
+    //uint32   soundAlertID;                                // 13       m_soundAlertID
+    //uint32   soundFidget[4];                              // 14-17    m_soundFidget[4]
+    //uint32   customAttack[4];                             // 18-21    m_customAttack[4]
+    //uint32   NPCSoundID;                                  // 22       m_NPCSoundID
+    //uint32   loopSoundID;                                 // 23       m_loopSoundID
+    //uint32   creatureImpactType;                          // 24       m_creatureImpactType
+    //uint32   soundJumpStartID;                            // 25       m_soundJumpStartID
+    //uint32   soundJumpEndID;                              // 26       m_soundJumpEndID
+    uint32   soundPetAttackID;                              // 27       m_soundPetAttackID
+    uint32   soundPetOrderID;                               // 28       m_soundPetOrderID
+    uint32   soundPetDismissID;                             // 29       m_soundPetDismissID
 };
 
 struct CreatureFamilyEntry
@@ -305,6 +333,18 @@ struct EmotesTextEntry
                                                             //          m_name
     uint32  textid;                                         //          m_emoteID
                                                             //          m_emoteText
+};
+
+struct ExhaustionEntry
+{
+    uint32 Id;                                              // 0        m_id
+    int32 xp;                                               // 1        m_xp
+    float factor;                                           // 2        m_factor
+    float outdoorHours;                                     // 3        m_outdoorHours
+    float innHours;                                         // 4        m_innHours
+    //char* name[8];                                        // 5-12     m_name_lang
+    //uint32 nameFlags;                                     // 13 string flags
+    float threshold;                                        // 14        m_threshold
 };
 
 struct FactionEntry
@@ -384,6 +424,11 @@ struct FactionTemplateEntry
                     return false;
         }
         return (hostileMask & entry.ourMask) != 0;
+    }
+    bool IsHostileToPlayerTeam(FactionTemplateEntry const& entry) const
+    {
+        return ((hostileMask & entry.ourMask) & (FACTION_MASK_ALLIANCE | FACTION_MASK_HORDE)) != 0 ||
+               ((ourMask & entry.hostileMask) & (FACTION_MASK_ALLIANCE | FACTION_MASK_HORDE)) != 0;
     }
     bool IsHostileToPlayers() const { return (hostileMask & FACTION_MASK_PLAYER) !=0; }
     bool IsNeutralToAll() const
@@ -641,7 +686,7 @@ struct SpellItemEnchantmentEntry
     char*       description[8];                             // 13-20    m_name_lang[8]
                                                             // 21 string flags
     uint32      aura_id;                                    // 22       m_itemVisual
-    uint32      slot;                                       // 23       m_flags
+    uint32      flags;                                      // 23       m_flags
 };
 
 struct StableSlotPricesEntry
@@ -678,18 +723,6 @@ struct TalentTabEntry
     uint32  ClassMask;                                      // 12       m_classMask
     uint32  tabpage;                                        // 13       m_orderIndex
     //char* internalname;                                   // 14       m_backgroundFile
-};
-
-struct TaxiNodesEntry
-{
-    uint32    ID;                                           // 0        m_ID
-    uint32    map_id;                                       // 1        m_ContinentID
-    float     x;                                            // 2        m_x
-    float     y;                                            // 3        m_y
-    float     z;                                            // 4        m_z
-    std::array<std::string, MAX_DBC_LOCALE> name{};         // 5-12     m_Name_lang
-                                                            // 13 string flags
-    uint32    MountCreatureID[2];                           // 14-15    m_MountCreatureID[2] horde[14]-alliance[15]
 };
 
 struct TaxiPathEntry
@@ -791,11 +824,24 @@ struct WorldSafeLocsEntry
 #else
 #pragma pack(pop)
 #endif
+// ^^^ Data packed area above this line. Only use primitive data types. ^^^
 
-typedef std::set<uint32> SpellCategorySet;
-typedef std::map<uint32,SpellCategorySet > SpellCategoriesStore;
-typedef std::set<uint32> PetFamilySpellsSet;
-typedef std::map<uint32,PetFamilySpellsSet > PetFamilySpellsStore;
+struct TaxiNodesEntry
+{
+    uint32    ID;                                           // 0        m_ID
+    uint32    map_id;                                       // 1        m_ContinentID
+    float     x;                                            // 2        m_x
+    float     y;                                            // 3        m_y
+    float     z;                                            // 4        m_z
+    std::array<std::string, MAX_DBC_LOCALE> name{};         // 5-12     m_Name_lang
+    // 13 string flags
+    uint32    MountCreatureID[2];                           // 14-15    m_MountCreatureID[2] horde[14]-alliance[15]
+};
+
+typedef std::unordered_set<uint32> SpellCategorySet;
+typedef std::unordered_map<uint32,SpellCategorySet > SpellCategoriesStore;
+typedef std::unordered_set<uint32> PetFamilySpellsSet;
+typedef std::unordered_map<uint32,PetFamilySpellsSet > PetFamilySpellsStore;
 
 // Structures not used for casting to loaded DBC data and not required then packing
 struct TalentSpellPos
@@ -834,5 +880,6 @@ typedef Path<TaxiPathNodePtr,TaxiPathNodeEntry const> TaxiPathNodeList;
 typedef std::vector<TaxiPathNodeList> TaxiPathNodesByPath;
 
 #define TaxiMaskSize 8
+// TODO: Use custom struct which has std::bitset inside it
 typedef uint32 TaxiMask[TaxiMaskSize];
 #endif

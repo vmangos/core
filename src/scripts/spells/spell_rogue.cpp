@@ -52,8 +52,8 @@ struct RogueVanishScript : SpellScript
     {
         if (effIdx == EFFECT_INDEX_1 && spell->GetUnitTarget())
         {
-            spell->GetUnitTarget()->RemoveSpellsCausingAura(SPELL_AURA_MOD_ROOT);
-            spell->GetUnitTarget()->RemoveSpellsCausingAura(SPELL_AURA_MOD_DECREASE_SPEED);
+            spell->GetUnitTarget()->RemoveSpellsCausingAuraWithMechanic(SPELL_AURA_MOD_ROOT);
+            spell->GetUnitTarget()->RemoveSpellsCausingAuraWithMechanic(SPELL_AURA_MOD_DECREASE_SPEED);
 
             // World of Warcraft Client Patch 1.12.0 (2006-08-22)
             // -  Vanish now removes effects that allow the caster to always remain

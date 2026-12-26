@@ -28,6 +28,7 @@
 #include "Language.h"
 #include "WorldPacket.h"
 #include "Chat.h"
+#include "Utilities/Random.h"
 #include "World.h"
 
 
@@ -128,12 +129,15 @@ void BattleGroundAV::initializeChallengeInvocationGoals(void)
     for (int i = 0; i < BG_AV_NB_ASSAULTS; ++i)
         m_challengeMinReputationNeeded[i] = REP_NEUTRAL; /** Real value REP_REVERED */
 
+    // World of Warcraft Client Patch 1.6.0 (2005-07-12)
+    // The minimum reputation needed to send a cavalry charge has been
+    // reduced to Honored.
+    m_challengeMinReputationNeeded[BG_AV_CAVALRY_ASSAULT]               = sWorld.GetWowPatch() < WOW_PATCH_106 ? REP_REVERED : REP_HONORED;
+    m_challengeMinReputationNeeded[BG_AV_GROUND_ASSAULT]                = REP_HONORED;
     m_challengeMinReputationNeeded[BG_AV_WORLDBOSS_ASSAULT]             = REP_NEUTRAL;
-    m_challengeMinReputationNeeded[BG_AV_CAVALRY_ASSAULT]               = REP_HONORED;
     m_challengeMinReputationNeeded[BG_AV_AIR_ASSAULT_BEACON_SOLDIER]    = REP_REVERED;
     m_challengeMinReputationNeeded[BG_AV_AIR_ASSAULT_BEACON_LIEUTENANT] = REP_REVERED;
     m_challengeMinReputationNeeded[BG_AV_AIR_ASSAULT_BEACON_COMMANDER]  = REP_REVERED;
-    m_challengeMinReputationNeeded[BG_AV_GROUND_ASSAULT]                = REP_HONORED;
 
     /** Some challenge can be repeated, timers handling this functionality */
     m_challengeTimerStart[BG_AV_AIR_ASSAULT_BEACON_SOLDIER]   =   1800000; /** Real value 1800000 */
@@ -398,12 +402,12 @@ void BattleGroundAV::HandleKillUnit(Creature* creature, Player* killer)
             {
                 ChangeMineOwner(BG_AV_SOUTH_MINE, GetAVTeamIndexByTeamId(killer->GetTeam()));
                 CompleteQuestForAll(7122);
-            }   
+            }
             else if (killer->GetTeam() == HORDE)
             {
                 ChangeMineOwner(BG_AV_SOUTH_MINE, GetAVTeamIndexByTeamId(killer->GetTeam()));
                 CompleteQuestForAll(7124);
-            }   
+            }
             else // Never happens, this function HandleKillUnit is only called if a player kill a unit
                 ChangeMineOwner(BG_AV_SOUTH_MINE, BG_AV_TEAM_NEUTRAL);
             break;
@@ -450,7 +454,7 @@ void BattleGroundAV::UpgradeArmor(Object* questGiver, Player* player)
 
     if (resources%500 == 0 && m_teamQuestStatus[teamIdx][0] != 0 && questGiver->GetTypeId() == TYPEID_UNIT)
     {
-        sprintf(sMessageRemaining,"Thanks for the supplies, %s",player->GetName());
+        snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Thanks for the supplies, %s",player->GetName());
         ((Creature*)questGiver)->MonsterSay(sMessageRemaining, 0, 0);
 
         if (resources == 500)
@@ -460,7 +464,7 @@ void BattleGroundAV::UpgradeArmor(Object* questGiver, Player* player)
             else
                 CastSpellOnTeam(28418, HORDE);
 
-            sprintf(sMessageRemaining,"Seasoned units are entering the battle!");
+            snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Seasoned units are entering the battle!");
             ((Creature*)questGiver)->MonsterYell(sMessageRemaining, 0, 0);
         }
         else if (resources == 1000)
@@ -470,7 +474,7 @@ void BattleGroundAV::UpgradeArmor(Object* questGiver, Player* player)
             else
                 CastSpellOnTeam(28419, HORDE);
 
-            sprintf(sMessageRemaining,"Veteran units are entering the battle!");
+            snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Veteran units are entering the battle!");
             ((Creature*)questGiver)->MonsterYell(sMessageRemaining, 0, 0);
         }
         else if (resources == 1500)
@@ -480,7 +484,7 @@ void BattleGroundAV::UpgradeArmor(Object* questGiver, Player* player)
             else
                 CastSpellOnTeam(28420, HORDE);
 
-            sprintf(sMessageRemaining,"Champion units are entering the battle!");
+            snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Champion units are entering the battle!");
             ((Creature*)questGiver)->MonsterYell(sMessageRemaining, 0, 0);
         }
     }
@@ -521,37 +525,37 @@ void BattleGroundAV::HandleQuestComplete(Unit* questGiver, uint32 questid, Playe
 
 /*            if (m_teamQuestStatus[teamIdx][0]%500 == 0 && m_teamQuestStatus[teamIdx][0] != 0 && questGiver->GetTypeId() == TYPEID_UNIT)
             {
-                sprintf(sMessageRemaining,"Thanks for the supplies, %s",player->GetName());
+                snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Thanks for the supplies, %s",player->GetName());
                 ((Creature*)questGiver)->MonsterSay(sMessageRemaining, 0, 0);
 
-                if (m_teamQuestStatus[teamIdx][0] == 500)                    
+                if (m_teamQuestStatus[teamIdx][0] == 500)
                 {
                     if (teamIdx == 0)
                         CastSpellOnTeam(28418, ALLIANCE);
                     else
                         CastSpellOnTeam(28418, HORDE);
 
-                   sprintf(sMessageRemaining,"Seasoned units are entering the battle!");
+                   snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Seasoned units are entering the battle!");
                    ((Creature*)questGiver)->MonsterYell(sMessageRemaining, 0, 0);
                 }
-                else if (m_teamQuestStatus[teamIdx][0] == 1000)                    
+                else if (m_teamQuestStatus[teamIdx][0] == 1000)
                 {
                     if (teamIdx == 0)
                         CastSpellOnTeam(28419, ALLIANCE);
                     else
                         CastSpellOnTeam(28419, HORDE);
 
-                    sprintf(sMessageRemaining,"Veteran units are entering the battle!");
+                    snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Veteran units are entering the battle!");
                     ((Creature*)questGiver)->MonsterYell(sMessageRemaining, 0, 0);
                 }
-                else if (m_teamQuestStatus[teamIdx][0] == 1500)                    
+                else if (m_teamQuestStatus[teamIdx][0] == 1500)
                 {
                     if (teamIdx == 0)
                         CastSpellOnTeam(28420, ALLIANCE);
                     else
                         CastSpellOnTeam(28420, HORDE);
 
-                    sprintf(sMessageRemaining,"Champion units are entering the battle!");
+                    snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Champion units are entering the battle!");
                     ((Creature*)questGiver)->MonsterYell(sMessageRemaining, 0, 0);
                 }
 
@@ -597,7 +601,7 @@ void BattleGroundAV::HandleQuestComplete(Unit* questGiver, uint32 questid, Playe
                     if (m_nodes[i].owner == teamIdx && m_nodes[i].state == POINT_CONTROLLED)
                         PopulateNode(i);
             }
-*/ 
+*/
            break;
         case BG_AV_QUEST_A_COMMANDER1:
         case BG_AV_QUEST_H_COMMANDER1:
@@ -606,9 +610,9 @@ void BattleGroundAV::HandleQuestComplete(Unit* questGiver, uint32 questid, Playe
             if (m_teamQuestStatus[teamIdx][1] == 90)
             {
                 if (teamIdx == 0)
-                    sprintf(sMessageRemaining,"Soldiers of Stormpike, come to my aid! The beacon must be planted.");
+                    snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Soldiers of Stormpike, come to my aid! The beacon must be planted.");
                 else
-                    sprintf(sMessageRemaining,"Soldiers of the Horde, come to my aid! The beacon must be planted.");
+                    snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Soldiers of the Horde, come to my aid! The beacon must be planted.");
 
                 questGiver->MonsterYell(sMessageRemaining, 0, 0);
             }
@@ -620,9 +624,9 @@ void BattleGroundAV::HandleQuestComplete(Unit* questGiver, uint32 questid, Playe
             if (m_teamQuestStatus[teamIdx][2] == 60)
             {
                 if (teamIdx == 0)
-                    sprintf(sMessageRemaining,"Soldiers of Stormpike, come to my aid! The beacon must be planted.");
+                    snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Soldiers of Stormpike, come to my aid! The beacon must be planted.");
                 else
-                    sprintf(sMessageRemaining,"Soldiers of the Horde, come to my aid! The beacon must be planted.");
+                    snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Soldiers of the Horde, come to my aid! The beacon must be planted.");
 
                 questGiver->MonsterYell(sMessageRemaining, 0, 0);
             }
@@ -634,9 +638,9 @@ void BattleGroundAV::HandleQuestComplete(Unit* questGiver, uint32 questid, Playe
             if (m_teamQuestStatus[teamIdx][3] == 30)
             {
                 if (teamIdx == 0)
-                    sprintf(sMessageRemaining,"Soldiers of Stormpike, come to my aid! The beacon must be planted.");
+                    snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Soldiers of Stormpike, come to my aid! The beacon must be planted.");
                 else
-                    sprintf(sMessageRemaining,"Soldiers of the Horde, come to my aid! The beacon must be planted.");
+                    snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Soldiers of the Horde, come to my aid! The beacon must be planted.");
 
                 questGiver->MonsterYell(sMessageRemaining, 0, 0);
             }
@@ -653,9 +657,9 @@ void BattleGroundAV::HandleQuestComplete(Unit* questGiver, uint32 questid, Playe
             if (m_teamQuestStatus[teamIdx][4] == 200)
             {
                 if (teamIdx == 0)
-                    sprintf(sMessageRemaining,"Soldiers of Stormpike, aid and protect us! The Forest Lord has granted us his protection. The portal must now be opened!");
+                    snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Soldiers of Stormpike, aid and protect us! The Forest Lord has granted us his protection. The portal must now be opened!");
                 else
-                    sprintf(sMessageRemaining,"Soldiers of Frostwolf, come to my aid! The Ice Lord has granted us his protection. He's accepted the offering! The time has come to unleash him upon the Stormpike Army!");
+                    snprintf(sMessageRemaining, sizeof(sMessageRemaining),"Soldiers of Frostwolf, come to my aid! The Ice Lord has granted us his protection. He's accepted the offering! The time has come to unleash him upon the Stormpike Army!");
 
                 questGiver->MonsterYell(sMessageRemaining, 0, 0);
             }
@@ -961,7 +965,7 @@ void BattleGroundAV::EndBattleGround(Team winner)
             RewardHonorToTeam(uint32(GetBonusHonorFromKill(towersSurvived[i] * BG_AV_KILL_SURVIVING_TOWER) * GetHonorModifier()), team[i]);
         }
         sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "BattleGroundAV: EndbattleGround: bgteam: %u towers:%u honor:%u rep:%u", i, towersSurvived[i], GetBonusHonorFromKill(towersSurvived[i] * BG_AV_KILL_SURVIVING_TOWER), towersSurvived[i] * BG_AV_REP_SURVIVING_TOWER);
-        
+
         // World of Warcraft Client Patch 1.7.0 (2005-09-13)
         // - Alterac Valley now correctly rewards honor for owning graveyards at
         //   the end of the game.
@@ -1079,7 +1083,7 @@ void BattleGroundAV::EventPlayerDestroyedPoint(BG_AV_Nodes node)
 {
     sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "BattleGroundAV: player destroyed point node %i", node);
 
-    MANGOS_ASSERT(m_nodes[node].owner != BG_AV_TEAM_NEUTRAL)
+    MANGOS_ASSERT(m_nodes[node].owner != BG_AV_TEAM_NEUTRAL);
     BattleGroundTeamIndex ownerTeamIdx = BattleGroundTeamIndex(m_nodes[node].owner);
     Team ownerTeam = ownerTeamIdx == BG_TEAM_ALLIANCE ? ALLIANCE : HORDE;
 
@@ -1188,9 +1192,9 @@ void BattleGroundAV::PopulateMineNode(uint8 mine, BattleGroundAVTeamIndex teamId
 
     if (actualFactionUpgrade == actualMineOwner)
     {
-        // En cas de defense : l event est déjà spawn -> juste set le mode.
+        // In case of defense: the event is already spawned -> just set the mode.
         SetSpawnEventMode(BG_AV_MINE_EVENT + mine, actualMineOwner + mineDefender * 3, RESPAWN_FORCED);
-        // En cas de prise du flag (destroy node)
+        // In case of flag capture (destroy node)
         SpawnEvent(BG_AV_MINE_EVENT + mine, actualMineOwner + mineDefender * 3, true, true);
     }
     else
@@ -1238,9 +1242,9 @@ void BattleGroundAV::PopulateNode(BG_AV_Nodes node)
     {
         if (m_nodes[node].state == POINT_CONTROLLED)
         {
-            // En cas de defense : l event est déjà spawn -> juste set le mode.
+            // In case of defense: the event is already spawned -> just set the mode.
             SetSpawnEventMode(BG_AV_NODES_MAX + node, newteamIdx * BG_AV_MAX_GRAVETYPES + defenderTypeNew, RESPAWN_FORCED);
-            // En cas de prise du flag (destroy node)
+            // In case of flag capture (destroy node)
             SpawnEvent(BG_AV_NODES_MAX + node, newteamIdx * BG_AV_MAX_GRAVETYPES + defenderTypeNew, true, true);
             delay = 5;
         }
@@ -1381,7 +1385,7 @@ void BattleGroundAV::EventPlayerAssaultsPoint(Player* player, BG_AV_Nodes node)
     PlaySoundToAll((teamIdx == BG_TEAM_ALLIANCE) ? BG_AV_SOUND_ALLIANCE_ASSAULTS : BG_AV_SOUND_HORDE_ASSAULTS);
 }
 
-void BattleGroundAV::FillInitialWorldStates(WorldPacket& data, uint32& count)
+void BattleGroundAV::FillInitialWorldStates(std::vector<std::pair<uint32, int32>>& states)
 {
     bool stateOk;
     for (uint32 i = BG_AV_NODES_FIRSTAID_STATION; i < BG_AV_NODES_MAX; ++i)
@@ -1389,36 +1393,36 @@ void BattleGroundAV::FillInitialWorldStates(WorldPacket& data, uint32& count)
         for (uint8 j = 0; j < BG_AV_MAX_STATES; j++)
         {
             stateOk = (m_nodes[i].state == j);
-            FillInitialWorldState(data, count, BG_AV_NodeWorldStates[i][GetWorldStateType(j, BG_AV_TEAM_ALLIANCE)],
+            FillInitialWorldState(states, BG_AV_NodeWorldStates[i][GetWorldStateType(j, BG_AV_TEAM_ALLIANCE)],
                                   m_nodes[i].owner == BG_AV_TEAM_ALLIANCE && stateOk);
-            FillInitialWorldState(data, count, BG_AV_NodeWorldStates[i][GetWorldStateType(j, BG_AV_TEAM_HORDE)],
+            FillInitialWorldState(states, BG_AV_NodeWorldStates[i][GetWorldStateType(j, BG_AV_TEAM_HORDE)],
                                   m_nodes[i].owner == BG_AV_TEAM_HORDE && stateOk);
         }
     }
 
     if (m_nodes[BG_AV_NODES_SNOWFALL_GRAVE].owner == BG_AV_TEAM_NEUTRAL)    // cause neutral teams aren't handled generic
-        FillInitialWorldState(data, count, AV_SNOWFALL_N, 1);
+        FillInitialWorldState(states, AV_SNOWFALL_N, 1);
 
-    FillInitialWorldState(data, count, BG_AV_Alliance_Score, m_teamScores[BG_TEAM_ALLIANCE]);
-    FillInitialWorldState(data, count, BG_AV_Horde_Score,    m_teamScores[BG_TEAM_HORDE]);
+    FillInitialWorldState(states, BG_AV_Alliance_Score, m_teamScores[BG_TEAM_ALLIANCE]);
+    FillInitialWorldState(states, BG_AV_Horde_Score,    m_teamScores[BG_TEAM_HORDE]);
     if (GetStatus() == STATUS_IN_PROGRESS)                  // only if game is running the teamscores are displayed
     {
-        FillInitialWorldState(data, count, BG_AV_SHOW_A_SCORE, 1);
-        FillInitialWorldState(data, count, BG_AV_SHOW_H_SCORE, 1);
+        FillInitialWorldState(states, BG_AV_SHOW_A_SCORE, 1);
+        FillInitialWorldState(states, BG_AV_SHOW_H_SCORE, 1);
     }
     else
     {
-        FillInitialWorldState(data, count, BG_AV_SHOW_A_SCORE, 0);
-        FillInitialWorldState(data, count, BG_AV_SHOW_H_SCORE, 0);
+        FillInitialWorldState(states, BG_AV_SHOW_A_SCORE, 0);
+        FillInitialWorldState(states, BG_AV_SHOW_H_SCORE, 0);
     }
 
-    FillInitialWorldState(data, count, BG_AV_MineWorldStates[BG_AV_NORTH_MINE][m_mineOwner[BG_AV_NORTH_MINE]], 1);
+    FillInitialWorldState(states, BG_AV_MineWorldStates[BG_AV_NORTH_MINE][m_mineOwner[BG_AV_NORTH_MINE]], 1);
     if (m_mineOwner[BG_AV_NORTH_MINE] != m_minePrevOwner[BG_AV_NORTH_MINE])
-        FillInitialWorldState(data, count, BG_AV_MineWorldStates[BG_AV_NORTH_MINE][m_minePrevOwner[BG_AV_NORTH_MINE]], 0);
+        FillInitialWorldState(states, BG_AV_MineWorldStates[BG_AV_NORTH_MINE][m_minePrevOwner[BG_AV_NORTH_MINE]], 0);
 
-    FillInitialWorldState(data, count, BG_AV_MineWorldStates[BG_AV_SOUTH_MINE][m_mineOwner[BG_AV_SOUTH_MINE]], 1);
+    FillInitialWorldState(states, BG_AV_MineWorldStates[BG_AV_SOUTH_MINE][m_mineOwner[BG_AV_SOUTH_MINE]], 1);
     if (m_mineOwner[BG_AV_SOUTH_MINE] != m_minePrevOwner[BG_AV_SOUTH_MINE])
-        FillInitialWorldState(data, count, BG_AV_MineWorldStates[BG_AV_SOUTH_MINE][m_minePrevOwner[BG_AV_SOUTH_MINE]], 0);
+        FillInitialWorldState(states, BG_AV_MineWorldStates[BG_AV_SOUTH_MINE][m_minePrevOwner[BG_AV_SOUTH_MINE]], 0);
 }
 
 void BattleGroundAV::UpdateNodeWorldState(BG_AV_Nodes node)
@@ -1658,10 +1662,10 @@ void BattleGroundAV::Reset()
 
 /* Reap <Nostalrius> */
 /*
-Valide une quête de type alterac:
-SetQuestSlotCounter-> Visuel "Complete Quest" dans le journal de quête. (Deco reco disparais il faut donc modifier la fonction pour que sa le modifie dans `character_queststatus`)
-SetQuestStatus-> Validation dans la bdd.
-SendQuestCompleteEvent -> Affiche au joueur que une quête est validée.
+Validates an Alterac-type quest:
+SetQuestSlotCounter -> Visual "Complete Quest" in the quest log. (On disconnect/reconnect it disappears, so the function must be modified to update it in `character_queststatus`)
+SetQuestStatus -> Validation in the DB.
+SendQuestCompleteEvent -> Shows the player that a quest is validated.
 */
 void BattleGroundAV::CompleteQuestForAll(uint32 questId)
 {

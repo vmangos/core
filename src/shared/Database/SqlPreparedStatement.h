@@ -20,7 +20,6 @@
 #define SQLPREPAREDSTATEMENTS_H
 
 #include "Common.h"
-#include <ace/TSS_T.h>
 #include <vector>
 #include <stdexcept>
 
@@ -65,11 +64,11 @@ enum SqlStmtFieldType
 class SqlStmtFieldData
 {
     public:
-        SqlStmtFieldData() : m_type(FIELD_NONE) { m_binaryData.ui64 = 0; }
+        SqlStmtFieldData() {}
         ~SqlStmtFieldData() {}
 
         template<typename T>
-        SqlStmtFieldData(T param) { set(param); }
+        explicit SqlStmtFieldData(T param) { set(param); }
 
         template<typename T1>
         void set(T1 param1);
@@ -118,8 +117,8 @@ class SqlStmtFieldData
         }
 
     private:
-        SqlStmtFieldType m_type;
-        SqlStmtField m_binaryData;
+        SqlStmtFieldType m_type = FIELD_NONE;
+        SqlStmtField m_binaryData{};
         std::string m_szStringData;
 };
 
@@ -157,8 +156,6 @@ class SqlStmtParameters
         //empty SQL statement parameters. In case nParams > 1 - reserve memory for parameters
         //should help to reuse the same object with batched SQL requests
         void reset(SqlStatement const& stmt);
-        //swaps contents of intenral param container
-        void swap(SqlStmtParameters& obj);
         //get bound parameters
         ParameterContainer const& params() const { return m_params; }
 

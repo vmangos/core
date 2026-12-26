@@ -34,13 +34,16 @@
 
 #include <map>
 #include <vector>
+#include <memory>
 
 class WorldSession;
 class Map;
 class BattleGround;
 class DungeonPersistentState;
 class Field;
+class Creature;
 class Unit;
+class ServerPacket;
 struct LFGGroupQueueInfo;
 
 #define MAX_GROUP_SIZE 5
@@ -97,13 +100,12 @@ enum RollVote
 
 enum GroupMemberStatus
 {
-    MEMBER_STATUS_OFFLINE   = 0x0000,
     MEMBER_STATUS_ONLINE    = 0x0001,                       // Lua_UnitIsConnected
     MEMBER_STATUS_PVP       = 0x0002,                       // Lua_UnitIsPVP
     MEMBER_STATUS_DEAD      = 0x0004,                       // Lua_UnitIsDead
     MEMBER_STATUS_GHOST     = 0x0008,                       // Lua_UnitIsGhost
     MEMBER_STATUS_PVP_FFA   = 0x0010,                       // Lua_UnitIsPVPFreeForAll
-    MEMBER_STATUS_UNK3      = 0x0020,                       // used in calls from Lua_GetPlayerMapPosition/Lua_GetBattlefieldFlagPosition
+    MEMBER_STATUS_OFFLINE   = 0x0020,                       // used in calls from Lua_GetPlayerMapPosition/Lua_GetBattlefieldFlagPosition, while set they ignore the sent position
     MEMBER_STATUS_AFK       = 0x0040,                       // Lua_UnitIsAFK
     MEMBER_STATUS_DND       = 0x0080,                       // Lua_UnitIsDND
 };
@@ -126,8 +128,8 @@ enum GroupUpdateFlags
     GROUP_UPDATE_FLAG_CUR_POWER         = 0x00000010,       // 4 : uint16
     GROUP_UPDATE_FLAG_MAX_POWER         = 0x00000020,       // 5 : uint16
     GROUP_UPDATE_FLAG_LEVEL             = 0x00000040,       // 6 : uint16
-    GROUP_UPDATE_FLAG_ZONE              = 0x00000080,       // 7 : uint16
-    GROUP_UPDATE_FLAG_POSITION          = 0x00000100,       // 8 : uint16, uint16
+    GROUP_UPDATE_FLAG_ZONE              = 0x00000080,       // 7 : uint16 area id
+    GROUP_UPDATE_FLAG_POSITION          = 0x00000100,       // 8 : int16, int16
     GROUP_UPDATE_FLAG_AURAS             = 0x00000200,       // 9 : uint32 mask, for each bit set uint16 spellid
     GROUP_UPDATE_FLAG_AURAS_NEGATIVE    = 0x00000400,       // 10: uint16 mask, for each bit set uint16 spellid
     GROUP_UPDATE_FLAG_PET_GUID          = 0x00000800,       // 11: uint64 pet guid
@@ -140,14 +142,11 @@ enum GroupUpdateFlags
     GROUP_UPDATE_FLAG_PET_MAX_POWER     = 0x00040000,       // 18: uint16 pet max power
     GROUP_UPDATE_FLAG_PET_AURAS         = 0x00080000,       // 19: uint32 mask, for each bit set uint16 spellid, pet auras...
     GROUP_UPDATE_FLAG_PET_AURAS_NEGATIVE= 0x00100000,       // 20: uint16 mask, for each bit set uint16 spellid
+    GROUP_UPDATE_FLAG_OFFLINE           = 0x80000000,       // 31: no data, the client sets MEMBER_STATUS_OFFLINE while it is set and clears it otherwise
 
     GROUP_UPDATE_PET                    = 0x001FF800,       // all pet flags
     GROUP_UPDATE_FULL                   = 0x001FFFFF,       // all known flags
 };
-
-#define GROUP_UPDATE_FLAGS_COUNT          21
-                                                                // 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,11,12,13,14,15,16,17,18,19
-static uint8 const GroupUpdateLength[GROUP_UPDATE_FLAGS_COUNT] = { 1, 2, 2, 1, 2, 2, 2, 2, 4, 4, 2, 8, 1, 2, 2, 2, 1, 2, 2, 4, 2};
 
 class Roll : public LootValidatorRef
 {
@@ -287,7 +286,7 @@ class Group
 
         void ChangeMembersGroup(ObjectGuid guid, uint8 group);
         void ChangeMembersGroup(Player* player, uint8 group);
-        
+
         void SwapMembersGroup(ObjectGuid guid, ObjectGuid swapGuid);
         void SwapMembersGroup(Player* player, Player* swapPlayer);
 
@@ -324,14 +323,17 @@ class Group
         bool InCombatToInstance(uint32 instanceId);
         void ResetInstances(InstanceResetMethod method, Player* SendMsgTo);
 
+        std::unique_ptr<ServerPacket> BuildTargetIconList();
+        std::unique_ptr<ServerPacket> BuildUpdate(member_citerator self);
         void SendTargetIconList(WorldSession* session);
         void SendUpdate();
         void UpdatePlayerOutOfRange(Player* pPlayer);
         void UpdatePlayerOnlineStatus(Player* player, bool online = true);
         void UpdateOfflineLeader(time_t time, uint32 delay);
         void BroadcastGroupUpdate();
-                                                            // ignore: GUID of player that will be ignored
-        void BroadcastPacket(WorldPacket* packet, bool ignorePlayersInBGRaid, int group=-1, ObjectGuid ignore = ObjectGuid());
+        /// ignore: GUID of the player that will not receive the packet
+        void BroadcastPacket(std::unique_ptr<ServerPacket> packet, bool ignorePlayersInBGRaid, int raidSubGroup=-1, ObjectGuid ignore = ObjectGuid());
+        void BroadcastPacket(WorldPacket* packet, bool ignorePlayersInBGRaid, int raidSubGroup=-1, ObjectGuid ignore = ObjectGuid());
         void BroadcastReadyCheck(WorldPacket* packet);
         void OfflineReadyCheck();
 

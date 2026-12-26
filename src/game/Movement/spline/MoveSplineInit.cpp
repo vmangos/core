@@ -20,6 +20,7 @@
 #include "MoveSpline.h"
 #include "packet_builder.h"
 #include "Opcodes.h"
+#include "Packets/MovementPackets.h"
 #include "WorldPacket.h"
 #include "Unit.h"
 #include "Transport.h"
@@ -136,22 +137,10 @@ int32 MoveSplineInit::Launch()
     move_spline.SetMovementOrigin(movementType);
     move_spline.Initialize(args);
     
-    WorldPacket data(SMSG_MONSTER_MOVE, 64);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << unit.GetPackGUID();
-#else
-    data << unit.GetGUID();
-#endif
-
+    auto packet = std::make_unique<WorldPackets::Movement::MonsterMove>(newTransport ? SMSG_MONSTER_MOVE_TRANSPORT : SMSG_MONSTER_MOVE);
+    packet->moverGuid = unit.GetObjectGuid();
     if (newTransport)
-    {
-        data.SetOpcode(SMSG_MONSTER_MOVE_TRANSPORT);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-        data << newTransport->GetPackGUID();
-#else
-        data << newTransport->GetGUID();
-#endif
-    }
+        packet->transportGuid = newTransport->GetObjectGuid();
 
     if (unit.GetTransport() && unit.GetTransport() != newTransport)
         unit.GetTransport()->RemovePassenger(&unit);
@@ -161,12 +150,12 @@ int32 MoveSplineInit::Launch()
     // Stop packet
     if (args.flags.done)
     {
-        data << real_position.x << real_position.y << real_position.z;
-        data << move_spline.GetId();
-        data << uint8(1); // MonsterMoveStop=1
+        packet->startPosition = real_position;
+        packet->splineId = move_spline.GetId();
+        packet->moveType = WorldPackets::Movement::MONSTER_MOVE_STOP;
     }
     else
-        move_spline.setLastPointSent(PacketBuilder::WriteMonsterMove(move_spline, data));
+        move_spline.setLastPointSent(PacketBuilder::FillMonsterMove(move_spline, *packet));
 
     if ((oldMoveFlags & MOVEFLAG_ROOT) && !args.flags.done)
         MovementPacketSender::SendMovementFlagChangeToAll(&unit, MOVEFLAG_ROOT, false);
@@ -175,7 +164,7 @@ int32 MoveSplineInit::Launch()
     if (moveFlags & MOVEFLAG_WALK_MODE && !(oldMoveFlags & MOVEFLAG_WALK_MODE)) // Switch to walk mode
         MovementPacketSender::SendToggleRunWalkToAll(&unit, false);
         
-    unit.SendMovementMessageToSet(std::move(data), true);
+    unit.SendMovementMessageToSet(std::move(packet), true);
 
     // Restore correct walk mode for players
     if (unit.GetTypeId() == TYPEID_PLAYER && (moveFlags & MOVEFLAG_WALK_MODE) != (oldMoveFlags & MOVEFLAG_WALK_MODE))
@@ -188,7 +177,8 @@ MoveSplineInit::MoveSplineInit(Unit& m, char const* mvtType) : unit(m), movement
 {
     // mix existing state into new
     args.flags.runmode = !unit.m_movementInfo.HasMovementFlag(MOVEFLAG_WALK_MODE);
-    args.flags.flying = unit.m_movementInfo.HasMovementFlag((MovementFlags)(MOVEFLAG_FLYING | MOVEFLAG_LEVITATING));
+    args.flags.flying = unit.m_movementInfo.HasMovementFlag((MovementFlags)(MOVEFLAG_FLYING | MOVEFLAG_DISABLE_GRAVITY)) ||
+                        unit.m_movementInfo.HasMovementFlag(MOVEFLAG_KEEP_SWIM_STATE) && unit.m_movementInfo.HasMovementFlag(MOVEFLAG_SWIMMING);
 }
 
 void MoveSplineInit::SetFacingGUID(uint64 guid)

@@ -46,7 +46,6 @@ set (game_SRCS
     UnitAuraProcHandler.cpp
     Weather.cpp
     World.cpp
-    WorldSession.cpp
     AI/BasicAI.cpp
     AI/CreatureAI.cpp
     AI/CreatureAIRegistry.cpp
@@ -54,7 +53,6 @@ set (game_SRCS
     AI/CreatureEventAI.cpp
     AI/CreatureEventAIMgr.cpp
     AI/CritterAI.cpp
-    AI/GenericSpellAI.cpp
     AI/GuardAI.cpp
     AI/GuardEventAI.cpp
     AI/NullCreatureAI.cpp
@@ -197,11 +195,42 @@ set (game_SRCS
     PlayerBots/BattleBotWaypoints.cpp
     PlayerBots/PlayerBotAI.cpp
     PlayerBots/PlayerBotMgr.cpp
-    Protocol/Opcodes.cpp
-    Protocol/WorldSocket.cpp
-    Protocol/WorldSocketMgr.cpp
+    Server/Protocol/Opcodes.cpp
+    Server/Packets/BattlegroundPackets.cpp
+    Server/Packets/AuctionHousePackets.cpp
+    Server/Packets/AuthPackets.cpp
+    Server/Packets/ChannelPackets.cpp
+    Server/Packets/CharacterPackets.cpp
+    Server/Packets/ChatPackets.cpp
+    Server/Packets/CombatPackets.cpp
+    Server/Packets/DuelPackets.cpp
+    Server/Packets/GmTicketPackets.cpp
+    Server/Packets/GroupPackets.cpp
+    Server/Packets/GuildPackets.cpp
+    Server/Packets/InstancePackets.cpp
+    Server/Packets/ItemPackets.cpp
+    Server/Packets/LootPackets.cpp
+    Server/Packets/MailPackets.cpp
+    Server/Packets/MiscPackets.cpp
+    Server/Packets/MovementPackets.cpp
+    Server/Packets/NpcPackets.cpp
+    Server/Packets/ObjectUpdatePackets.cpp
+    Server/Packets/PetPackets.cpp
+    Server/Packets/PetitionPackets.cpp
+    Server/Packets/QueryPackets.cpp
+    Server/Packets/QuestPackets.cpp
+    Server/Packets/SkillPackets.cpp
+    Server/Packets/SocialPackets.cpp
+    Server/Packets/SpellPackets.cpp
+    Server/Packets/TaxiPackets.cpp
+    Server/Packets/TradePackets.cpp
+    Server/Packets/WardenPackets.cpp
+    Server/WorldSession.cpp
+    Server/WorldSocket.cpp
+    Server/WorldSocketMgr.cpp
     Spells/Spell.cpp
     Spells/SpellAuras.cpp
+    Spells/SpellCastTargetsInfo.cpp
     Spells/SpellEffects.cpp
     Spells/SpellEntry.cpp
     Spells/SpellMgr.cpp
@@ -246,6 +275,7 @@ set (game_SRCS
     ObjectGuid.h
     ObjectMgr.h
     ObjectPosSelector.h
+    PacketProcessing.h
     PlayerDump.h
     QuestDef.h
     ReputationMgr.h
@@ -257,7 +287,6 @@ set (game_SRCS
     UnitEvents.h
     Weather.h
     World.h
-    WorldSession.h
     WorldStates.h
     AI/BasicAI.h
     AI/CreatureAI.h
@@ -386,10 +415,12 @@ set (game_SRCS
     Objects/Corpse.h
     Objects/Creature.h
     Objects/CreatureDefines.h
+    Objects/DamageStructs.h
     Objects/DynamicObject.h
     Objects/GameObject.h
     Objects/GameObjectDefines.h
     Objects/Item.h
+    Objects/ItemDefines.h
     Objects/ItemPrototype.h
     Objects/MirrorTimer.h
     Objects/MovementInfo.h
@@ -418,12 +449,46 @@ set (game_SRCS
     PlayerBots/BattleBotWaypoints.h
     PlayerBots/PlayerBotAI.h
     PlayerBots/PlayerBotMgr.h
-    Protocol/Opcodes.h
-    Protocol/WorldSocket.h
-    Protocol/WorldSocketMgr.h
+    Server/Protocol/Opcodes.h
+    Server/Protocol/Opcodes_active.h
+    Server/Packet.h
+    Server/Packets/BattlegroundPackets.h
+    Server/Packets/AuctionHousePackets.h
+    Server/Packets/AuthPackets.h
+    Server/Packets/ChannelPackets.h
+    Server/Packets/CharacterPackets.h
+    Server/Packets/ChatPackets.h
+    Server/Packets/CombatPackets.h
+    Server/Packets/DuelPackets.h
+    Server/Packets/GmTicketPackets.h
+    Server/Packets/GroupPackets.h
+    Server/Packets/GuildPackets.h
+    Server/Packets/InstancePackets.h
+    Server/Packets/ItemPackets.h
+    Server/Packets/LootPackets.h
+    Server/Packets/MailPackets.h
+    Server/Packets/MiscPackets.h
+    Server/Packets/MovementPackets.h
+    Server/Packets/NpcPackets.h
+    Server/Packets/ObjectUpdatePackets.h
+    Server/Packets/PetPackets.h
+    Server/Packets/PetitionPackets.h
+    Server/Packets/QueryPackets.h
+    Server/Packets/QuestPackets.h
+    Server/Packets/SkillPackets.h
+    Server/Packets/SocialPackets.h
+    Server/Packets/SpellPackets.h
+    Server/Packets/TaxiPackets.h
+    Server/Packets/TradePackets.h
+    Server/Packets/WardenPackets.h
+    Server/WorldPacket.h
+    Server/WorldSession.h
+    Server/WorldSocket.h
+    Server/WorldSocketMgr.h
     Spells/Spell.h
     Spells/SpellAuraDefines.h
     Spells/SpellAuras.h
+    Spells/SpellCastTargetsInfo.h
     Spells/SpellClassMask.h
     Spells/SpellDefines.h
     Spells/SpellEntry.h
@@ -462,10 +527,7 @@ endif()
 if(WIN32)
   #allow exceptions in destructors
   if(MSVC)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /Zc:implicitNoexcept-")
-    set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /D__ACE_INLINE__")
-  elseif(MINGW)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fpermissive")
+    set(GAME_EXTRA_CXX_FLAGS "/Zc:implicitNoexcept-")
   endif()
 endif()
 
@@ -504,25 +566,22 @@ include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR}/OutdoorPvP
   ${CMAKE_CURRENT_SOURCE_DIR}/PacketBroadcast
   ${CMAKE_CURRENT_SOURCE_DIR}/PlayerBots
-  ${CMAKE_CURRENT_SOURCE_DIR}/Protocol
+  ${CMAKE_CURRENT_SOURCE_DIR}/Server
+  ${CMAKE_CURRENT_SOURCE_DIR}/Server/Protocol
   ${CMAKE_CURRENT_SOURCE_DIR}/Spells
   ${CMAKE_CURRENT_SOURCE_DIR}/Threat
   ${CMAKE_CURRENT_SOURCE_DIR}/Transports
   ${CMAKE_CURRENT_SOURCE_DIR}/vmap
   ${CMAKE_SOURCE_DIR}/src/scripts
   ${CMAKE_SOURCE_DIR}/src/scripts/PrecompiledHeaders
-  ${CMAKE_SOURCE_DIR}/dep/include/g3dlite
   ${CMAKE_SOURCE_DIR}/dep/recastnavigation/Detour
   ${CMAKE_SOURCE_DIR}/dep/recastnavigation
   ${CMAKE_SOURCE_DIR}/dep/include
   ${CMAKE_SOURCE_DIR}/src/framework
-  ${CMAKE_SOURCE_DIR}/src/framework/Network
   ${CMAKE_SOURCE_DIR}/src/shared
   ${CMAKE_BINARY_DIR}
   ${CMAKE_BINARY_DIR}/src/shared
   ${MYSQL_INCLUDE_DIR}
-  ${TBB_INCLUDE_DIRS}
-  ${ACE_INCLUDE_DIR}
   ${OPENSSL_INCLUDE_DIR}
   ${ZLIB_INCLUDE_DIRS}
 )
@@ -551,12 +610,6 @@ source_group("Server"
     SharedDefines.h
 )
 
-source_group("Chat Commands"
-  REGULAR_EXPRESSION Level[0-9]
-  FILES
-    debugcmds.cpp
-)
-
 source_group("Tool"
   REGULAR_EXPRESSION DatabaseCleaner|Language|PlayerDump
 )
@@ -572,12 +625,17 @@ source_group("Anticheat"
 add_library(game STATIC
   ${game_SRCS}
 )
+mangos_target_flags(game)
+if(GAME_EXTRA_CXX_FLAGS)
+  target_compile_options(game PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${GAME_EXTRA_CXX_FLAGS}>)
+endif()
 
 SET_TARGET_PROPERTIES (game PROPERTIES FOLDER "Game Libs")
 
 target_link_libraries(game
   shared
   Detour
+  g3dlite
 )
 
 #add_dependencies(game revision.h)
@@ -597,15 +655,14 @@ if((${CMAKE_VERSION} VERSION_LESS "3.16") OR USE_PCH_OLD)
 else()
   if(USE_PCH)
       target_precompile_headers(game PRIVATE
-      Protocol/WorldSocket.h
+      Server/WorldSocket.h
       ../shared/Common.h
-
       Maps/MapManager.h
       ../shared/Log.h
       ObjectAccessor.h
       ObjectGuid.h
       Database/SQLStorages.h
-      Protocol/Opcodes.h
+      Server/Protocol/Opcodes.h
       SharedDefines.h
       Guild/GuildMgr.h
       ObjectMgr.h

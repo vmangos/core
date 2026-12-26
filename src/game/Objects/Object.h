@@ -24,6 +24,7 @@
 
 #include "Common.h"
 #include "Log.h"
+#include "Errors.h"
 #include "ByteBuffer.h"
 #include "UpdateFields.h"
 #include "UpdateData.h"
@@ -36,8 +37,11 @@
 #include "Timer.h"
 #include "Camera.h"
 #include "Cell.h"
+
+#include <memory>
 #include <string>
 
+class ServerPacket;
 class WorldPacket;
 class UpdateData;
 class Corpse;
@@ -64,6 +68,10 @@ public:
 };
 
 typedef std::unordered_map<Player*, UpdateData> UpdateDataMapType;
+
+static constexpr float QUEST_SHARE_DISTANCE = 14.0f;
+
+static constexpr Milliseconds const HEARTBEAT_INTERVAL = Milliseconds(BATCHING_INTERVAL * 13);
 
 //use this class to measure time between world update ticks
 //essential for units updating their spells after cells become active
@@ -97,6 +105,7 @@ enum ObjectDelayedAction
     OBJECT_DELAYED_MARK_CLIENT_UPDATE       = 0x1,
     OBJECT_DELAYED_ADD_TO_RELOCATED_LIST    = 0x2,
     OBJECT_DELAYED_ADD_TO_REMOVE_LIST       = 0x4,
+    OBJECT_DELAYED_MARK_MOVEMENT_UPDATE     = 0x8,
 };
 
 typedef void(*CreatureAiSetter) (Creature* pCreature);
@@ -143,7 +152,7 @@ class Object
 
         uint8 GetTypeId() const { return m_objectTypeId; }
         uint8 GetTypeMask() const { return m_objectType; }
-        bool isType(TypeMask mask) const { return (mask & m_objectType); }
+        bool IsType(TypeMask mask) const { return (mask & m_objectType); }
 
         virtual void BuildCreateUpdateBlockForPlayer(UpdateData& data, Player* target) const;
         void SendCreateUpdateToPlayer(Player* player);
@@ -161,7 +170,7 @@ class Object
         void BuildValuesUpdateBlockForPlayerWithFlags(UpdateData& data, Player* target, UpdateFieldFlags flags, bool includingEmpty = false) const;
         void BuildValuesUpdateBlockForPlayer(UpdateData& data, UpdateMask& updateMask, Player* target) const;
         void BuildOutOfRangeUpdateBlock(UpdateData& data) const;
-        void BuildMovementUpdateBlock(UpdateData& data, uint8 flags = 0) const;
+        void BuildMovementUpdateBlock(UpdateData& data) const; // only for units
 
         void BuildMovementUpdate(ByteBuffer* data, uint8 updateFlags) const;
         void BuildValuesUpdate(uint8 updatetype, ByteBuffer* data, UpdateMask* updateMask, Player* target) const;
@@ -367,7 +376,7 @@ class Object
         bool IsDeleted() const { return m_deleted; }
 
         // Convertions
-        inline bool IsWorldObject() const { return isType(TYPEMASK_WORLDOBJECT); }
+        inline bool IsWorldObject() const { return IsType(TYPEMASK_WORLDOBJECT); }
         WorldObject* ToWorldObject();
         WorldObject const* ToWorldObject() const;
 
@@ -379,7 +388,7 @@ class Object
         Creature* ToCreature();
         Creature const* ToCreature() const;
 
-        inline bool IsUnit() const { return isType(TYPEMASK_UNIT); }
+        inline bool IsUnit() const { return IsType(TYPEMASK_UNIT); }
         Unit* ToUnit();
         Unit const* ToUnit() const;
 
@@ -428,8 +437,8 @@ class Object
 
         uint16 m_valuesCount;
 
-        bool m_objectUpdated;
-        bool m_deleted;          // Object in remove list
+        bool m_objectUpdated;   // Marked for client update
+        bool m_deleted;         // Object in remove list
         uint32 m_delayedActions;
 
     private:
@@ -482,6 +491,8 @@ class WorldObject : public Object
         virtual ~WorldObject () override {}
 
         virtual void Update(uint32 /*update_diff*/, uint32 /*time_diff*/);
+        virtual void Heartbeat() {}
+        Milliseconds m_heartbeatTimer;
 
         void _Create(uint32 guidlow, HighGuid guidhigh);
 
@@ -585,20 +596,14 @@ class WorldObject : public Object
         template <class T >
         bool IsWithinDist2d(T const& position, float dist2compare, SizeFactor distcalc = SizeFactor::BoundingRadius) const { return IsWithinDist2d(position.x, position.y, dist2compare, distcalc); }
         bool IsWithinDist2d(float x, float y, float dist2compare, SizeFactor distcalc = SizeFactor::BoundingRadius) const;
-        bool _IsWithinDist(WorldObject const* obj, float const dist2compare, bool const is3D, SizeFactor distcalc = SizeFactor::BoundingRadius) const;
-
-        // use only if you will sure about placing both object at same map
-        bool IsWithinDist(WorldObject const* obj, float const& dist2compare, bool const is3D = true, SizeFactor distcalc = SizeFactor::BoundingRadius) const
-        {
-            return obj && _IsWithinDist(obj, dist2compare, is3D, distcalc);
-        }
+        bool IsWithinDist(WorldObject const* obj, float const dist2compare, bool const is3D = true, SizeFactor distcalc = SizeFactor::BoundingRadius) const;
         bool IsWithinDistInMap(WorldObject const* obj, float const& dist2compare, bool const is3D = true, SizeFactor distcalc = SizeFactor::BoundingRadius) const
         {
-            return obj && IsInMap(obj) && _IsWithinDist(obj, dist2compare, is3D, distcalc);
+            return IsInMap(obj) && IsWithinDist(obj, dist2compare, is3D, distcalc);
         }
         bool IsWithinCombatDistInMap(WorldObject const* obj, float const& dist2compare) const
         {
-            return obj && IsInMap(obj) && (GetCombatDistance(obj) <= dist2compare);
+            return IsInMap(obj) && (GetCombatDistance(obj) <= dist2compare);
         }
         bool IsWithinLOS(float targetX, float targetY, float targetZ, bool checkDynLos = true, float targetHeight = 2.f) const
         {
@@ -622,11 +627,12 @@ class WorldObject : public Object
         static float GetLeewayBonusRangeForTargets(Player const* player, Unit const* target, bool ability);
         float GetLeewayBonusRadius() const;
 
-        // Gestion des positions
-        void GetRelativePositions(float fForwardBackward, float fLeftRight, float fUpDown, float &x, float &y, float &z);
-        void GetInCirclePositions(float dist, uint32 curr, uint32 total, float &x, float &y, float &z, float &o);
-        void GetNearRandomPositions(float distance, float &x, float &y, float &z);
-        void GetFirstCollision(float dist, float angle, float &x, float &y, float &z);
+        // Position Management
+        void GetRelativePositions(float fForwardBackward, float fLeftRight, float fUpDown, float &x, float &y, float &z) const;
+        void GetRelativePositions(float fForwardBackward, float fLeftRight, float &x, float &y) const;
+        void GetInCirclePositions(float dist, uint32 curr, uint32 total, float &x, float &y, float &z, float &o) const;
+        void GetNearRandomPositions(float distance, float &x, float &y, float &z) const;
+        void GetFirstCollision(float dist, float angle, float &x, float &y, float &z) const;
 
         // for use only in LoadHelper, Map::Add Map::CreatureCellRelocation
         Cell const& GetCurrentCell() const { return m_currentCell; }
@@ -647,7 +653,6 @@ class WorldObject : public Object
         uint32 GetUnitMovementFlags() const { return m_movementInfo.moveFlags; }
         void SetUnitMovementFlags(uint32 f) { m_movementInfo.moveFlags = f; }
 
-        bool IsLevitating() const { return m_movementInfo.HasMovementFlag(MOVEFLAG_LEVITATING); }
         bool IsFlying() const { return m_movementInfo.HasMovementFlag(MOVEFLAG_FLYING); }
         bool IsWalking() const { return m_movementInfo.HasMovementFlag(MOVEFLAG_WALK_MODE); }
         bool IsWalkingBackward() const { return m_movementInfo.HasMovementFlag(MOVEFLAG_BACKWARD); }
@@ -661,6 +666,7 @@ class WorldObject : public Object
         virtual void CleanupsBeforeDelete();                // used in destructor or explicitly before mass creature delete to remove cross-references to already deleted units
 
         // Send to players
+        virtual void SendMessageToSet(std::unique_ptr<ServerPacket const> packet, bool self) const;
         virtual void SendMessageToSet(WorldPacket* data, bool self) const;
 
         // Send to players who have object at client
@@ -668,7 +674,9 @@ class WorldObject : public Object
         template<class DelivererType>
         void SendObjectMessageToSetImpl(WorldPacket* data, bool self, WorldObject const* except = nullptr) const;
     public:
+        void SendObjectMessageToSet(std::unique_ptr<ServerPacket const> packet, bool self, WorldObject const* except = nullptr) const;
         void SendObjectMessageToSet(WorldPacket* data, bool self, WorldObject const* except = nullptr) const;
+        void SendMovementMessageToSet(std::unique_ptr<ServerPacket const> packet, bool self, WorldObject const* except = nullptr);
         void SendMovementMessageToSet(WorldPacket data, bool self, WorldObject const* except = nullptr);
 
         virtual void SendMessageToSetInRange(WorldPacket* data, float dist, bool self) const;
@@ -699,7 +707,7 @@ class WorldObject : public Object
 
         void SendObjectSpawnAnim() const;
         void SendObjectDeSpawnAnim() const;
-        
+
         bool IsControlledByPlayer() const;
         bool IsLikePlayer() const;
         virtual Player* GetAffectingPlayer() const { return nullptr; }
@@ -725,8 +733,7 @@ class WorldObject : public Object
         virtual void UpdateVisibilityAndView();             // update visibility for object and object for all around
 
         // main visibility check function in normal case (ignore grey zone distance check)
-        bool isWithinVisibilityDistanceOf(Unit const* viewer, WorldObject const* viewpoint, bool inVisibleList = false) const;
-        bool isVisibleFor(Player const* u, WorldObject const* viewPoint) const;
+        bool IsWithinVisibilityDistanceOf(Unit const* viewer, WorldObject const* viewpoint, bool inVisibleList = false) const;
 
         // low level function for visibility change code, must be define in all main world object subclasses
         virtual bool IsVisibleForInState(WorldObject const* pDetector, WorldObject const* viewPoint, bool inVisibleList) const = 0;
@@ -742,6 +749,8 @@ class WorldObject : public Object
         //obtain terrain data for map where this object belong...
         TerrainInfo const* GetTerrain() const;
         bool HasMMapsForCurrentMap() const;
+        virtual bool IsInWater() const;
+        virtual bool IsUnderwater() const;
 
         void SetZoneScript();
         virtual ZoneScript* GetZoneScript() const { return m_zoneScript; }
@@ -768,7 +777,7 @@ class WorldObject : public Object
         uint32 DespawnNearCreaturesByEntry(uint32 entry, float range);
         uint32 RespawnNearCreaturesByEntry(uint32 entry, float range);
 
-        bool isActiveObject() const { return m_isActiveObject || m_viewPoint.hasViewers(); }
+        bool IsActiveObject() const { return m_isActiveObject || m_viewPoint.hasViewers(); }
         void SetActiveObjectState(bool on);
 
         ViewPoint& GetViewPoint() { return m_viewPoint; }

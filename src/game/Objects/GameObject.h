@@ -28,12 +28,12 @@
 #include "SpellCaster.h"
 #include "LootMgr.h"
 #include "Util.h"
-#include <shared_mutex>
+#include "nonstd/shared_mutex.hpp"
 
 class Unit;
 class GameObjectAI;
 class GameObjectModel;
-class Transport;
+class ShipTransport;
 struct TransportAnimation;
 
 struct GameObjectDisplayInfoEntry;
@@ -59,7 +59,7 @@ class GameObject : public SpellCaster
         void UpdateRotationFields(float rotation2 = 0.0f, float rotation3 = 0.0f);
         QuaternionData const GetLocalRotation() const;
 
-        char const* GetName() const final { return GetGOInfo()->name; }
+        char const* GetName() const final { return GetGOInfo()->name.c_str(); }
         // overwrite WorldObject function for proper name localization
         char const* GetNameForLocaleIdx(int32 locale_idx) const final;
 
@@ -251,7 +251,9 @@ class GameObject : public SpellCaster
         bool IsVisibleForInState(WorldObject const* pDetector, WorldObject const* viewPoint, bool inVisibleList) const override;
 
         uint32 GetFactionTemplateId() const final { return GetGOInfo()->faction; }
-        uint32 GetLevel() const final ;
+        uint32 GetLevel() const final;
+        bool CanAggroWhenOpening() const;
+        void DoAggroWhenOpening(Unit* pUser) const;
 
         bool IsAtInteractDistance(Position const& pos, float radius) const;
         bool IsAtInteractDistance(Player const* player, uint32 maxRange = 0) const;
@@ -276,7 +278,7 @@ class GameObject : public SpellCaster
         // collected only for GAMEOBJECT_TYPE_SUMMONING_RITUAL
         ObjectGuid m_firstUser;                             // first GO user, in most used cases owner, but in some cases no, for example non-summoned multi-use GAMEOBJECT_TYPE_SUMMONING_RITUAL
         GuidsSet m_UniqueUsers;                             // all players who use item, some items activated after specific amount unique uses
-        std::shared_timed_mutex m_UniqueUsers_lock;
+        nonstd::shared_mutex m_UniqueUsers_lock;
         ObjectGuid m_summonTarget;                          // The player who is being summoned
 
         uint64 m_rotation;

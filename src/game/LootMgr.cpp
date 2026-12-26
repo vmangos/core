@@ -28,6 +28,7 @@
 #include "Conditions.h"
 #include "Group.h"
 #include "BattleGroundMgr.h"
+#include "Utilities/Random.h"
 
 static eConfigFloatValues const qualityToRate[MAX_ITEM_QUALITY] =
 {
@@ -127,14 +128,6 @@ void LootStore::LoadLootTable()
                 continue;                                   // error already printed to log/console.
             }
 
-            if (mincountOrRef < 0 && conditionId)
-            {
-                sLog.Out(LOG_DBERROR, LOG_LVL_ERROR, "Table '%s' entry %u mincountOrRef %i < 0 and not allowed has condition, skipped",
-                                GetName(), entry, mincountOrRef);
-                sLog.Out(LOG_DBERRFIX, LOG_LVL_ERROR, "DELETE FROM %s WHERE entry=%u AND condition_id=%u AND mincountOrRef=%i;", GetName(), entry, conditionId, mincountOrRef);
-                continue;
-            }
-
             if (conditionId)
             {
                 ConditionEntry const* condition = sConditionStorage.LookupEntry<ConditionEntry>(conditionId);
@@ -202,14 +195,14 @@ bool LootStore::HaveQuestLootFor(uint32 loot_id) const
         return false;
 
     // scan loot for quest items
-    return itr->second->HasQuestDrop(m_LootTemplates);
+    return itr->second->HasQuestDrop();
 }
 
 bool LootStore::HaveQuestLootForPlayer(uint32 loot_id, Player const* player) const
 {
     LootTemplateMap::const_iterator tab = m_LootTemplates.find(loot_id);
     if (tab != m_LootTemplates.end())
-        if (tab->second->HasQuestDropForPlayer(m_LootTemplates, player))
+        if (tab->second->HasQuestDropForPlayer(player))
             return true;
 
     return false;
@@ -493,7 +486,7 @@ void Loot::AddItem(LootStoreItem const& item)
 }
 
 // Calls processor of corresponding LootTemplate (which handles everything including references)
-bool Loot::FillLoot(uint32 loot_id, LootStore const& store, Player* loot_owner, bool personal, bool noEmptyError, WorldObject const* looted)
+bool Loot::FillLoot(uint32 loot_id, LootStore const& store, Player* lootOwner, bool personal, bool noEmptyError, WorldObject const* looted)
 {
     LootTemplate const* tab = store.GetLootFor(loot_id);
 
@@ -508,21 +501,21 @@ bool Loot::FillLoot(uint32 loot_id, LootStore const& store, Player* loot_owner, 
     items.reserve(MAX_NR_LOOT_ITEMS);
     m_questItems.reserve(MAX_NR_QUEST_ITEMS);
 
-    tab->Process(*this, store, store.IsRatesAllowed());     // Processing is done there, callback via Loot::AddItem()
+    tab->Process(*this, store, lootOwner, store.IsRatesAllowed());     // Processing is done there, callback via Loot::AddItem()
 
-    if (loot_owner)
-        FillPlayerDependentLoot(loot_owner, personal, looted);
+    if (lootOwner)
+        FillPlayerDependentLoot(lootOwner, personal, looted);
 
     return true;
 }
 
-void Loot::FillPlayerDependentLoot(Player* loot_owner, bool personal, WorldObject const* looted)
+void Loot::FillPlayerDependentLoot(Player* lootOwner, bool personal, WorldObject const* looted)
 {
     // Setting access rights for group loot case
-    Group* group = loot_owner->GetGroup();
+    Group* group = lootOwner->GetGroup();
     if (!personal && group)
     {
-        roundRobinPlayer = loot_owner->GetGUID();
+        roundRobinPlayer = lootOwner->GetGUID();
         m_personal = false;
         for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
             if (Player* pl = itr->getSource())
@@ -540,7 +533,7 @@ void Loot::FillPlayerDependentLoot(Player* loot_owner, bool personal, WorldObjec
     }
     // ... for personal loot
     else
-        FillNotNormalLootFor(loot_owner);
+        FillNotNormalLootFor(lootOwner);
 }
 
 bool Loot::IsAllowedLooter(ObjectGuid guid, bool doPersonalCheck) const
@@ -558,7 +551,7 @@ void Loot::FillNotNormalLootFor(Player* pl)
 {
     if (pl->IsInWorld())
         m_allowedLooters.push_back(pl->GetObjectGuid());
-    
+
     uint32 plguid = pl->GetGUIDLow();
 
     QuestItemMap::const_iterator qmapitr = m_playerQuestItems.find(plguid);
@@ -674,30 +667,34 @@ void Loot::NotifyItemRemoved(uint8 lootIndex)
 {
     // notify all players that are looting this that the item was removed
     // convert the index to the slot the player sees
-    PlayersLooting::iterator i_next;
-    for (PlayersLooting::iterator i = m_playersLooting.begin(); i != m_playersLooting.end(); i = i_next)
+    for (PlayersLooting::iterator i = m_playersLooting.begin(); i != m_playersLooting.end(); )
     {
-        i_next = i;
-        ++i_next;
         if (Player* pl = ObjectAccessor::FindPlayer(*i))
+        {
             pl->SendNotifyLootItemRemoved(lootIndex);
+            ++i;
+        }
         else
-            m_playersLooting.erase(i);
+        {
+            i = m_playersLooting.erase(i);
+        }
     }
 }
 
 void Loot::NotifyMoneyRemoved()
 {
     // notify all players that are looting this that the money was removed
-    PlayersLooting::iterator i_next;
-    for (PlayersLooting::iterator i = m_playersLooting.begin(); i != m_playersLooting.end(); i = i_next)
+    for (PlayersLooting::iterator i = m_playersLooting.begin(); i != m_playersLooting.end(); )
     {
-        i_next = i;
-        ++i_next;
         if (Player* pl = ObjectAccessor::FindPlayer(*i))
+        {
             pl->SendNotifyLootMoneyRemoved();
+            ++i;
+        }
         else
-            m_playersLooting.erase(i);
+        {
+            i = m_playersLooting.erase(i);
+        }
     }
 }
 
@@ -708,11 +705,8 @@ void Loot::NotifyQuestItemRemoved(uint8 questIndex)
     // (other questitems can be looted by each group member)
     // bit inefficient but isnt called often
 
-    PlayersLooting::iterator i_next;
-    for (PlayersLooting::iterator i = m_playersLooting.begin(); i != m_playersLooting.end(); i = i_next)
+    for (PlayersLooting::iterator i = m_playersLooting.begin(); i != m_playersLooting.end(); )
     {
-        i_next = i;
-        ++i_next;
         if (Player* pl = ObjectAccessor::FindPlayer(*i))
         {
             QuestItemMap::const_iterator pq = m_playerQuestItems.find(pl->GetGUIDLow());
@@ -729,9 +723,12 @@ void Loot::NotifyQuestItemRemoved(uint8 questIndex)
                 if (j < pql.size())
                     pl->SendNotifyLootItemRemoved(items.size() + j);
             }
+            ++i;
         }
         else
-            m_playersLooting.erase(i);
+        {
+            i = m_playersLooting.erase(i);
+        }
     }
 }
 
@@ -825,41 +822,21 @@ WorldObject const* Loot::GetLootTarget() const
             if (Player const* pPlayer = sObjectAccessor.FindPlayer(pCorpse->GetOwnerGuid()))
                 return pPlayer;
     }
-    
+
     return m_lootTarget;
 }
 
-ByteBuffer& operator<<(ByteBuffer& b, LootItem const& li)
+void LootView::WriteLoot(WorldPackets::Loot::LootResponse& packet)
 {
-    b << uint32(li.itemid);
-    b << uint32(li.count);                                  // nr of items of this type
-    b << uint32(sObjectMgr.GetItemPrototype(li.itemid)->DisplayInfoID);
-    b << uint32(0);
-    b << uint32(li.randomPropertyId);
-    //b << uint8(0);                                        // slot type - will send after this function call
-    return b;
-}
+    if (permission == NONE_PERMISSION)
+        return;
 
-ByteBuffer& operator<<(ByteBuffer& b, LootView const& lv)
-{
-    if (lv.permission == NONE_PERMISSION)
-    {
-        b << uint32(0);                                     //gold
-        b << uint8(0);                                      // item count
-        return b;                                           // nothing output more
-    }
-
-    Loot &l = lv.loot;
-
-    uint8 itemsShown = 0;
+    Loot &l = loot;
 
     //gold
-    b << uint32(l.gold);
+    packet.gold = l.gold;
 
-    size_t count_pos = b.wpos();                            // pos of item count byte
-    b << uint8(0);                                          // item count placeholder
-
-    switch (lv.permission)
+    switch (permission)
     {
         case GROUP_PERMISSION:
         {
@@ -867,13 +844,13 @@ ByteBuffer& operator<<(ByteBuffer& b, LootView const& lv)
             // blocked rolled items and !ffa items
             for (uint8 i = 0; i < l.items.size(); ++i)
             {
-                if (!l.items[i].is_looted && !l.items[i].freeforall && l.items[i].AllowedForPlayer(lv.viewer, l.GetLootTarget()))
+                if (!l.items[i].is_looted && !l.items[i].freeforall && l.items[i].AllowedForPlayer(viewer, l.GetLootTarget()))
                 {
                     uint8 slot_type;
 
                     if (l.items[i].is_blocked)
                         slot_type = LOOT_SLOT_TYPE_ROLL_ONGOING;
-                    else if (l.roundRobinPlayer == 0 || !l.items[i].is_underthreshold || lv.viewer->GetGUID() == l.roundRobinPlayer)
+                    else if (l.roundRobinPlayer == 0 || !l.items[i].is_underthreshold || viewer->GetGUID() == l.roundRobinPlayer)
                     {
                         // no round robin owner or he has released the loot
                         // or it IS the round robin group owner
@@ -884,9 +861,7 @@ ByteBuffer& operator<<(ByteBuffer& b, LootView const& lv)
                         // item shall not be displayed.
                         continue;
 
-                    b << uint8(i) << l.items[i];
-                    b << uint8(slot_type);
-                    ++itemsShown;
+                    packet.AddItem(i, l.items[i], slot_type);
                 }
             }
             break;
@@ -895,15 +870,13 @@ ByteBuffer& operator<<(ByteBuffer& b, LootView const& lv)
         {
             for (uint8 i = 0; i < l.items.size(); ++i)
             {
-                if (!l.items[i].is_looted && !l.items[i].freeforall && l.items[i].AllowedForPlayer(lv.viewer, l.GetLootTarget()))
+                if (!l.items[i].is_looted && !l.items[i].freeforall && l.items[i].AllowedForPlayer(viewer, l.GetLootTarget()))
                 {
-                    if (l.roundRobinPlayer != 0 && lv.viewer->GetGUID() != l.roundRobinPlayer)
+                    if (l.roundRobinPlayer != 0 && viewer->GetGUID() != l.roundRobinPlayer)
                         // item shall not be displayed.
                         continue;
 
-                    b << uint8(i) << l.items[i];
-                    b << uint8(LOOT_SLOT_TYPE_ALLOW_LOOT);
-                    ++itemsShown;
+                    packet.AddItem(i, l.items[i], LOOT_SLOT_TYPE_ALLOW_LOOT);
                 }
             }
             break;
@@ -912,40 +885,39 @@ ByteBuffer& operator<<(ByteBuffer& b, LootView const& lv)
         case MASTER_PERMISSION:
         case OWNER_PERMISSION:
         {
-            uint8 slot_type = LOOT_SLOT_TYPE_ALLOW_LOOT;
-            switch (lv.permission)
-            {
-                case MASTER_PERMISSION:
-                    slot_type = LOOT_SLOT_TYPE_MASTER;
-                    break;
-                case OWNER_PERMISSION:
-                    //slot_type = LOOT_SLOT_TYPE_OWNER;
-                    slot_type = LOOT_SLOT_TYPE_ALLOW_LOOT; // Sinon pas de loot auto ...
-                    break;
-                default:
-                    break;
-            }
-
             for (uint8 i = 0; i < l.items.size(); ++i)
             {
-                if (!l.items[i].is_looted && !l.items[i].freeforall && l.items[i].AllowedForPlayer(lv.viewer, l.GetLootTarget()))
+                if (!l.items[i].is_looted && !l.items[i].freeforall && l.items[i].AllowedForPlayer(viewer, l.GetLootTarget()))
                 {
-                    b << uint8(i) << l.items[i];
-                    b << uint8(slot_type);
-                    ++itemsShown;
+                    uint8 slot_type = LOOT_SLOT_TYPE_ALLOW_LOOT;
+                    switch (permission)
+                    {
+                        case MASTER_PERMISSION:
+                            // Items under threshold are directly lootable, items at/above threshold require master looter assignment
+                            slot_type = l.items[i].is_underthreshold ? LOOT_SLOT_TYPE_ALLOW_LOOT : LOOT_SLOT_TYPE_MASTER;
+                            break;
+                        case OWNER_PERMISSION:
+                            // Use ALLOW_LOOT instead of OWNER to enable auto-loot functionality
+                            slot_type = LOOT_SLOT_TYPE_ALLOW_LOOT;
+                            break;
+                        default:
+                            break;
+                    }
+
+                    packet.AddItem(i, l.items[i], slot_type);
                 }
             }
             break;
         }
         default:
-            return b;                                       // nothing output more
+            return;                                       // nothing output more
     }
 
     // in next cases used same slot type for all items
     LootSlotType slot_type = LOOT_SLOT_TYPE_ALLOW_LOOT;
 
     QuestItemMap const& lootPlayerQuestItems = l.GetPlayerQuestItems();
-    QuestItemMap::const_iterator q_itr = lootPlayerQuestItems.find(lv.viewer->GetGUIDLow());
+    QuestItemMap::const_iterator q_itr = lootPlayerQuestItems.find(viewer->GetGUIDLow());
     if (q_itr != lootPlayerQuestItems.end())
     {
         QuestItemList *q_list = q_itr->second;
@@ -957,20 +929,17 @@ ByteBuffer& operator<<(ByteBuffer& b, LootView const& lv)
                 continue;
 
             // Allow only the round robin player unless that player is not elligible for item
-            if (!item.freeforall && l.roundRobinPlayer != 0 && lv.viewer->GetGUID() != l.roundRobinPlayer
+            if (!item.freeforall && l.roundRobinPlayer != 0 && viewer->GetGUID() != l.roundRobinPlayer
                 && lootPlayerQuestItems.find(l.roundRobinPlayer) != lootPlayerQuestItems.end())
                 continue;
 
             // allow loot
-            b << uint8(l.items.size() + (qi - q_list->begin()));
-            b << item;
-            b << uint8(slot_type);
-            ++itemsShown;
+            packet.AddItem(uint8(l.items.size() + (qi - q_list->begin())), item, slot_type);
         }
     }
 
     QuestItemMap const& lootPlayerFFAItems = l.GetPlayerFFAItems();
-    QuestItemMap::const_iterator ffa_itr = lootPlayerFFAItems.find(lv.viewer->GetGUIDLow());
+    QuestItemMap::const_iterator ffa_itr = lootPlayerFFAItems.find(viewer->GetGUIDLow());
     if (ffa_itr != lootPlayerFFAItems.end())
     {
         QuestItemList *ffa_list = ffa_itr->second;
@@ -979,15 +948,14 @@ ByteBuffer& operator<<(ByteBuffer& b, LootView const& lv)
             LootItem &item = l.items[fi.index];
             if (!fi.is_looted && !item.is_looted)
             {
-                b << uint8(fi.index) << item;
-                b << uint8(slot_type);                      // allow loot
-                ++itemsShown;
+                // allow loot
+                packet.AddItem(fi.index, item, slot_type);
             }
         }
     }
 
     QuestItemMap const& lootPlayerNonQuestNonFFAConditionalItems = l.GetPlayerNonQuestNonFFAConditionalItems();
-    QuestItemMap::const_iterator nn_itr = lootPlayerNonQuestNonFFAConditionalItems.find(lv.viewer->GetGUIDLow());
+    QuestItemMap::const_iterator nn_itr = lootPlayerNonQuestNonFFAConditionalItems.find(viewer->GetGUIDLow());
     if (nn_itr != lootPlayerNonQuestNonFFAConditionalItems.end())
     {
         QuestItemList *conditional_list =  nn_itr->second;
@@ -995,25 +963,19 @@ ByteBuffer& operator<<(ByteBuffer& b, LootView const& lv)
         {
             LootItem &item = l.items[ci.index];
 
-            slot_type = item.GetSlotTypeForSharedLoot(lv.permission, lv.viewer, l.GetLootTarget(), !ci.is_looted);
+            slot_type = item.GetSlotTypeForSharedLoot(permission, viewer, l.GetLootTarget(), !ci.is_looted);
             if (slot_type >= MAX_LOOT_SLOT_TYPE)
                 continue;
 
             // Allow only the round robin player unless that player is not elligible for item
-            if (!item.freeforall && l.roundRobinPlayer != 0 && lv.viewer->GetGUID() != l.roundRobinPlayer
+            if (!item.freeforall && l.roundRobinPlayer != 0 && viewer->GetGUID() != l.roundRobinPlayer
                 && lootPlayerNonQuestNonFFAConditionalItems.find(l.roundRobinPlayer) != lootPlayerNonQuestNonFFAConditionalItems.end())
                 continue;
 
-            b << uint8(ci.index) << item;
-            b << uint8(slot_type);                          // allow loot
-            ++itemsShown;
+            // allow loot
+            packet.AddItem(ci.index, item, slot_type);
         }
     }
-
-    //update number of items shown
-    b.put<uint8>(count_pos, itemsShown);
-
-    return b;
 }
 
 // TrinityCore
@@ -1241,7 +1203,7 @@ void LootTemplate::AddEntry(LootStoreItem& item)
 }
 
 // Rolls for every item in the template and adds the rolled items the the loot
-void LootTemplate::Process(Loot& loot, LootStore const& store, bool rate, uint8 groupId) const
+void LootTemplate::Process(Loot& loot, LootStore const& store, Player* lootOwner, bool rate, uint8 groupId) const
 {
     if (groupId)                                            // Group reference uses own processing of the group
     {
@@ -1260,16 +1222,20 @@ void LootTemplate::Process(Loot& loot, LootStore const& store, bool rate, uint8 
 
         if (itr.mincountOrRef < 0)                          // References processing
         {
+            // In case of reference condition isn't checked before
+            if (itr.conditionId && !IsConditionSatisfied(itr.conditionId, lootOwner, loot.GetLootTarget()->GetMap(), loot.GetLootTarget(), CONDITION_FROM_LOOT))
+                continue;
+
             LootTemplate const* Referenced = LootTemplates_Reference.GetLootFor(-itr.mincountOrRef);
 
             if (!Referenced)
                 continue;                                   // Error message already printed at loading stage
 
             for (uint32 loop = 0; loop < itr.maxcount; ++loop) // Ref multiplicator
-                Referenced->Process(loot, store, rate, itr.group);
+                Referenced->Process(loot, store, lootOwner, rate, itr.group);
         }
         else                                                // Plain entries (not a reference, not grouped)
-            loot.AddItem(itr);                               // Chance is already checked, just add
+            loot.AddItem(itr);                              // Chance is already checked, just add
     }
 
     // Now processing groups
@@ -1278,7 +1244,7 @@ void LootTemplate::Process(Loot& loot, LootStore const& store, bool rate, uint8 
 }
 
 // True if template includes at least 1 quest drop entry
-bool LootTemplate::HasQuestDrop(LootTemplateMap const& store, uint8 groupId) const
+bool LootTemplate::HasQuestDrop(uint8 groupId) const
 {
     if (groupId)                                            // Group reference
     {
@@ -1291,10 +1257,10 @@ bool LootTemplate::HasQuestDrop(LootTemplateMap const& store, uint8 groupId) con
     {
         if (itr.mincountOrRef < 0)                          // References
         {
-            LootTemplateMap::const_iterator Referenced = store.find(-itr.mincountOrRef);
-            if (Referenced == store.end())
+            LootTemplate const* loot = LootTemplates_Reference.GetLootFor(-itr.mincountOrRef);
+            if (loot == nullptr)
                 continue;                                   // Error message [should be] already printed at loading stage
-            if (Referenced->second->HasQuestDrop(store, itr.group))
+            if (loot->HasQuestDrop(itr.group))
                 return true;
         }
         else if (itr.needs_quest)
@@ -1310,7 +1276,7 @@ bool LootTemplate::HasQuestDrop(LootTemplateMap const& store, uint8 groupId) con
 }
 
 // True if template includes at least 1 quest drop for an active quest of the player
-bool LootTemplate::HasQuestDropForPlayer(LootTemplateMap const& store, Player const* player, uint8 groupId) const
+bool LootTemplate::HasQuestDropForPlayer(Player const* player, uint8 groupId) const
 {
     if (groupId)                                            // Group reference
     {
@@ -1324,10 +1290,10 @@ bool LootTemplate::HasQuestDropForPlayer(LootTemplateMap const& store, Player co
     {
         if (itr.mincountOrRef < 0)                          // References processing
         {
-            LootTemplateMap::const_iterator Referenced = store.find(-itr.mincountOrRef);
-            if (Referenced == store.end())
+            LootTemplate const* loot = LootTemplates_Reference.GetLootFor(-itr.mincountOrRef);
+            if (loot == nullptr)
                 continue;                                   // Error message already printed at loading stage
-            if (Referenced->second->HasQuestDropForPlayer(store, player, itr.group))
+            if (loot->HasQuestDropForPlayer(player, itr.group))
                 return true;
         }
         else if (player->HasQuestForItem(itr.itemid))
@@ -1443,9 +1409,9 @@ void LoadLootTemplates_Gameobject()
     LootTemplates_Gameobject.LoadAndCollectLootIds(ids_set);
 
     // remove real entries and check existence loot
-    for (auto itr = sGOStorage.begin<GameObjectInfo>(); itr < sGOStorage.end<GameObjectInfo>(); ++itr)
+    for (auto const& itr : sObjectMgr.GetGameObjectInfoMap())
     {
-        if (uint32 lootid = itr->GetLootId())
+        if (uint32 lootid = itr.second->GetLootId())
         {
             if (ids_set.find(lootid) == ids_set.end())
                 LootTemplates_Gameobject.ReportNotExistedId(lootid);

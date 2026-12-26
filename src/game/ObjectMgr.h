@@ -38,6 +38,7 @@
 #include <string>
 #include <map>
 #include <limits>
+#include "nonstd/shared_mutex.hpp"
 
 class Group;
 class Item;
@@ -223,7 +224,7 @@ typedef std::unordered_map<uint32, FactionTemplateEntry> FactionTemplatesMap;
 typedef std::unordered_map<uint32, SoundEntriesEntry> SoundEntryMap;
 typedef std::unordered_map<uint32, ItemPrototype> ItemPrototypeMap;
 typedef std::unordered_map<uint32, std::unique_ptr<CreatureInfo>> CreatureInfoMap;
-
+typedef std::unordered_map<uint32, std::unique_ptr<GameObjectInfo>> GameObjectInfoMap;
 typedef std::unordered_map<uint32,GameObjectData> GameObjectDataMap;
 typedef GameObjectDataMap::value_type GameObjectDataPair;
 
@@ -354,8 +355,12 @@ typedef std::pair<GossipMenuItemsMap::const_iterator, GossipMenuItemsMap::const_
 
 struct PetCreateSpellEntry
 {
-    uint32 spellid[4];
+    uint32 spellId[CREATURE_MAX_SPELLS];
 };
+
+
+typedef std::array<std::vector<CreatureCharmSpellEntry>, CREATURE_MAX_SPELLS> CreatureCharmSpellSlotsArray;
+typedef std::unordered_map<uint32, CreatureCharmSpellSlotsArray> CreatureCharmSpellsMap;
 
 struct GraveYardData
 {
@@ -394,11 +399,6 @@ enum SkillRangeType
 };
 
 SkillRangeType GetSkillRangeType(SkillLineEntry const* skill, SkillRaceClassInfoEntry const* rcEntry);
-
-#define MAX_PLAYER_NAME          12                         // max allowed by client name length
-#define MAX_INTERNAL_PLAYER_NAME 15                         // max server internal player name length ( > MAX_PLAYER_NAME for support declined names )
-#define MAX_PET_NAME             12                         // max allowed by client name length
-#define MAX_CHARTER_NAME         24                         // max allowed by client name length
 
 bool normalizePlayerName(std::string& name, size_t max_len = MAX_INTERNAL_PLAYER_NAME);
 
@@ -630,10 +630,23 @@ class ObjectMgr
         static Player* GetPlayer(char const* name) { return ObjectAccessor::FindPlayerByName(name);}
         static Player* GetPlayer(ObjectGuid guid) { return ObjectAccessor::FindPlayer(guid); }
 
-        static GameObjectInfo const* GetGameObjectInfo(uint32 id) { return sGOStorage.LookupEntry<GameObjectInfo>(id); }
+        std::set<uint32> GetTransportDisplayIds() const;
+        void LoadGameObjectTemplates();
+        void LoadGameObjectTemplate(uint32 entry);
+        void CheckGameObjectTemplate(GameObjectInfo* goInfo);
+        GameObjectInfo const* GetGameObjectTemplate(uint32 id) const
+        {
+            auto itr = m_gameObjectInfoMap.find(id);
+            if (itr != m_gameObjectInfoMap.end())
+                return itr->second.get();
 
-        std::set<uint32> LoadGameobjectInfo();
-        std::set<uint32> CheckGameObjectInfos();
+            return nullptr;
+        }
+        GameObjectInfoMap const& GetGameObjectInfoMap() const
+        {
+            return m_gameObjectInfoMap;
+        }
+
         void AddGameobjectInfo(GameObjectInfo* goinfo);
         void LoadGameObjectDisplayInfoAddon();
         void LoadGameobjectsRequirements();
@@ -697,6 +710,9 @@ class ObjectMgr
             return info;
         }
         void GetPlayerLevelInfo(uint32 race, uint32 class_,uint32 level, PlayerLevelInfo* info) const;
+
+        float GetPlayerCritPerAgility(uint32 classId, uint32 level) const;
+        float GetPlayerDodgePerAgility(uint32 classId, uint32 level) const;
 
         ObjectGuid GetPlayerGuidByName(std::string const& name) const;
         bool GetPlayerNameByGUID(ObjectGuid guid, std::string &name) const;
@@ -827,6 +843,14 @@ class ObjectMgr
             return nullptr;
         }
 
+        CreatureCharmSpellSlotsArray const* GetCreatureCharmSpellSlotsArray(uint32 id) const
+        {
+            auto itr = m_creatureCharmSpellsMap.find(id);
+            if (itr != m_creatureCharmSpellsMap.end())
+                return &itr->second;
+            return nullptr;
+        }
+
         PetCreateSpellEntry const* GetPetCreateSpellEntry(uint32 id) const
         {
             auto itr = m_PetCreateSpellMap.find(id);
@@ -855,6 +879,7 @@ class ObjectMgr
         void LoadBroadcastTextLocales();
         bool LoadQuestGreetings();
         bool LoadTrainerGreetings();
+        void LoadCreatureCharmSpells();
         void LoadPetCreateSpells();
         void LoadPetSpellData();
         void LoadCreatureLocales();
@@ -1163,13 +1188,18 @@ class ObjectMgr
         }
 
         // global grid objects state (static DB spawns, global spawn mods from gameevent system)
-        CellObjectGuids const& GetCellObjectGuids(uint16 mapid, uint32 cell_id)
+        CellObjectGuids const* GetCellObjectGuids(uint16 mapid, uint32 cell_id) const
         {
-            std::unique_lock<std::mutex> lock(m_MapObjectGuids_lock);
-            CellObjectGuids const& guids = m_MapObjectGuids[mapid][cell_id];
-            return guids;
+            auto itr = m_MapObjectGuids.find(mapid);
+            if (itr != m_MapObjectGuids.end())
+            {
+                auto itr2 = itr->second.find(cell_id);
+                if (itr2 != itr->second.end())
+                    return &itr2->second;
+            }
+            return nullptr;
         }
-        std::mutex& GetCellLoadingObjectsMutex() // TODO: Mutex per cell?
+        nonstd::shared_mutex& GetCellLoadingObjectsMutex() // TODO: Mutex per cell?
         {
             return m_MapObjectGuids_lock;
         }
@@ -1484,6 +1514,7 @@ class ObjectMgr
         GossipMenuItemsMap  m_GossipMenuItemsMap;
         PointOfInterestMap  m_PointsOfInterestMap;
 
+        CreatureCharmSpellsMap m_creatureCharmSpellsMap;
         PetCreateSpellMap   m_PetCreateSpellMap;
 
         //character reserved names
@@ -1516,6 +1547,7 @@ class ObjectMgr
         uint32 m_OldMailCounter;
 
     private:
+        void LoadGameObjectInfo(Field* result);
         void LoadCreatureInfo(Field* result);
         void LoadCreatureAddons(SQLStorage& creatureaddons, char const* entryName, char const* comment);
         void LoadQuestRelationsHelper(QuestRelationsMap& map, char const* table);
@@ -1536,13 +1568,16 @@ class ObjectMgr
         std::set<uint32> m_ConditionIdSet;
 
         typedef std::map<uint32,PetLevelInfo*> PetLevelInfoMap;
-        // PetLevelInfoMap[creature_id][level]
-        PetLevelInfoMap m_PetInfoMap;                            // [creature_id][level]
+        PetLevelInfoMap m_PetInfoMap;                       // [creature_id][level]
 
         PlayerClassInfo m_PlayerClassInfo[MAX_CLASSES];
 
         void BuildPlayerLevelInfo(uint8 race, uint8 class_, uint8 level, PlayerLevelInfo* plinfo) const;
         PlayerInfo m_PlayerInfo[MAX_RACES][MAX_CLASSES];
+
+                                                            // [class][level]
+        std::array<std::vector<float>, MAX_CLASSES> m_playerCritPerAgility;
+        std::array<std::vector<float>, MAX_CLASSES> m_playerDodgePerAgility;
 
         typedef std::vector<uint32> PlayerXPperLevel;       // [level]
         PlayerXPperLevel m_PlayerXPperLevel;
@@ -1559,7 +1594,7 @@ class ObjectMgr
         HalfNameMap m_PetHalfNameMap1;
 
         MapObjectGuids m_MapObjectGuids;
-        std::mutex m_MapObjectGuids_lock;
+        nonstd::shared_mutex m_MapObjectGuids_lock;
 
         AreaTriggerLocaleMap m_AreaTriggerLocaleMap;
         CreatureDataMap m_CreatureDataMap;
@@ -1586,6 +1621,7 @@ class ObjectMgr
 
         SoundEntryMap m_SoundEntriesMap;
         CreatureInfoMap m_creatureInfoMap;
+        GameObjectInfoMap m_gameObjectInfoMap;
         ItemPrototypeMap m_itemPrototypesMap;
 
         typedef std::vector<std::unique_ptr<SkillLineAbilityEntry>> SkillLineAbiilityStore;

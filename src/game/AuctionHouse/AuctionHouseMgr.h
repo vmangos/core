@@ -33,7 +33,8 @@
 class Item;
 class Player;
 class Unit;
-class WorldPacket;
+
+namespace WorldPackets { namespace AuctionHouse { class AuctionListResult; } }
 
 #define MIN_AUCTION_TIME (2*HOUR)
 
@@ -66,27 +67,27 @@ enum AuctionClientQueryType
 
 struct AuctionEntry
 {
-    uint32 Id;
-    uint32 itemGuidLow;
-    uint32 itemTemplate;
-    uint32 owner;
-    uint32 ownerAccount;
-    uint32 startbid;                                        // maybe useless
-    uint32 bid;
-    uint32 buyout;
+    uint32 Id = 0;
+    uint32 itemGuidLow = 0;
+    uint32 itemTemplate = 0;
+    uint32 owner = 0;
+    uint32 ownerAccount = 0;
+    uint32 startbid = 0;                                    // maybe useless
+    uint32 bid = 0;
+    uint32 buyout = 0;
     std::string lockedIpAddress;
-    time_t depositTime;
-    time_t expireTime;
-    uint32 bidder;
-    uint32 deposit;                                         // deposit can be calculated only when creating auction
-    AuctionHouseEntry const* auctionHouseEntry;             // in AuctionHouse.dbc
+    time_t depositTime = 0;
+    time_t expireTime = 0;
+    uint32 bidder = 0;
+    uint32 deposit = 0;                                     // deposit can be calculated only when creating auction
+    AuctionHouseEntry const* auctionHouseEntry = nullptr;   // in AuctionHouse.dbc
 
     // helpers
     uint32 GetHouseId() const { return auctionHouseEntry->houseId; }
     uint32 GetHouseFaction() const { return auctionHouseEntry->faction; }
     uint32 GetAuctionCut() const;
     uint32 GetAuctionOutBid() const;
-    bool BuildAuctionInfo(WorldPacket& data) const;
+    void BuildAuctionInfo(WorldPackets::AuctionHouse::AuctionListResult& packet) const;
     void DeleteFromDB() const;
     void SaveToDB() const;
     bool IsAvailableFor(Player* player);
@@ -100,7 +101,6 @@ struct AuctionHouseClientQuery
     uint8 levelmax;
     uint8 usable;
     uint32 listfrom, auctionSlotID, auctionMainCategory, auctionSubCategory, quality;
-    uint32 outbiddedCount;
     std::vector<uint32> outbiddedAuctionIds;
 };
 
@@ -134,11 +134,9 @@ class AuctionHouseObject
 
         void Update();
 
-        void BuildListBidderItems(WorldPacket& data, Player* player, uint32 listfrom, uint32& count, uint32& totalcount);
-        void BuildListOwnerItems(WorldPacket& data, Player* player, uint32 listfrom, uint32& count, uint32& totalcount);
-        void BuildListAuctionItems(WorldPacket& data, Player* player,
-                AuctionHouseClientQuery const& query,
-            uint32& count, uint32& totalcount);
+        void BuildListBidderItems(WorldPackets::AuctionHouse::AuctionListResult& packet, Player* player, uint32 listfrom);
+        void BuildListOwnerItems(WorldPackets::AuctionHouse::AuctionListResult& packet, Player* player, uint32 listfrom);
+        void BuildListAuctionItems(WorldPackets::AuctionHouse::AuctionListResult& packet, Player* player, AuctionHouseClientQuery const& query);
         uint32 GetAccountAuctionCount(uint32 accountId) { return AccountAuctionMap.count(accountId); }
     private:
         // Map BUYOUT prices to entry for pre-sorted results. We maintain it in

@@ -339,7 +339,7 @@ void ScriptMgr::LoadScripts(ScriptMapMap& scripts, char const* tablename)
                         }
                     }
 
-                    GameObjectInfo const* info = ObjectMgr::GetGameObjectInfo(data->id);
+                    GameObjectInfo const* info = sObjectMgr.GetGameObjectTemplate(data->id);
                     if (!info)
                     {
                         sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "Table `%s` has gameobject with invalid entry (GUID: %u Entry: %u) in SCRIPT_COMMAND_RESPAWN_GAMEOBJECT for script id %u", tablename, tmp.GetGOGuid(), data->id, tmp.id);
@@ -347,7 +347,9 @@ void ScriptMgr::LoadScripts(ScriptMapMap& scripts, char const* tablename)
                     }
 
                     if (info->type == GAMEOBJECT_TYPE_FISHINGNODE ||
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
                         info->type == GAMEOBJECT_TYPE_FISHINGHOLE ||
+#endif
                         info->type == GAMEOBJECT_TYPE_DOOR)
                     {
                         sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "Table `%s` have gameobject type (%u) unsupported by command SCRIPT_COMMAND_RESPAWN_GAMEOBJECT for script id %u", tablename, info->id, tmp.id);
@@ -397,7 +399,7 @@ void ScriptMgr::LoadScripts(ScriptMapMap& scripts, char const* tablename)
                         }
                     }
 
-                    GameObjectInfo const* info = ObjectMgr::GetGameObjectInfo(data->id);
+                    GameObjectInfo const* info = sObjectMgr.GetGameObjectTemplate(data->id);
                     if (!info)
                     {
                         sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "Table `%s` has gameobject with invalid entry (GUID: %u Entry: %u) in %s for script id %u", tablename, tmp.GetGOGuid(), data->id, (tmp.command == SCRIPT_COMMAND_OPEN_DOOR ? "SCRIPT_COMMAND_OPEN_DOOR" : "SCRIPT_COMMAND_CLOSE_DOOR"), tmp.id);
@@ -1015,7 +1017,7 @@ void ScriptMgr::LoadScripts(ScriptMapMap& scripts, char const* tablename)
                     {
                         if (tmp.startScriptForAll.objectEntry)
                         {
-                            if (!ObjectMgr::GetGameObjectInfo(tmp.startScriptForAll.objectEntry))
+                            if (!sObjectMgr.GetGameObjectTemplate(tmp.startScriptForAll.objectEntry))
                             {
                                 if (!sObjectMgr.IsExistingGameObjectId(tmp.startScriptForAll.objectEntry))
                                 {
@@ -1102,7 +1104,7 @@ void ScriptMgr::LoadScripts(ScriptMapMap& scripts, char const* tablename)
             }
             case SCRIPT_COMMAND_SUMMON_OBJECT:
             {
-                if (!ObjectMgr::GetGameObjectInfo(tmp.summonObject.gameobject_entry))
+                if (!sObjectMgr.GetGameObjectTemplate(tmp.summonObject.gameobject_entry))
                 {
                     if (!sObjectMgr.IsExistingGameObjectId(tmp.summonObject.gameobject_entry))
                     {
@@ -1225,6 +1227,16 @@ void ScriptMgr::LoadScripts(ScriptMapMap& scripts, char const* tablename)
                 }
                 break;
             }
+            case SCRIPT_COMMAND_FOLLOW_ESCORT:
+            {
+                if (tmp.followEscort.doFollow > 1)
+                {
+                    sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "Table `%s` using non-boolean value in datalong (%u) in SCRIPT_COMMAND_FOLLOW_ESCORT for script id %u",
+                        tablename, tmp.followEscort.doFollow, tmp.id);
+                    continue;
+                }
+                break;
+            }
         }
 
         if (scripts.find(tmp.id) == scripts.end())
@@ -1305,7 +1317,7 @@ bool ScriptMgr::CheckScriptTargets(uint32 targetType, uint32 targetParam1, uint3
         case TARGET_T_NEAREST_GAMEOBJECT_WITH_ENTRY:
         case TARGET_T_RANDOM_GAMEOBJECT_WITH_ENTRY:
         {
-            if (!ObjectMgr::GetGameObjectInfo(targetParam1))
+            if (!sObjectMgr.GetGameObjectTemplate(targetParam1))
             {
                 if (!sObjectMgr.IsExistingGameObjectId(targetParam1))
                     sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "Table `%s` has target_param1 = %u for id %u, but this gameobject_template does not exist.", tableName, targetParam1, tableEntry);
@@ -2319,7 +2331,7 @@ void ScriptMgr::LoadEscortData()
 
     if (pResult)
     {
-        barGoLink bar(pResult->GetRowCount());
+        BarGoLink bar(pResult->GetRowCount());
         do
         {
             bar.step();
@@ -2341,11 +2353,11 @@ void ScriptMgr::LoadEscortData()
             if (!pCInfo->script_id)
                 sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "DB table script_escort_data has data for creature entry %u, but creature does not have script_name defined and then useless.", pTemp.uiCreatureEntry);
 
-            // Calcul de uiLastWaypointEntry, et mise en "cache"
+            // Calculate uiLastWaypointEntry, and store in cache
             std::vector<ScriptPointMove> const points = GetPointMoveList(pTemp.uiCreatureEntry);
             if (points.empty())
             {
-                sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "Le PNJ %u de script_escort_data n'a pas de donnees de Waypoints !", pTemp.uiCreatureEntry);
+                sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "NPC %u from script_escort_data has no Waypoint data!", pTemp.uiCreatureEntry);
                 continue;
             }
             pTemp.uiLastWaypointEntry = 0;
@@ -2364,7 +2376,7 @@ void ScriptMgr::LoadEscortData()
     }
     else
     {
-        barGoLink bar(1);
+        BarGoLink bar(1);
         bar.step();
         sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, "");
         sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, ">> Loaded 0 Escort Creature Data. DB table `script_escort_data` is empty.");

@@ -69,31 +69,27 @@ enum HighGuid
     HIGHGUID_CONTAINER      = 0x4000,                       // blizz 4000
     HIGHGUID_PLAYER         = 0x0000,                       // blizz 0000
     HIGHGUID_GAMEOBJECT     = 0xF110,                       // blizz F110
-    HIGHGUID_TRANSPORT      = 0xF120,                       // blizz F120 (for GAMEOBJECT_TYPE_TRANSPORT)
+    HIGHGUID_TRANSPORT      = 0x6000,                       // blizz 6000 (for GAMEOBJECT_TYPE_TRANSPORT)
     HIGHGUID_UNIT           = 0xF130,                       // blizz F130
     HIGHGUID_PET            = 0xF140,                       // blizz F140
     HIGHGUID_DYNAMICOBJECT  = 0xF100,                       // blizz F100
     HIGHGUID_CORPSE         = 0xF101,                       // blizz F100
-    HIGHGUID_MO_TRANSPORT   = 0x1FC0,                       // blizz 1FC0 (for GAMEOBJECT_TYPE_MO_TRANSPORT)
+    HIGHGUID_MAIL           = 0x7000,                       // blizz 7000 (used by client in CMSG_ITEM_TEXT_QUERY)
+    HIGHGUID_MO_TRANSPORT   = 0x8000,                       // blizz 8000 (for GAMEOBJECT_TYPE_MO_TRANSPORT)
 };
 
-// NOSTALRIUS : Code supprime par MaNGOS. Eviter de l'utiliser.
+// NOSTALRIUS : Code removed by MaNGOS. Avoid using it.
 #define GUID_HIPART(x)   (uint32)((uint64(x) >> 48) & 0x0000FFFF)
 // We have different low and middle part size for different guid types
-#define _GUID_LOPART_2(x) (uint32)(uint64(x)         & UI64LIT(0x00000000FFFFFFFF))
-#define _GUID_LOPART_3(x) (uint32)(uint64(x)         & UI64LIT(0x0000000000FFFFFF))
+#define _GUID_LOPART_2(x) (uint32)(uint64(x)         & uint64(0x00000000FFFFFFFF))
+#define _GUID_LOPART_3(x) (uint32)(uint64(x)         & uint64(0x0000000000FFFFFF))
 
-// Pour les codes TrinityCore
-#define IS_EMPTY_GUID(g)       (g == 0)
-#define IS_CREATURE_GUID(g)    (GUID_HIPART(g) == HIGHGUID_UNIT)
-#define IS_PET_GUID(g)         (GUID_HIPART(g) == HIGHGUID_PET)
-#define IS_PLAYER_GUID(g)      (GUID_HIPART(g) == HIGHGUID_PLAYER && g != 0)
-#define IS_UNIT_GUID(g)        (IS_CREATURE_GUID(g) || IS_PLAYER_GUID(g))
-
-inline bool IsGuidHaveEnPart(uint64 const& guid)
+/// Some ObjectGuids only have a "counter", some "counter AND entry"
+inline bool DoesGuidHaveEntryPart(uint64 const& guid)
 {
     switch(GUID_HIPART(guid))
     {
+        case HIGHGUID_MAIL:
         case HIGHGUID_ITEM:
         case HIGHGUID_PLAYER:
         case HIGHGUID_DYNAMICOBJECT:
@@ -108,7 +104,7 @@ inline bool IsGuidHaveEnPart(uint64 const& guid)
             return true;
     }
 }
-#define GUID_LOPART(x) (IsGuidHaveEnPart(x) ? _GUID_LOPART_3(x) : _GUID_LOPART_2(x))
+#define GUID_LOPART(x) (DoesGuidHaveEntryPart(x) ? _GUID_LOPART_3(x) : _GUID_LOPART_2(x))
 // FIN Nostalrius.
 
 
@@ -124,10 +120,12 @@ struct PackedGuidReader
 class ObjectGuid
 {
     public:                                                 // constructors
-        ObjectGuid() : m_guid(0) {}
-        ObjectGuid(uint64 const& guid) : m_guid(guid) {}    // temporary allowed implicit cast, really bad in connection with operator uint64()
-        ObjectGuid(HighGuid hi, uint32 entry, uint32 counter) : m_guid(counter ? uint64(counter) | (uint64(entry) << 24) | (uint64(hi) << 48) : 0) {}
-        ObjectGuid(HighGuid hi, uint32 counter) : m_guid(counter ? uint64(counter) | (uint64(hi) << 48) : 0) {}
+        constexpr ObjectGuid() : m_guid(0) {}
+        constexpr ObjectGuid(uint64 const& guid) : m_guid(guid) {}    // temporary allowed implicit cast, really bad in connection with operator uint64()
+        constexpr ObjectGuid(HighGuid hi, uint32 entry, uint32 counter) : m_guid(counter ? uint64(counter) | (uint64(entry) << 24) | (uint64(hi) << 48) : 0) {}
+        constexpr ObjectGuid(HighGuid hi, uint32 counter) : m_guid(counter ? uint64(counter) | (uint64(hi) << 48) : 0) {}
+
+        static ObjectGuid const Empty;
 
     //private:
         explicit ObjectGuid(uint32 const& lowGuid) : m_guid(lowGuid) {} // Besoin dans OutdoorPvP par exemple
@@ -138,17 +136,26 @@ class ObjectGuid
 
     public:                                                 // modifiers
         PackedGuidReader ReadAsPacked() { return PackedGuidReader(*this); }
+        PackedGuid WriteAsPacked() const;
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+        // TODO: Remove `ReadAsPacked` & `WriteAsPacked` when transformation is done
+        PackedGuidReader ReadAsPackedClientBuildAware() { return PackedGuidReader(*this); }
+        PackedGuid WriteAsPackedClientBuildAware() const;
+#else
+        ObjectGuid& ReadAsPackedClientBuildAware() { return *this; }
+        uint64 WriteAsPackedClientBuildAware() const { return GetRawValue(); }
+#endif
 
         void Set(uint64 const& guid);
         void Clear() { m_guid = 0; }
 
-        PackedGuid WriteAsPacked() const;
     public:                                                 // accessors
         uint64 const& GetRawValue() const { return m_guid; }
         static HighGuid GetHigh(uint64 guid) { return HighGuid((guid >> 48) & 0x0000FFFF); }
         static void ClampPlayerGuid(uint64& value);
         HighGuid GetHigh() const { return GetHigh(m_guid); }
-        uint32   GetEntry() const { return HasEntry() ? uint32((m_guid >> 24) & UI64LIT(0x0000000000FFFFFF)) : 0; }
+        uint32   GetEntry() const { return HasEntry() ? uint32((m_guid >> 24) & uint64(0x0000000000FFFFFF)) : 0; }
         uint32   GetCounter()  const
         {
             return GetCounter(m_guid, HasEntry());
@@ -157,8 +164,8 @@ class ObjectGuid
         static uint32 GetCounter(uint64 guid, bool hasEntry)
         {
             return hasEntry
-                ? uint32(guid & UI64LIT(0x0000000000FFFFFF))
-                : uint32(guid & UI64LIT(0x00000000FFFFFFFF));
+                ? uint32(guid & uint64(0x0000000000FFFFFF))
+                : uint32(guid & uint64(0x00000000FFFFFFFF));
         }
 
         static uint32 GetMaxCounter(HighGuid high)
@@ -177,6 +184,7 @@ class ObjectGuid
         bool IsAnyTypeCreature() const { return IsCreature() || IsPet(); }
         bool IsPlayer()        const { return !IsEmpty() && GetHigh() == HIGHGUID_PLAYER; }
         bool IsUnit()          const { return IsAnyTypeCreature() || IsPlayer(); }
+        bool IsMail()          const { return GetHigh() == HIGHGUID_MAIL; }
         bool IsItem()          const { return GetHigh() == HIGHGUID_ITEM; }
         bool IsGameObject()    const { return GetHigh() == HIGHGUID_GAMEOBJECT; }
         bool IsDynamicObject() const { return GetHigh() == HIGHGUID_DYNAMICOBJECT; }
@@ -194,6 +202,7 @@ class ObjectGuid
                 case HIGHGUID_PET:          return TYPEID_UNIT;
                 case HIGHGUID_PLAYER:       return TYPEID_PLAYER;
                 case HIGHGUID_GAMEOBJECT:   return TYPEID_GAMEOBJECT;
+                case HIGHGUID_TRANSPORT:    return TYPEID_GAMEOBJECT;
                 case HIGHGUID_DYNAMICOBJECT:return TYPEID_DYNAMICOBJECT;
                 case HIGHGUID_CORPSE:       return TYPEID_CORPSE;
                 case HIGHGUID_MO_TRANSPORT: return TYPEID_GAMEOBJECT;
@@ -219,6 +228,7 @@ class ObjectGuid
         {
             switch(high)
             {
+                case HIGHGUID_MAIL:
                 case HIGHGUID_ITEM:
                 case HIGHGUID_PLAYER:
                 case HIGHGUID_DYNAMICOBJECT:
@@ -240,14 +250,17 @@ class ObjectGuid
         uint64 m_guid;
 };
 
-template <>
-struct std::hash<ObjectGuid>
+namespace std
 {
-    std::size_t operator()(ObjectGuid const& k) const
+    template <>
+    struct hash<ObjectGuid>
     {
-        return std::hash<uint64>()(k.GetRawValue());
-    }
-};
+        std::size_t operator()(ObjectGuid const& k) const
+        {
+            return std::hash<uint64>()(k.GetRawValue());
+        }
+    };
+}
 
 typedef std::unordered_set<ObjectGuid> ObjectGuidSet;
 typedef std::list<ObjectGuid> GuidList;
@@ -282,6 +295,7 @@ class ObjectGuidGenerator
         explicit ObjectGuidGenerator(uint32 start = 1) : m_nextGuid(start) {}
 
     public:                                                 // modifiers
+        void LoadFromDB(char const* fieldName, char const* tableName);
         void SetMaxUsedGuid(uint32 val, char const* guidType);
         uint32 Generate();
         void GenerateRange(uint32& first, uint32& last);
@@ -327,5 +341,8 @@ ByteBuffer& operator<< (ByteBuffer& buf, PackedGuid const& guid);
 ByteBuffer& operator>> (ByteBuffer& buf, PackedGuidReader const& guid);
 
 inline PackedGuid ObjectGuid::WriteAsPacked() const { return PackedGuid(*this); }
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+inline PackedGuid ObjectGuid::WriteAsPackedClientBuildAware() const { return WriteAsPacked(); }
+#endif
 
 #endif

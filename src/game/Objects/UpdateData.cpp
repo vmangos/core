@@ -21,12 +21,14 @@
 
 #include "Common.h"
 #include "UpdateData.h"
+#include "Packets/MovementPackets.h"
 #include "ByteBuffer.h"
 #include "WorldPacket.h"
 #include "Log.h"
 #include "Opcodes.h"
 #include "World.h"
 #include "ObjectGuid.h"
+#include "Errors.h"
 #include <zlib.h>
 
 #define MAX_UNCOMPRESSED_PACKET_SIZE 0x8000 // 32ko
@@ -50,7 +52,7 @@ void UpdateData::AddOutOfRangeGUID(ObjectGuid const& guid)
     m_outOfRangeGUIDs.insert(guid);
 }
 
-ByteBuffer& UpdateData::AddUpdateBlockAndGetBuffer()
+ByteBuffer& UpdateData::AddUpdateBlockAndGetBuffer(bool transport)
 {
     if (m_datas.empty())
         m_datas.emplace_back(); // m_datas.push_back(UpdatePacket());
@@ -63,6 +65,8 @@ ByteBuffer& UpdateData::AddUpdateBlockAndGetBuffer()
         --it;
     }
     ++it->blockCount;
+    if (transport)
+        it->hasTransport = true;
     return it->data;
 }
 
@@ -122,83 +126,44 @@ void PacketCompressor::Compress(void* dst, uint32* dst_size, void* src, int src_
     *dst_size = c_stream.total_out;
 }
 
-bool UpdateData::BuildPacket(WorldPacket* packet, bool hasTransport)
+void UpdateData::BuildPacket(std::unique_ptr<WorldPackets::ObjectUpdate::UpdateObject>& packet)
 {
     if (m_datas.empty())
-        return BuildPacket(packet, nullptr, hasTransport);
-    return BuildPacket(packet, &(m_datas.front()), hasTransport);
+        return BuildPacket(packet, nullptr);
+
+    // Only the first update block ends up in the packet. Callers that fill more
+    // than one block must use `Send` instead, or the rest is silently dropped.
+    MANGOS_ASSERT(m_datas.size() == 1);
+
+    return BuildPacket(packet, &(m_datas.front()));
 }
 
-bool UpdateData::BuildPacket(WorldPacket* packet, UpdatePacket const* updPacket, bool hasTransport)
+void UpdateData::BuildPacket(std::unique_ptr<WorldPackets::ObjectUpdate::UpdateObject>& packet, UpdatePacket* updPacket)
 {
-    MANGOS_ASSERT(packet->empty());                         // shouldn't happen
-
-    ByteBuffer buf(4 + 1 + (m_outOfRangeGUIDs.empty() ? 0 : 1 + 4 + 9 * m_outOfRangeGUIDs.size()) + (updPacket ? updPacket->data.wpos() : 0));
-
-    uint32 blockCount = updPacket ? updPacket->blockCount : 0;
-    buf << (uint32)(!m_outOfRangeGUIDs.empty() ? blockCount + 1 : blockCount);
-    buf << (uint8)(hasTransport ? 1 : 0);
+    // shouldn't happen
+    MANGOS_ASSERT(packet->outOfRangeGUIDs.empty() && !packet->updatePacket.has_value());
 
     if (!m_outOfRangeGUIDs.empty())
-    {
-        buf << (uint8) UPDATETYPE_OUT_OF_RANGE_OBJECTS;
-        buf << (uint32) m_outOfRangeGUIDs.size();
-
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-        for (const auto& guid : m_outOfRangeGUIDs)
-            buf << guid.WriteAsPacked();
-#else
-        for (const auto& guid : m_outOfRangeGUIDs)
-            buf << guid;
-#endif
-    }
-
+        packet->outOfRangeGUIDs = std::move(m_outOfRangeGUIDs);
     if (updPacket)
-        buf.append(updPacket->data);
-
-    size_t pSize = buf.wpos();                              // use real used data size
-
-    // compress large packets
-    if (pSize > sWorld.getConfig(CONFIG_UINT32_COMPRESSION_UPDATE_SIZE))
-    {
-        if (pSize >= 900000)
-            sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, "[CRASH-CLIENT] Too large packet: %u", pSize);
-
-        uint32 destsize = compressBound(pSize);
-        packet->resize(destsize + sizeof(uint32));
-
-        packet->put<uint32>(0, pSize);
-        PacketCompressor::Compress(const_cast<uint8*>(packet->contents()) + sizeof(uint32), &destsize, (void*)buf.contents(), pSize);
-        if (destsize == 0)
-            return false;
-
-        packet->resize(destsize + sizeof(uint32));
-        packet->SetOpcode(SMSG_COMPRESSED_UPDATE_OBJECT);
-    }
-    else                                                    // send small packets without compression
-    {
-        packet->append(buf);
-        packet->SetOpcode(SMSG_UPDATE_OBJECT);
-    }
-
-    return true;
+        packet->updatePacket = std::move(*updPacket);
 }
 
-void UpdateData::Send(WorldSession* session, bool hasTransport)
+void UpdateData::Send(WorldSession* session)
 {
-    WorldPacket data;
     if (m_datas.empty() && !m_outOfRangeGUIDs.empty())
     {
-        BuildPacket(&data, nullptr, hasTransport);
-        session->SendPacket(&data);
+        auto data = std::make_unique<WorldPackets::ObjectUpdate::UpdateObject>();
+        BuildPacket(data, nullptr);
+        session->SendPacket(std::move(data));
         m_outOfRangeGUIDs.clear();
         return;
     }
-    for (const auto& itr : m_datas)
+    for (auto& itr : m_datas)
     {
-        BuildPacket(&data, &itr, hasTransport);
-        session->SendPacket(&data);
-        data.clear();
+        auto data = std::make_unique<WorldPackets::ObjectUpdate::UpdateObject>();
+        BuildPacket(data, &itr);
+        session->SendPacket(std::move(data));
         m_outOfRangeGUIDs.clear();
     }
 }
@@ -230,9 +195,9 @@ void MovementData::AddPacket(WorldPacket const& data)
     m_buffer.append(data.contents(), data.wpos());
 }
 
-bool MovementData::BuildPacket(WorldPacket& packet)
+bool MovementData::BuildPacket(WorldPackets::Movement::CompressedMoves& packet)
 {
-    MANGOS_ASSERT(packet.empty()); // We want a clean packet !
+    MANGOS_ASSERT(packet.compressedData.empty()); // We want a clean packet !
 
     size_t pSize = m_buffer.wpos();                              // use real used data size
 
@@ -240,14 +205,13 @@ bool MovementData::BuildPacket(WorldPacket& packet)
         sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, "[CRASH-CLIENT] Too large packet size %u (SMSG_COMPRESSED_MOVES)", pSize);
 
     uint32 destsize = compressBound(pSize);
-    packet.resize(destsize + sizeof(uint32));
-    packet.put<uint32>(0, pSize);
-    PacketCompressor::Compress(const_cast<uint8*>(packet.contents()) + sizeof(uint32), &destsize, (void*)m_buffer.contents(), pSize);
+    packet.uncompressedSize = pSize;
+    packet.compressedData.resize(destsize);
+    PacketCompressor::Compress(const_cast<uint8*>(packet.compressedData.contents()), &destsize, (void*)m_buffer.contents(), pSize);
     if (destsize == 0)
         return false;
 
-    packet.resize(destsize + sizeof(uint32));
-    packet.SetOpcode(SMSG_COMPRESSED_MOVES);
+    packet.compressedData.resize(destsize);
     return true;
 }
 #endif

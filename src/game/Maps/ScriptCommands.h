@@ -180,8 +180,7 @@ enum eScriptCommand
     SCRIPT_COMMAND_REMOVE_ITEM              = 40,           // source = Player (from provided source or target)
                                                             // datalong = item_id
                                                             // datalong2 = amount
-    SCRIPT_COMMAND_REMOVE_OBJECT            = 41,           // source = GameObject
-                                                            // target = Unit
+    SCRIPT_COMMAND_REMOVE_OBJECT            = 41,           // source = GameObject or Creature
     SCRIPT_COMMAND_SET_MELEE_ATTACK         = 42,           // source = Creature
                                                             // datalong = (bool) 0 = off, 1 = on
     SCRIPT_COMMAND_SET_COMBAT_MOVEMENT      = 43,           // source = Creature
@@ -337,6 +336,9 @@ enum eScriptCommand
                                                             // datalong = generic_script_id
                                                             // datalong2 = zone_id
                                                             // datalong3 = (bool) with_pets
+    SCRIPT_COMMAND_FOLLOW_ESCORT            = 93,           // source = Creature
+                                                            // target = Unit
+                                                            // datalong = (bool) doFollow
 
     SCRIPT_COMMAND_MAX,
 
@@ -1077,6 +1079,11 @@ struct ScriptInfo
             uint32 zoneId;                                  // datalong2
             uint32 withPets;                                // datalong3
         } startScriptOnZone;
+
+        struct                                              // SCRIPT_COMMAND_FOLLOW_ESCORT (93)
+        {
+            uint32 doFollow;                                // datalong
+        } followEscort;
 
         struct
         {

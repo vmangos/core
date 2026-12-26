@@ -119,7 +119,9 @@ void WaypointMovementGenerator<Creature>::Reset(Creature &creature)
         float const speed = creature.GetDistance(node.x, node.y, node.z) / (1000 * 0.001f);
         creature.MonsterMoveWithSpeed(node.x, node.y, node.z, node.orientation, speed, MOVE_FORCE_DESTINATION);
     }
-    else
+    // An interruption (combat, evade) during the wait at a reached point only pauses it: the rest of the wait still
+    // runs, so scripted stops with a long waittime are not skipped.
+    else if (!m_isArrivalDone || !Stopped())
     {
         StartMoveNow(creature);
     }
@@ -237,7 +239,7 @@ void WaypointMovementGenerator<Creature>::StartMove(Creature &creature)
     if (nextNode.orientation != 100 && nextNode.delay != 0)
         init.SetFacing(nextNode.orientation);
 
-    creature.SetWalk(!creature.HasUnitState(UNIT_STATE_RUNNING) && !creature.IsLevitating(), false);
+    creature.SetWalk(!creature.HasUnitState(UNIT_STATE_RUNNING), false);
     init.Launch();
 }
 
@@ -611,7 +613,7 @@ void PatrolMovementGenerator::StartMove(Creature& creature)
 
     Movement::MoveSplineInit init(creature, "PatrolMovementGenerator::StartMove");
     init.Move(&p);
-    init.SetWalk(creature.IsWalking() && !creature.IsLevitating());
+    init.SetWalk(creature.IsWalking());
     init.SetVelocity(speed);
     init.SetFacing(angle);
     init.Launch();

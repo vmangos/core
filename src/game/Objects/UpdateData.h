@@ -22,8 +22,14 @@
 #ifndef __UPDATEDATA_H
 #define __UPDATEDATA_H
 
+#include <memory>
 #include "ByteBuffer.h"
 #include "ObjectGuid.h"
+#include "Packets/ObjectUpdatePackets.h"
+
+using UpdatePacket = WorldPackets::ObjectUpdate::UpdateObject::UpdatePacket;
+
+namespace WorldPackets { namespace Movement { class CompressedMoves; } }
 
 class WorldPacket;
 class WorldSession;
@@ -56,14 +62,6 @@ enum ObjectUpdateFlags
 #endif
 };
 
-class UpdatePacket
-{
-    public:
-        UpdatePacket() : blockCount(0) {}
-        ByteBuffer data;
-        uint32 blockCount;
-};
-
 class PacketCompressor
 {
     public:
@@ -78,10 +76,10 @@ class UpdateData
 
         void AddOutOfRangeGUID(ObjectGuidSet& guids);
         void AddOutOfRangeGUID(ObjectGuid const& guid);
-        ByteBuffer& AddUpdateBlockAndGetBuffer();
-        void Send(WorldSession* session, bool hasTransport = false);
-        bool BuildPacket(WorldPacket* packet, bool hasTransport = false);
-        bool BuildPacket(WorldPacket* packet, UpdatePacket const* updPacket, bool hasTransport = false);
+        ByteBuffer& AddUpdateBlockAndGetBuffer(bool transport);
+        void Send(WorldSession* session);
+        void BuildPacket(std::unique_ptr<WorldPackets::ObjectUpdate::UpdateObject>& packet);
+        void BuildPacket(std::unique_ptr<WorldPackets::ObjectUpdate::UpdateObject>& packet, UpdatePacket* updPacket);
         bool HasData() { return !m_datas.empty() || !m_outOfRangeGUIDs.empty(); }
         void Clear();
 
@@ -100,7 +98,7 @@ class MovementData
         ~MovementData() {}
         bool CanAddPacket(WorldPacket const& data);
         void AddPacket(WorldPacket const& data);
-        bool BuildPacket(WorldPacket& data);
+        bool BuildPacket(WorldPackets::Movement::CompressedMoves& packet);
         bool HasData() const { return m_buffer.wpos() != 0; }
         void ClearBuffer() { m_buffer.clear(); }
     protected:

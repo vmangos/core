@@ -24,6 +24,7 @@
 #include "ScriptMgr.h"
 #include "Util.h"
 #include "GameEventMgr.h"
+#include "MapManager.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "CellImpl.h"
@@ -53,7 +54,7 @@ bool ChatHandler::HandleGameObjectTargetCommand(char* args)
             WorldDatabase.escape_string(name);
             result = WorldDatabase.PQuery(
                          "SELECT guid, id, position_x, position_y, position_z, orientation, map, (POW(position_x - %f, 2) + POW(position_y - %f, 2) + POW(position_z - %f, 2)) AS order_ "
-                         "FROM gameobject,gameobject_template WHERE gameobject_template.entry = gameobject.id AND map = %i AND name " _LIKE_ " " _CONCAT3_("'%%'", "'%s'", "'%%'")" ORDER BY order_ ASC LIMIT 1",
+                         "FROM gameobject,gameobject_template WHERE gameobject_template.entry = gameobject.id AND map = %i AND name LIKE CONCAT('%%','%s','%%')"" ORDER BY order_ ASC LIMIT 1",
                          pl->GetPositionX(), pl->GetPositionY(), pl->GetPositionZ(), pl->GetMapId(), name.c_str());
         }
     }
@@ -118,7 +119,7 @@ bool ChatHandler::HandleGameObjectTargetCommand(char* args)
         return false;
     }
 
-    GameObjectInfo const* goI = ObjectMgr::GetGameObjectInfo(id);
+    GameObjectInfo const* goI = sObjectMgr.GetGameObjectTemplate(id);
 
     if (!goI)
     {
@@ -128,7 +129,7 @@ bool ChatHandler::HandleGameObjectTargetCommand(char* args)
 
     GameObject* target = m_session->GetPlayer()->GetMap()->GetGameObject(ObjectGuid(HIGHGUID_GAMEOBJECT, id, lowguid));
 
-    PSendSysMessage(LANG_GAMEOBJECT_DETAIL, lowguid, goI->name, lowguid, id, x, y, z, mapid, o);
+    PSendSysMessage(LANG_GAMEOBJECT_DETAIL, lowguid, goI->name.c_str(), lowguid, id, x, y, z, mapid, o);
 
     if (target)
     {
@@ -160,7 +161,7 @@ bool ChatHandler::HandleGameObjectInfoCommand(char* args)
             if (GameObjectData const* go_data = sObjectMgr.GetGOData(lowguid))
                 pGameObject = GetGameObjectWithGuid(lowguid, go_data->id);
         }
-    }  
+    }
 
     if (!pGameObject)
     {
@@ -168,11 +169,11 @@ bool ChatHandler::HandleGameObjectInfoCommand(char* args)
         SetSentErrorMessage(true);
         return false;
     }
-    
+
     PSendSysMessage("Entry: %u, GUID: %u\nName: %s\nType: %u, Display Id: %u\nGO State: %u, Loot State: %u",
         pGameObject->GetEntry(),
         pGameObject->GetGUIDLow(),
-        pGameObject->GetGOInfo()->name,
+        pGameObject->GetGOInfo()->name.c_str(),
         pGameObject->GetGoType(),
         pGameObject->GetDisplayId(),
         pGameObject->GetGoState(),
@@ -183,7 +184,7 @@ bool ChatHandler::HandleGameObjectInfoCommand(char* args)
         PSendSysMessage("Dynamic Flags: %s", FlagsToString(pGameObject->GetUInt32Value(GAMEOBJECT_DYN_FLAGS), GameObjectDynamicFlagToString).c_str());
     if (pGameObject->GetVisibilityModifier())
         PSendSysMessage("Visibility Modifier: %g", pGameObject->GetVisibilityModifier());
-    if (pGameObject->isActiveObject())
+    if (pGameObject->IsActiveObject())
         SendSysMessage("Active Object.");
     if (pGameObject->isSpawned())
         SendSysMessage("Object is spawned.");
@@ -263,7 +264,7 @@ bool ChatHandler::HandleGameObjectTurnCommand(char* args)
     obj->SaveToDB();
     obj->Refresh();
 
-    PSendSysMessage(LANG_COMMAND_TURNOBJMESSAGE, obj->GetGUIDLow(), obj->GetGOInfo()->name, obj->GetGUIDLow());
+    PSendSysMessage(LANG_COMMAND_TURNOBJMESSAGE, obj->GetGUIDLow(), obj->GetGOInfo()->name.c_str(), obj->GetGUIDLow());
 
     return true;
 }
@@ -340,7 +341,7 @@ bool ChatHandler::HandleGameObjectMoveCommand(char* args)
     obj->SaveToDB();
     obj->Refresh();
 
-    PSendSysMessage(LANG_COMMAND_MOVEOBJMESSAGE, obj->GetGUIDLow(), obj->GetGOInfo()->name, obj->GetGUIDLow());
+    PSendSysMessage(LANG_COMMAND_MOVEOBJMESSAGE, obj->GetGUIDLow(), obj->GetGOInfo()->name.c_str(), obj->GetGUIDLow());
 
     return true;
 }
@@ -411,7 +412,7 @@ bool ChatHandler::HandleGameObjectAddCommand(char* args)
     if (!ExtractOptInt32(&args, spawntimeSecs, 0))
         return false;
 
-    GameObjectInfo const* gInfo = ObjectMgr::GetGameObjectInfo(id);
+    GameObjectInfo const* gInfo = sObjectMgr.GetGameObjectTemplate(id);
 
     if (!gInfo)
     {
@@ -467,13 +468,13 @@ bool ChatHandler::HandleGameObjectAddCommand(char* args)
         return false;
     }
 
-    sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, GetMangosString(LANG_GAMEOBJECT_CURRENT), gInfo->name, db_lowGUID, x, y, z, o);
+    sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, GetMangosString(LANG_GAMEOBJECT_CURRENT), gInfo->name.c_str(), db_lowGUID, x, y, z, o);
 
     map->Add(pGameObj);
 
     sObjectMgr.AddGameobjectToGrid(db_lowGUID, sObjectMgr.GetGOData(db_lowGUID));
 
-    PSendSysMessage(LANG_GAMEOBJECT_ADD, id, gInfo->name, db_lowGUID, x, y, z);
+    PSendSysMessage(LANG_GAMEOBJECT_ADD, id, gInfo->name.c_str(), db_lowGUID, x, y, z);
     return true;
 }
 
@@ -511,7 +512,7 @@ bool ChatHandler::HandleGameObjectNearCommand(char* args)
     if (!ExtractOptFloat(&args, distance, 10.0f))
         return false;
 
-    uint32 count = 0;
+    std::set<uint32> dbGuids;
 
     Player* pl = m_session->GetPlayer();
     std::unique_ptr<QueryResult> result = WorldDatabase.PQuery("SELECT guid, id, position_x, position_y, position_z, map, "
@@ -532,17 +533,41 @@ bool ChatHandler::HandleGameObjectNearCommand(char* args)
             float z = fields[4].GetFloat();
             int mapid = fields[5].GetUInt16();
 
-            GameObjectInfo const* gInfo = ObjectMgr::GetGameObjectInfo(entry);
+            GameObjectInfo const* gInfo = sObjectMgr.GetGameObjectTemplate(entry);
 
             if (!gInfo)
                 continue;
 
-            PSendSysMessage(LANG_GO_MIXED_LIST_CHAT, guid, PrepareStringNpcOrGoSpawnInformation<GameObject>(guid).c_str(), entry, guid, gInfo->name, x, y, z, mapid);
+            if (dbGuids.empty())
+                SendSysMessage("Found database spawns:");
 
-            ++count;
+            PSendSysMessage(LANG_GO_MIXED_LIST_CHAT, guid, PrepareStringNpcOrGoSpawnInformation<GameObject>(guid).c_str(), entry, guid, gInfo->name.c_str(), x, y, z, mapid);
+
+            dbGuids.insert(guid);
         }
         while (result->NextRow());
     }
+
+    uint32 count = 0;
+    MaNGOS::AllWorldObjectsInRange check(pl, distance);
+    std::list<GameObject*> gameObjects;
+    MaNGOS::GameObjectListSearcher<MaNGOS::AllWorldObjectsInRange> searcher(gameObjects, check);
+    Cell::VisitGridObjects(pl, searcher, distance);
+
+    for (const auto& go : gameObjects)
+    {
+        if (dbGuids.find(go->GetGUIDLow()) != dbGuids.end())
+            continue;
+
+        if (!count)
+            SendSysMessage("Found temporary spawns:");
+
+        PSendSysMessage(LANG_GO_MIXED_LIST_CHAT, go->GetGUIDLow(), PrepareStringNpcOrGoSpawnInformation<GameObject>(go->GetGUIDLow()).c_str(), go->GetEntry(), go->GetGUIDLow()
+            , go->GetName(), go->GetPositionX(), go->GetPositionY(), go->GetPositionZ(), go->GetMapId());
+        ++count;
+    }
+
+    count += uint32(dbGuids.size());
 
     PSendSysMessage(LANG_COMMAND_NEAROBJMESSAGE, distance, count);
     return true;
@@ -588,7 +613,7 @@ bool ChatHandler::HandleGameObjectSelectCommand(char*)
     {
         player->SetSelectedGobj(go->GetObjectGuid());
         GameObjectInfo const* data = go->GetGOInfo();
-        PSendSysMessage(LANG_GO_MIXED_LIST_CHAT, go->GetDBTableGUIDLow(), PrepareStringNpcOrGoSpawnInformation<GameObject>(go->GetObjectGuid()).c_str(), go->GetEntry(), go->GetDBTableGUIDLow(), data ? data->name : go->GetName(), go->GetPositionX(), go->GetPositionY(), go->GetPositionZ(), go->GetMapId());
+        PSendSysMessage(LANG_GO_MIXED_LIST_CHAT, go->GetDBTableGUIDLow(), PrepareStringNpcOrGoSpawnInformation<GameObject>(go->GetObjectGuid()).c_str(), go->GetEntry(), go->GetDBTableGUIDLow(), data ? data->name.c_str() : go->GetName(), go->GetPositionX(), go->GetPositionY(), go->GetPositionZ(), go->GetMapId());
     }
     else
         SendSysMessage(LANG_COMMAND_NOGAMEOBJECTFOUND);

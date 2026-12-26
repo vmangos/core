@@ -31,6 +31,7 @@
 #include "DBCStores.h"
 #include "SQLStorages.h"
 #include "SpellEntry.h"
+#include "Errors.h"
 
 #include <map>
 #include <memory>
@@ -94,11 +95,14 @@ struct SpellThreatEntry
 {
     uint16 threat;
     float multiplier;
-    float ap_bonus;
+    uint8 inverseEffectMask;
+
+    bool CanCauseThreatOnMask(uint8 mask) const { return ((~inverseEffectMask) & mask) != 0; }
 };
 
 typedef std::map<uint32, uint8> SpellElixirMap;
 typedef std::map<uint32, uint32> SpellEnchantChargesMap;
+typedef std::map<uint32, float> SpellConeMap;
 typedef std::map<uint32, float> SpellProcItemEnchantMap;
 typedef std::map<uint32, SpellThreatEntry> SpellThreatMap;
 
@@ -290,7 +294,7 @@ class SpellMgr
         SpellSpellGroupMapBounds GetSpellSpellGroupMapBounds(uint32 spell_id) const
         {
             spell_id = GetFirstSpellInChain(spell_id);
-            return SpellSpellGroupMapBounds(mSpellSpellGroup.lower_bound(spell_id),mSpellSpellGroup.upper_bound(spell_id));
+            return mSpellSpellGroup.equal_range(spell_id);
         }
         uint32 IsSpellMemberOfSpellGroup(uint32 spellid, SpellGroup groupid) const
         {
@@ -305,7 +309,7 @@ class SpellMgr
 
         SpellGroupSpellMapBounds GetSpellGroupSpellMapBounds(SpellGroup group_id) const
         {
-            return SpellGroupSpellMapBounds(mSpellGroupSpell.lower_bound(group_id),mSpellGroupSpell.upper_bound(group_id));
+            return mSpellGroupSpell.equal_range(group_id);
         }
         void GetSetOfSpellsInSpellGroup(SpellGroup group_id, std::set<uint32>& foundSpells) const
         {
@@ -418,6 +422,15 @@ class SpellMgr
                 return SPELL_NORMAL;
         }
 
+        float GetSpellCone(uint32 spellid) const
+        {
+            auto itr = mSpellCones.find(spellid);
+            if (itr == mSpellCones.end())
+                return (60.0f * M_PI_F / 180.0f);
+
+            return itr->second;
+        }
+
         uint32 GetSpellEnchantCharges(uint32 spellid) const
         {
             auto itr = mSpellEnchantChargesMap.find(spellid);
@@ -466,7 +479,7 @@ class SpellMgr
             return itr->second;
         }
 
-        static bool IsSpellProcEventCanTriggeredBy(SpellProcEventEntry const* spellProcEvent, uint32 EventProcFlag, SpellEntry const* procSpell, uint32 procFlags, uint32 procExtra);
+        static bool IsSpellProcEventCanTriggeredBy(SpellProcEventEntry const* spellProcEvent, uint32 EventProcFlag, SpellEntry const* procSpell, uint32 procFlags, uint32 procExtra, SpellSchoolMask schoolMask);
 
         // Spell target coordinates
         SpellTargetPosition const* GetSpellTargetPosition(uint32 spell_id) const
@@ -594,6 +607,7 @@ class SpellMgr
 
         static bool IsProfessionOrRidingSpell(uint32 spellId);
         static bool IsProfessionSpell(uint32 spellId);
+        static bool IsTradeskillSpell(uint32 spellId);
         static bool IsPrimaryProfessionSpell(uint32 spellId);
         bool IsPrimaryProfessionFirstRankSpell(uint32 spellId) const;
 
@@ -672,6 +686,7 @@ class SpellMgr
         void CheckUsedSpells(char const* table);
 
         // Loading data at server startup
+        void LoadSpellCones();
         void LoadSpellChains();
         void LoadSpellEnchantCharges();
         void LoadSpellLearnSkills();
@@ -694,6 +709,7 @@ class SpellMgr
 
         // SpellEntry
         void LoadSpells();
+        void LoadSpell(Field* fields);
         void AssignInternalSpellFlags();
         SpellEntry const* GetSpellEntry(uint32 spellId) const { return spellId < GetMaxSpellId() ? mSpellEntryMap[spellId].get() : nullptr; }
         uint32 GetMaxSpellId() const { return mSpellEntryMap.size(); }
@@ -717,35 +733,36 @@ class SpellMgr
         }
 
     private:
-        SpellScriptTarget  mSpellScriptTarget;
-        SpellChainMap      mSpellChains;
-        SpellChainMapNext  mSpellChainsNext;
-        SpellLearnSkillMap mSpellLearnSkills;
-        SpellLearnSpellMap mSpellLearnSpells;
-        SpellTargetPositionMap mSpellTargetPositions;
-        SpellElixirMap     mSpellElixirs;
-        SpellThreatMap     mSpellThreatMap;
-        SpellProcEventMap  mSpellProcEventMap;
+        SpellScriptTarget       mSpellScriptTarget;
+        SpellConeMap            mSpellCones;
+        SpellChainMap           mSpellChains;
+        SpellChainMapNext       mSpellChainsNext;
+        SpellLearnSkillMap      mSpellLearnSkills;
+        SpellLearnSpellMap      mSpellLearnSpells;
+        SpellTargetPositionMap  mSpellTargetPositions;
+        SpellElixirMap          mSpellElixirs;
+        SpellThreatMap          mSpellThreatMap;
+        SpellProcEventMap       mSpellProcEventMap;
         SpellProcItemEnchantMap mSpellProcItemEnchantMap;
-        SpellEnchantChargesMap mSpellEnchantChargesMap;
-        SkillLineAbilityMap mSkillLineAbilityMapBySpellId;
-        SkillLineAbilityMap mSkillLineAbilityMapBySkillId;
-        SkillRaceClassInfoMap mSkillRaceClassInfoMap;
-        SpellPetAuraMap     mSpellPetAuraMap;
-        SpellAreaMap         mSpellAreaMap;
-        SpellAreaForQuestMap mSpellAreaForQuestMap;
-        SpellAreaForQuestMap mSpellAreaForActiveQuestMap;
-        SpellAreaForQuestMap mSpellAreaForQuestEndMap;
-        SpellAreaForAuraMap  mSpellAreaForAuraMap;
-        SpellAreaForAreaMap  mSpellAreaForAreaMap;
-        std::set<uint32>     mExistingSpellsSet;
+        SpellEnchantChargesMap  mSpellEnchantChargesMap;
+        SkillLineAbilityMap     mSkillLineAbilityMapBySpellId;
+        SkillLineAbilityMap     mSkillLineAbilityMapBySkillId;
+        SkillRaceClassInfoMap   mSkillRaceClassInfoMap;
+        SpellPetAuraMap         mSpellPetAuraMap;
+        SpellAreaMap            mSpellAreaMap;
+        SpellAreaForQuestMap    mSpellAreaForQuestMap;
+        SpellAreaForQuestMap    mSpellAreaForActiveQuestMap;
+        SpellAreaForQuestMap    mSpellAreaForQuestEndMap;
+        SpellAreaForAuraMap     mSpellAreaForAuraMap;
+        SpellAreaForAreaMap     mSpellAreaForAreaMap;
+        std::set<uint32>        mExistingSpellsSet;
 
         // SPELL GROUPS
-        SpellSpellGroupMap mSpellSpellGroup;
-        SpellGroupSpellMap mSpellGroupSpell;
-        SpellGroupStackMap   mSpellGroupStack;
+        SpellSpellGroupMap      mSpellSpellGroup;
+        SpellGroupSpellMap      mSpellGroupSpell;
+        SpellGroupStackMap      mSpellGroupStack;
         // SpellEntry
-        SpellEntryMap      mSpellEntryMap;
+        SpellEntryMap           mSpellEntryMap;
 };
 
 #define sSpellMgr SpellMgr::Instance()

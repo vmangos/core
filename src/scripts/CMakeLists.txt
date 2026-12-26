@@ -1,15 +1,13 @@
 
 set(LIBRARY_NAME scripts)
 
-set (SCRIPTS_SRCS 
+set (SCRIPTS_SRCS
     ScriptLoader.h
     custom/custom.h
-    custom/npc_j_eevee.h
     eastern_kingdoms/burning_steppes/blackrock_depths/blackrock_depths.h
     eastern_kingdoms/burning_steppes/blackrock_spire/blackrock_spire.h
     eastern_kingdoms/burning_steppes/blackwing_lair/blackwing_lair.h
     eastern_kingdoms/burning_steppes/molten_core/molten_core.h
-    eastern_kingdoms/dun_morogh/gnomeregan/gnomeregan.h
     eastern_kingdoms/eastern_plaguelands/naxxramas/naxxramas.h
     eastern_kingdoms/eastern_plaguelands/stratholme/stratholme.h
     eastern_kingdoms/stormwind_city/quest_stormwind_rendezvous.h
@@ -19,7 +17,6 @@ set (SCRIPTS_SRCS
     eastern_kingdoms/uldaman/uldaman.h
     eastern_kingdoms/western_plaguelands/scholomance/scholomance.h
     eastern_kingdoms/westfall/deadmines/deadmines.h
-    kalimdor/ashenvale/blackfathom_deeps/blackfathom_deeps.h
     kalimdor/desolace/maraudon/maraudon.h
     kalimdor/dustwallow_marsh/onyxias_lair/instance_onyxia_lair.h
     kalimdor/feralas/dire_maul/dire_maul.h
@@ -29,20 +26,15 @@ set (SCRIPTS_SRCS
     kalimdor/tanaris/zulfarrak/zulfarrak.h
     kalimdor/the_barrens/razorfen_downs/razorfen_downs.h
     kalimdor/the_barrens/razorfen_kraul/razorfen_kraul.h
-    kalimdor/the_barrens/wailing_caverns/def_wailing_caverns.h
     PrecompiledHeaders/scriptPCH.h
     world/dragons_of_nightmare/boss_dragon_of_nightmare.h
+    world/npc_j_eevee.h
     ScriptLoader.cpp
     ScriptLoader_noscripts.cpp
     battlegrounds/battleground.cpp
     battlegrounds/battleground_alterac.cpp
-    custom/boss_arena_hardog.cpp
     custom/custom.cpp
     custom/custom_creatures.cpp
-    custom/event_attack_city.cpp
-    custom/gmisland.cpp
-    custom/npc_escort.cpp
-    custom/npc_j_eevee.cpp
     eastern_kingdoms/alterac_mountains/alterac_mountains.cpp
     eastern_kingdoms/arathi_highlands/arathi_highlands.cpp
     eastern_kingdoms/blasted_lands/blasted_lands.cpp
@@ -82,7 +74,6 @@ set (SCRIPTS_SRCS
     eastern_kingdoms/burning_steppes/molten_core/boss_gehennas.cpp
     eastern_kingdoms/burning_steppes/molten_core/boss_golemagg.cpp
     eastern_kingdoms/burning_steppes/molten_core/boss_lucifron.cpp
-    eastern_kingdoms/burning_steppes/molten_core/boss_magmadar.cpp
     eastern_kingdoms/burning_steppes/molten_core/boss_majordomo_executus.cpp
     eastern_kingdoms/burning_steppes/molten_core/boss_ragnaros.cpp
     eastern_kingdoms/burning_steppes/molten_core/boss_shazzrah.cpp
@@ -90,8 +81,6 @@ set (SCRIPTS_SRCS
     eastern_kingdoms/burning_steppes/molten_core/instance_molten_core.cpp
     eastern_kingdoms/burning_steppes/molten_core/molten_core.cpp
     eastern_kingdoms/dun_morogh/dun_morogh.cpp
-    eastern_kingdoms/dun_morogh/gnomeregan/boss_thermaplugg.cpp
-    eastern_kingdoms/dun_morogh/gnomeregan/gnomeregan.cpp
     eastern_kingdoms/dun_morogh/gnomeregan/instance_gnomeregan.cpp
     eastern_kingdoms/duskwood/duskwood.cpp
     eastern_kingdoms/eastern_plaguelands/eastern_plaguelands.cpp
@@ -127,7 +116,6 @@ set (SCRIPTS_SRCS
     eastern_kingdoms/hillsbrad_foothills/hillsbrad_foothills.cpp
     eastern_kingdoms/hinterlands/hinterlands.cpp
     eastern_kingdoms/loch_modan/loch_modan.cpp
-    eastern_kingdoms/redridge_mountains/redridge_mountains.cpp
     eastern_kingdoms/searing_gorge/searing_gorge.cpp
     eastern_kingdoms/silverpine_forest/silverpine_forest.cpp
     eastern_kingdoms/silverpine_forest/shadowfang_keep/instance_shadowfang_keep.cpp
@@ -136,23 +124,19 @@ set (SCRIPTS_SRCS
     eastern_kingdoms/stranglethorn_vale/stranglethorn_vale.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/boss_arlokk.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/boss_gahzranka.cpp
-    eastern_kingdoms/stranglethorn_vale/zulgurub/boss_grilek.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/boss_hakkar.cpp
-    eastern_kingdoms/stranglethorn_vale/zulgurub/boss_hazzarah.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/boss_jeklik.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/boss_jindo.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/boss_mandokir.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/boss_marli.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/boss_renataki.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/boss_venoxis.cpp
-    eastern_kingdoms/stranglethorn_vale/zulgurub/boss_wushoolay.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/instance_zulgurub.cpp
     eastern_kingdoms/stranglethorn_vale/zulgurub/zulgurub_trash.cpp
     eastern_kingdoms/swamp_of_sorrows/swamp_of_sorrows.cpp
     eastern_kingdoms/swamp_of_sorrows/sunken_temple/instance_sunken_temple.cpp
     eastern_kingdoms/swamp_of_sorrows/sunken_temple/sunken_temple.cpp
     eastern_kingdoms/tirisfal_glades/scarlet_monastery/boss_arcanist_doan.cpp
-    eastern_kingdoms/tirisfal_glades/scarlet_monastery/boss_azshir_the_sleepless.cpp
     eastern_kingdoms/tirisfal_glades/scarlet_monastery/boss_herod.cpp
     eastern_kingdoms/tirisfal_glades/scarlet_monastery/boss_high_inquisitor_fairbanks.cpp
     eastern_kingdoms/tirisfal_glades/scarlet_monastery/boss_houndmaster_loksey.cpp
@@ -168,7 +152,6 @@ set (SCRIPTS_SRCS
     eastern_kingdoms/western_plaguelands/scholomance/boss_illucia_barov.cpp
     eastern_kingdoms/western_plaguelands/scholomance/boss_instructor_malicia.cpp
     eastern_kingdoms/western_plaguelands/scholomance/boss_jandice_barov.cpp
-    eastern_kingdoms/western_plaguelands/scholomance/boss_kormok.cpp
     eastern_kingdoms/western_plaguelands/scholomance/boss_lord_alexei_barov.cpp
     eastern_kingdoms/western_plaguelands/scholomance/boss_lorekeeper_polkelt.cpp
     eastern_kingdoms/western_plaguelands/scholomance/boss_ras_frostwhisper.cpp
@@ -212,7 +195,6 @@ set (SCRIPTS_SRCS
     kalimdor/silithus/ruins_of_ahnqiraj/boss_moam.cpp
     kalimdor/silithus/ruins_of_ahnqiraj/boss_ossirian.cpp
     kalimdor/silithus/ruins_of_ahnqiraj/instance_ruins_of_ahnqiraj.cpp
-    kalimdor/silithus/ruins_of_ahnqiraj/npc_sandstalker.cpp
     kalimdor/silithus/ruins_of_ahnqiraj/ruins_of_ahnqiraj.cpp
     kalimdor/silithus/temple_of_ahnqiraj/boss_bug_trio.cpp
     kalimdor/silithus/temple_of_ahnqiraj/boss_cthun.cpp
@@ -229,14 +211,12 @@ set (SCRIPTS_SRCS
     kalimdor/tanaris/tanaris.cpp
     kalimdor/tanaris/zulfarrak/instance_zulfarrak.cpp
     kalimdor/tanaris/zulfarrak/zulfarrak.cpp
-    kalimdor/teldrassil/teldrassil.cpp
     kalimdor/the_barrens/the_barrens.cpp
     kalimdor/the_barrens/razorfen_downs/instance_razorfen_downs.cpp
     kalimdor/the_barrens/razorfen_downs/razorfen_downs.cpp
     kalimdor/the_barrens/razorfen_kraul/instance_razorfen_kraul.cpp
     kalimdor/the_barrens/razorfen_kraul/razorfen_kraul.cpp
     kalimdor/the_barrens/wailing_caverns/instance_wailing_caverns.cpp
-    kalimdor/the_barrens/wailing_caverns/wailing_caverns.cpp
     kalimdor/thousand_needles/thousand_needles.cpp
     kalimdor/ungoro_crater/ungoro_crater.cpp
     kalimdor/winterspring/winterspring.cpp
@@ -255,6 +235,7 @@ set (SCRIPTS_SRCS
     world/elemental_invasions.cpp
     world/fireworks_show.cpp
     world/go_scripts.cpp
+    world/npc_j_eevee.cpp
     world/npcs_special.cpp
     world/totems.cpp
     world/scourge_invasion.cpp
@@ -279,12 +260,6 @@ if((${CMAKE_VERSION} VERSION_LESS "3.16") OR USE_PCH_OLD)
   endif()
 endif()
 
-if(WIN32)
-  if(MINGW)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fpermissive")
-  endif()
-endif()
-
 # Used in game ScriptMgr, not need here
 list(REMOVE_ITEM SCRIPTS_SRCS ScriptLoader.cpp)
 list(REMOVE_ITEM SCRIPTS_SRCS ScriptLoader_noscripts.cpp)
@@ -304,7 +279,6 @@ include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR}/PrecompiledHeaders
   ${CMAKE_SOURCE_DIR}/src/shared
   ${CMAKE_SOURCE_DIR}/src/framework
-  ${CMAKE_SOURCE_DIR}/src/framework/Network
   ${CMAKE_SOURCE_DIR}/src/game
   ${CMAKE_SOURCE_DIR}/src/game/AI
   ${CMAKE_SOURCE_DIR}/src/game/Anticheat
@@ -325,25 +299,24 @@ include_directories(
   ${CMAKE_SOURCE_DIR}/src/game/Objects
   ${CMAKE_SOURCE_DIR}/src/game/OutdoorPvP
   ${CMAKE_SOURCE_DIR}/src/game/PlayerBots
-  ${CMAKE_SOURCE_DIR}/src/game/Protocol
+  ${CMAKE_SOURCE_DIR}/src/game/Server
+  ${CMAKE_SOURCE_DIR}/src/game/Server/Protocol
   ${CMAKE_SOURCE_DIR}/src/game/Spells
   ${CMAKE_SOURCE_DIR}/src/game/Threat
   ${CMAKE_SOURCE_DIR}/src/game/Transports
   ${CMAKE_SOURCE_DIR}/src/game/vmap
   ${CMAKE_SOURCE_DIR}/dep/include
   ${CMAKE_SOURCE_DIR}/dep/recastnavigation
-  ${CMAKE_SOURCE_DIR}/dep/include/g3dlite
   ${CMAKE_SOURCE_DIR}/dep/recastnavigation/Detour/Include
   ${CMAKE_BINARY_DIR}
   ${CMAKE_BINARY_DIR}/src/shared
-  ${TBB_INCLUDE_DIRS}
-  ${ACE_INCLUDE_DIR}
   ${MYSQL_INCLUDE_DIR}
 )
 
 add_library(${LIBRARY_NAME} STATIC
   ${SCRIPTS_SRCS}
 )
+mangos_target_flags(${LIBRARY_NAME})
 
 SET_TARGET_PROPERTIES (${LIBRARY_NAME} PROPERTIES FOLDER "Game Libs")
 

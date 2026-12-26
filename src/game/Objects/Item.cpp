@@ -141,9 +141,14 @@ bool ItemCanGoIntoBag(ItemPrototype const* pProto, ItemPrototype const* pBagProt
     if (!pProto || !pBagProto)
         return false;
 
+    // Special bags have bag family assigned but you can't place them inside each other. Tested in Classic.
+    if (pBagProto->BagFamily != BAG_FAMILY_NONE && pProto->ContainerSlots != 0)
+        return false;
+
     switch (pBagProto->Class)
     {
         case ITEM_CLASS_CONTAINER:
+        {
             switch (pBagProto->SubClass)
             {
                 case ITEM_SUBCLASS_CONTAINER:
@@ -157,12 +162,14 @@ bool ItemCanGoIntoBag(ItemPrototype const* pProto, ItemPrototype const* pBagProt
                         return false;
                     return true;
                 case ITEM_SUBCLASS_ENCHANTING_CONTAINER:
-                    if (pProto->BagFamily != BAG_FAMILY_ENCHANTING_SUPP)
+                    if (pProto->BagFamily != BAG_FAMILY_ENCHANTING_SUPPLIES)
                         return false;
                     return true;
             }
             return false;
+        }
         case ITEM_CLASS_QUIVER:
+        {
             switch (pBagProto->SubClass)
             {
                 case ITEM_SUBCLASS_QUIVER:
@@ -173,9 +180,9 @@ bool ItemCanGoIntoBag(ItemPrototype const* pProto, ItemPrototype const* pBagProt
                     if (pProto->BagFamily != BAG_FAMILY_BULLETS)
                         return false;
                     return true;
-                default:
-                    return false;
             }
+            return false;
+        }
     }
     return false;
 }
@@ -433,6 +440,7 @@ bool Item::LoadFromDB(uint32 guidLow, ObjectGuid ownerGuid, Field* fields, uint3
         SetUInt32Value(ITEM_FIELD_DURABILITY, proto->MaxDurability);
         need_save = true;
     }
+    ApplyModFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_BROKEN, IsBroken());
 
     SetUInt32Value(ITEM_FIELD_ITEM_TEXT_ID, fields[9].GetUInt32());
 
@@ -505,7 +513,7 @@ void Item::DeleteAllFromDB(uint32 guidLow)
     CharacterDatabase.PExecute("DELETE FROM `auction` WHERE `item_guid` = '%u'", guidLow);
     CharacterDatabase.PExecute("DELETE FROM `mail_items` WHERE `item_guid` = '%u'", guidLow);
     // Petitions
-    if (Petition* petition = sGuildMgr.GetPetitionByCharterGuid(ObjectGuid(guidLow)))
+    if (Petition* petition = sGuildMgr.GetPetitionByCharterGuid(ObjectGuid(HIGHGUID_ITEM, guidLow)))
         sGuildMgr.DeletePetition(petition);
 
     CharacterDatabase.PExecute("DELETE FROM `character_gifts` WHERE `item_guid` = '%u'", guidLow);
@@ -959,7 +967,7 @@ bool Item::IsBoundByEnchant() const
         if (!enchantEntry)
             continue;
 
-        if (enchantEntry->slot & ENCHANTMENT_CAN_SOULBOUND)
+        if (enchantEntry->flags & ENCHANTMENT_CAN_SOULBOUND)
             return true;
     }
     return false;
@@ -969,8 +977,8 @@ bool Item::IsFitToSpellRequirements(SpellEntry const* spellInfo, uint32 itemClas
 {
     if (spellInfo->EquippedItemClass != -1)                 // -1 == any item class
     {
-        // Ustaag <Nostalrius> : ajout exception pour le spell Enchant Cloak - Minor Agility
-        // prob de DB : spellInfo->EquippedItemClass == 2 alors qu'il devrait etre == 4
+        // Ustaag <Nostalrius> : added exception for spell Enchant Cloak - Minor Agility
+        // DB issue: spellInfo->EquippedItemClass == 2 when it should be == 4
         if (spellInfo->Id == 13419 && itemInventoryType == INVTYPE_CLOAK)
             return true;
         if ((spellInfo->EquippedItemClass != int32(itemClass)) && spellInfo->Id != 13419)
@@ -1092,10 +1100,10 @@ void Item::SendTimeUpdate(Player const* owner) const
     if (!duration)
         return;
 
-    WorldPacket data(SMSG_ITEM_TIME_UPDATE, (8 + 4));
-    data << ObjectGuid(GetObjectGuid());
-    data << uint32(duration);
-    owner->GetSession()->SendPacket(&data);
+    auto packet = std::make_unique<WorldPackets::Item::ItemTimeUpdate>();
+    packet->itemGuid = GetObjectGuid();
+    packet->duration = duration;
+    owner->GetSession()->SendPacket(std::move(packet));
 }
 
 Item* Item::CreateItem(uint32 item, uint32 count, ObjectGuid playerGuid)

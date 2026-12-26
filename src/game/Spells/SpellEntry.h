@@ -416,6 +416,47 @@ namespace Spells
                 effect == SPELL_EFFECT_APPLY_AREA_AURA_FRIEND ;
     }
 
+    inline uint32 GetAllowedTargetMaskForTargetType(SpellTarget target)
+    {
+        switch (target)
+        {
+            case TARGET_ENUM_UNITS_SCRIPT_AOE_AT_SRC_LOC:
+            case TARGET_PLAYER_NYI:
+            case TARGET_ENUM_UNITS_ENEMY_AOE_AT_SRC_LOC:
+            case TARGET_ENUM_UNITS_FRIEND_AOE_AT_SRC_LOC:
+            case TARGET_ENUM_UNITS_PARTY_AOE_AT_SRC_LOC:
+            case TARGET_ENUM_GAMEOBJECTS_SCRIPT_AOE_AT_SRC_LOC:
+                return TARGET_FLAG_SOURCE_LOCATION;
+            case TARGET_ENUM_UNITS_SCRIPT_AOE_AT_DEST_LOC:
+            case TARGET_ENUM_UNITS_ENEMY_AOE_AT_DEST_LOC:
+            case TARGET_ENUM_UNITS_ENEMY_AOE_AT_DYNOBJ_LOC:
+            case TARGET_ENUM_UNITS_FRIEND_AOE_AT_DYNOBJ_LOC:
+            case TARGET_ENUM_UNITS_FRIEND_AOE_AT_DEST_LOC:
+            case TARGET_ENUM_UNITS_PARTY_AOE_AT_DEST_LOC:
+            case TARGET_ENUM_GAMEOBJECTS_SCRIPT_AOE_AT_DEST_LOC:
+                return TARGET_FLAG_DEST_LOCATION;
+            case TARGET_GAMEOBJECT:
+                return TARGET_FLAG_GAMEOBJECT;
+            case TARGET_LOCKED:
+                return TARGET_FLAG_ITEM | TARGET_FLAG_GAMEOBJECT | TARGET_FLAG_LOCKED;
+            case TARGET_UNIT_ENEMY:
+            case TARGET_LOCATION_CASTER_TARGET_POSITION:
+                return TARGET_FLAG_UNIT | TARGET_FLAG_UNIT_ENEMY;
+            case TARGET_UNIT_FRIEND:
+            case TARGET_UNIT_FRIEND_CHAIN_HEAL:
+                return TARGET_FLAG_UNIT | TARGET_FLAG_UNIT_ALLY;
+            case TARGET_UNIT_PARTY:
+                return TARGET_FLAG_UNIT | TARGET_FLAG_UNIT_PARTY;
+            case TARGET_UNIT_RAID:
+            case TARGET_UNIT_RAID_AND_CLASS:
+                return TARGET_FLAG_UNIT | TARGET_FLAG_UNIT_RAID;
+            case TARGET_UNIT:
+            case TARGET_LOCATION_UNIT_POSITION:
+                return TARGET_FLAG_UNIT;
+        }
+        return 0;
+    }
+
     inline uint32 GetDispellMask(DispelType dispel)
     {
         // If dispell all
@@ -648,6 +689,7 @@ class SpellEntry
         uint32 MinTargetLevel = 0;                                 // 162
         uint32 Custom = 0;                                         // 176
         uint32 Internal = 0;                                       // Assigned by the core.
+        uint32 AllowedTargetMask = 0;                              // Assigned by the core.
         uint32 ScriptId = 0;
 
         // HELPERS:
@@ -700,6 +742,7 @@ class SpellEntry
         bool HasAttribute(SpellAttributesEx2 attribute) const { return AttributesEx2 & attribute; }
         bool HasAttribute(SpellAttributesEx3 attribute) const { return AttributesEx3 & attribute; }
         bool HasAttribute(SpellAttributesEx4 attribute) const { return AttributesEx4 & attribute; }
+        bool HasAttribute(SpellAttributesCustom attribute) const { return Custom & attribute; }
 
         bool HasSpellInterruptFlag(SpellInterruptFlags flag) const { return InterruptFlags & flag; }
         bool HasAuraInterruptFlag(SpellAuraInterruptFlags flag) const { return AuraInterruptFlags & flag; }
@@ -768,6 +811,7 @@ class SpellEntry
                 case SPELL_EFFECT_HEAL_MECHANICAL:
                 case SPELL_EFFECT_ATTACK_ME:
                 case SPELL_EFFECT_NORMALIZED_WEAPON_DMG:
+                case SPELL_EFFECT_SPIRIT_HEAL:
                     return true;
                 case SPELL_EFFECT_APPLY_AURA:
                 {
@@ -835,6 +879,11 @@ class SpellEntry
             return Internal & SPELL_INTERNAL_DELAYABLE_EFFECTS;
         }
 
+        bool IsEffectDelayMandatory() const
+        {
+            return Internal & SPELL_INTERNAL_MUST_DELAY_EFFECTS;
+        }
+
         bool IsNextMeleeSwingSpell() const
         {
             return Attributes & (SPELL_ATTR_ON_NEXT_SWING_NO_DAMAGE | SPELL_ATTR_ON_NEXT_SWING);
@@ -882,7 +931,7 @@ class SpellEntry
         bool IsDeathOnlySpell() const
         {
             return HasAttribute(SPELL_ATTR_EX3_ONLY_ON_GHOSTS) || 
-                   (Targets & (TARGET_FLAG_PVP_CORPSE | TARGET_FLAG_UNIT_CORPSE | TARGET_FLAG_CORPSE)) ||
+                   (Targets & (TARGET_FLAG_CORPSE_ENEMY | TARGET_FLAG_UNIT_DEAD | TARGET_FLAG_CORPSE_ALLY)) ||
                    (Id == 2584);
         }
 
@@ -1060,6 +1109,9 @@ class SpellEntry
 
         bool CanCrit() const
         {
+            if (HasAttribute(SPELL_ATTR_EX2_CANT_CRIT))
+                return false;
+
             for (uint32 i : Effect)
             {
                 if (Spells::IsEffectThatCanCrit(i))
@@ -1067,6 +1119,8 @@ class SpellEntry
             }
             return false;
         }
+
+        bool CanTriggerWeaponProcs() const;
 
         bool HasDirectThreatIncreaseEffect() const
         {
@@ -1128,6 +1182,25 @@ class SpellEntry
             return (Stances || Id == 24864) &&
                 !(AttributesEx2 & SPELL_ATTR_EX2_ALLOW_WHILE_NOT_SHAPESHIFTED) &&
                 !(Attributes & SPELL_ATTR_NOT_SHAPESHIFT);
+        }
+
+        bool IsManuallyCancelableAura() const
+        {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+            if (HasAttribute(SPELL_ATTR_NO_AURA_CANCEL))
+                return false;
+#endif
+
+            if (HasAttribute(SPELL_ATTR_DO_NOT_DISPLAY))
+                return false;
+
+            if (HasAttribute(SPELL_ATTR_EX_NO_AURA_ICON) && !activeIconID)
+                return false;
+
+            if (IsPassiveSpell())
+                return false;
+
+            return true;
         }
 
         SpellSchoolMask GetSpellSchoolMask() const

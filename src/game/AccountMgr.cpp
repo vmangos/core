@@ -44,7 +44,7 @@ AccountMgr::~AccountMgr()
 
 AccountOpResult AccountMgr::CreateAccount(std::string username, std::string password)
 {
-    if (utf8length(username) > MAX_ACCOUNT_STR)
+    if (utf8length(username).value_or(MAX_ACCOUNT_STR + 1) > MAX_ACCOUNT_STR)
         return AOR_NAME_TOO_LONG;                           // username's too long
 
     normalizeString(username);
@@ -60,6 +60,7 @@ AccountOpResult AccountMgr::CreateAccount(std::string username, std::string pass
     std::string s_hex = srp.GetSalt().AsHexStr();
     std::string v_hex = srp.GetVerifier().AsHexStr();
 
+    LoginDatabase.escape_string(username);
     bool update_sv = LoginDatabase.PExecute(
         "INSERT INTO account(`username`, `v`, `s`, `joindate`) VALUES('%s','%s','%s',NOW())",
         username.c_str(), v_hex.c_str(), s_hex.c_str());
@@ -119,10 +120,10 @@ AccountOpResult AccountMgr::ChangeUsername(uint32 accid, std::string new_uname, 
     if (!result)
         return AOR_NAME_NOT_EXIST;                          // account doesn't exist
 
-    if (utf8length(new_uname) > MAX_ACCOUNT_STR)
+    if (utf8length(new_uname).value_or(MAX_ACCOUNT_STR + 1) > MAX_ACCOUNT_STR)
         return AOR_NAME_TOO_LONG;
 
-    if (utf8length(new_passwd) > MAX_ACCOUNT_STR)
+    if (utf8length(new_passwd).value_or(MAX_ACCOUNT_STR + 1) > MAX_ACCOUNT_STR)
         return AOR_PASS_TOO_LONG;
 
     normalizeString(new_uname);
@@ -160,7 +161,7 @@ AccountOpResult AccountMgr::ChangePassword(uint32 accid, std::string new_passwd,
     else
         normalizeString(username);                       // account doesn't exist
 
-    if (utf8length(new_passwd) > MAX_ACCOUNT_STR)
+    if (utf8length(new_passwd).value_or(MAX_ACCOUNT_STR + 1) > MAX_ACCOUNT_STR)
         return AOR_PASS_TOO_LONG;
 
     normalizeString(new_passwd);
@@ -189,18 +190,16 @@ uint32 AccountMgr::GetId(std::string username)
     std::unique_ptr<QueryResult> result = LoginDatabase.PQuery("SELECT `id` FROM `account` WHERE `username` = '%s'", username.c_str());
     if (!result)
         return 0;
-    else
-    {
-        uint32 id = (*result)[0].GetUInt32();
-        return id;
-    }
+
+    uint32 id = (*result)[0].GetUInt32();
+    return id;
 }
 
 void AccountMgr::Load()
 {
     LoadAccountData();
     LoadAccountBanList();
-    LoadIPBanList(std::move(LoginDatabase.Query(LOAD_IP_BANS_QUERY)));
+    LoadIPBanList(LoginDatabase.Query(LOAD_IP_BANS_QUERY));
     LoadAccountWarnings();
 }
 
@@ -229,11 +228,11 @@ bool AccountMgr::HasTrialRestrictions(uint32 accountId)
 bool AccountMgr::GetName(uint32 accountId, std::string &name)
 {
     {
-        std::shared_lock<std::shared_timed_mutex> guard(m_accountPersistentDataMutex);
+        std::shared_lock<nonstd::shared_mutex> guard(m_accountPersistentDataMutex);
         auto itr = m_accountPersistentData.find(accountId);
-        if (itr != m_accountPersistentData.end() && !itr->second.m_email.empty())
+        if (itr != m_accountPersistentData.end() && !itr->second.m_username.empty())
         {
-            name = itr->second.m_email;
+            name = itr->second.m_username;
             return true;
         }
     }
@@ -360,7 +359,7 @@ void AccountMgr::LoadIPBanList(std::unique_ptr<QueryResult> result, bool silent)
         ipBanned.emplace(std::make_pair(fields[0].GetString(), unbandate));
     } while (result->NextRow());
 
-    std::lock_guard<std::shared_timed_mutex> lock(m_ipBannedMutex);
+    std::lock_guard<nonstd::shared_mutex> lock(m_ipBannedMutex);
     std::swap(ipBanned, m_ipBanned);
 
     if (!silent)
@@ -376,7 +375,7 @@ void AccountMgr::LoadAccountBanList(bool silent)
         sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, "Loading account_banned ...");
 
     std::unique_ptr<QueryResult> banresult(LoginDatabase.PQuery("SELECT `id`, `unbandate`, `bandate` FROM `account_banned` WHERE `active` = 1 AND (`unbandate` > UNIX_TIMESTAMP() OR `bandate` = `unbandate`)"));
-    
+
     if (!banresult)
     {
         if (!silent)
@@ -411,9 +410,21 @@ void AccountMgr::LoadAccountBanList(bool silent)
     }
 }
 
+void AccountMgr::BanIP(std::string const& ip, uint32 unbandate)
+{
+    std::lock_guard<nonstd::shared_mutex> lock(m_ipBannedMutex);
+    m_ipBanned[ip] = unbandate;
+}
+
+void AccountMgr::UnbanIP(std::string const& ip)
+{
+    std::lock_guard<nonstd::shared_mutex> lock(m_ipBannedMutex);
+    m_ipBanned.erase(ip);
+}
+
 bool AccountMgr::IsIPBanned(std::string const& ip) const
 {
-    std::shared_lock<std::shared_timed_mutex> lock(m_ipBannedMutex);
+    std::shared_lock<nonstd::shared_mutex> lock(m_ipBannedMutex);
     std::map<std::string, uint32>::const_iterator it = m_ipBanned.find(ip);
     return !(it == m_ipBanned.end() || it->second < time(nullptr));
 }
@@ -534,14 +545,14 @@ bool AccountPersistentData::CanMail(uint32 targetAccount)
 AccountPersistentData& AccountMgr::GetAccountPersistentData(uint32 accountId)
 {
     {
-        std::shared_lock<std::shared_timed_mutex> guard(m_accountPersistentDataMutex);
+        std::shared_lock<nonstd::shared_mutex> guard(m_accountPersistentDataMutex);
         auto itr = m_accountPersistentData.find(accountId);
         if (itr != m_accountPersistentData.end())
             return itr->second;
     }
-    
+
     {
-        std::lock_guard<std::shared_timed_mutex> guard(m_accountPersistentDataMutex);
+        std::lock_guard<nonstd::shared_mutex> guard(m_accountPersistentDataMutex);
         return m_accountPersistentData[accountId];
     }
 }

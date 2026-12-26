@@ -22,7 +22,7 @@
 #include "Common.h"
 #include "Policies/Singleton.h"
 #include "World.h"
-#include <shared_mutex>
+#include "nonstd/shared_mutex.hpp"
 
 class Guild;
 class ObjectGuid;
@@ -48,40 +48,41 @@ class GuildMgr
 
         void GuildMemberAdded(uint32 guildId, uint32 memberGuid)
         {
-            std::lock_guard<std::shared_timed_mutex> guard(m_guid2GuildMutex);
+            std::lock_guard<nonstd::shared_mutex> guard(m_guid2GuildMutex);
             m_guid2guild[memberGuid] = guildId;
         }
         void GuildMemberRemoved(uint32 memberGuid)
         {
-            std::lock_guard<std::shared_timed_mutex> guard(m_guid2GuildMutex);
+            std::lock_guard<nonstd::shared_mutex> guard(m_guid2GuildMutex);
             m_guid2guild.erase(memberGuid);
         }
         Guild* GetPlayerGuild(uint32 lowguid)
         {
-            std::shared_lock<std::shared_timed_mutex> guard(m_guid2GuildMutex);
+            std::shared_lock<nonstd::shared_mutex> guard(m_guid2GuildMutex);
             std::map<uint32, uint32>::iterator it = m_guid2guild.find(lowguid);
             if (it != m_guid2guild.end())
                 return GetGuildById(it->second);
             return nullptr;
         }
 
-        void CreatePetition(uint32 id, Player* player, ObjectGuid const& charterGuid, std::string& name);
+        void CreatePetition(uint32 id, Player* player, ObjectGuid const& charterGuid, std::string const& name);
         void DeletePetition(Petition* petition);
         Petition* GetPetitionByCharterGuid(ObjectGuid const& charterGuid);
         Petition* GetPetitionById(uint32 id);
         Petition* GetPetitionByOwnerGuid(ObjectGuid const& ownerGuid);
         void DeletePetitionSignaturesByPlayer(ObjectGuid guid, uint32 exceptPetitionId = 0);
+        void DeletePetitionByOwner(ObjectGuid ownerGuid, uint32 exceptPetitionId = 0);
 
         void LoadGuilds();
         void LoadPetitions();
     private:
         void CleanUpPetitions();
-        mutable std::shared_timed_mutex m_guildMutex;
+        mutable nonstd::shared_mutex m_guildMutex;
         GuildMap m_GuildMap;
-        std::shared_timed_mutex m_guid2GuildMutex;
+        nonstd::shared_mutex m_guid2GuildMutex;
         std::map<uint32, uint32> m_guid2guild;
 
-        std::shared_timed_mutex m_petitionsMutex;
+        nonstd::shared_mutex m_petitionsMutex;
         PetitionMap m_petitionMap;
 };
 
@@ -89,7 +90,7 @@ class Petition
 {
 public:
     Petition() : m_id(0) {};
-    Petition(uint32 id, ObjectGuid charterGuid, ObjectGuid ownerGuid, std::string& name)
+    Petition(uint32 id, ObjectGuid charterGuid, ObjectGuid ownerGuid, std::string const& name)
         : m_id(id), m_charterGuid(charterGuid), m_ownerGuid(ownerGuid), m_name(name)
     {
     }
@@ -108,11 +109,9 @@ public:
     void SetTeam(Team team) { m_team = team; }
 
     uint8 GetSignatureCount() const { return static_cast<uint8>(m_signatures.size()); }
-    const PetitionSignatureList& GetSignatureList() { return m_signatures; }
+    const PetitionSignatureList& GetSignatureList() const { return m_signatures; }
 
-    void BuildSignatureData(WorldPacket& data);
-
-    bool Rename(std::string& newname);
+    bool Rename(std::string const& newname);
 
     PetitionSignature* GetSignatureForPlayerGuid(ObjectGuid const& player);
     PetitionSignature* GetSignatureForPlayer(Player* player);
@@ -121,7 +120,7 @@ public:
     bool AddNewSignature(Player* player);
     void DeleteSignatureByPlayer(ObjectGuid guid);
 
-    bool IsComplete() const { return m_signatures.size() == sWorld.getConfig(CONFIG_UINT32_MIN_PETITION_SIGNS); }
+    bool IsComplete() const { return m_signatures.size() >= sWorld.getConfig(CONFIG_UINT32_MIN_PETITION_SIGNS); }
 
 private:
     uint32 m_id;
@@ -146,7 +145,7 @@ public:
 
     void SaveToDB();
 
-    ObjectGuid const& GetSignatureGuid() { return m_playerGuid; }
+    ObjectGuid const& GetSignatureGuid() const { return m_playerGuid; }
     uint32 GetSignatureAccountId() const { return m_playerAccount; }
 
 private:

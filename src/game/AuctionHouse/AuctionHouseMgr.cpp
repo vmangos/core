@@ -397,7 +397,7 @@ void AuctionHouseMgr::LoadAuctionItems()
 
 void AuctionHouseMgr::LoadAuctions()
 {
-    std::unique_ptr<QueryResult> result = CharacterDatabase.Query("SELECT COUNT(*) FROM auction");
+    std::unique_ptr<QueryResult> result = CharacterDatabase.Query("SELECT `id`, `house_id`, `item_guid`, `item_id`, `seller_guid`, `buyout_price`, `expire_time`, `buyer_guid`, `last_bid`, `start_bid`, `deposit` FROM `auction`");
     if (!result)
     {
         BarGoLink bar(1);
@@ -407,33 +407,12 @@ void AuctionHouseMgr::LoadAuctions()
         return;
     }
 
-    Field* fields = result->Fetch();
-    uint32 AuctionCount = fields[0].GetUInt32();
-
-    if (!AuctionCount)
-    {
-        BarGoLink bar(1);
-        bar.step();
-        sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, "");
-        sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, ">> Loaded 0 auctions. DB table `auction` is empty.");
-        return;
-    }
-
-    result = CharacterDatabase.Query("SELECT `id`, `house_id`, `item_guid`, `item_id`, `seller_guid`, `buyout_price`, `expire_time`, `buyer_guid`, `last_bid`, `start_bid`, `deposit` FROM `auction`");
-    if (!result)
-    {
-        BarGoLink bar(1);
-        bar.step();
-        sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, "");
-        sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, ">> Loaded 0 auctions. DB table `auction` is empty.");
-        return;
-    }
-
-    BarGoLink bar(AuctionCount);
+    BarGoLink bar(result->GetRowCount());
+    uint32 count = 0;
 
     do
     {
-        fields = result->Fetch();
+        Field* fields = result->Fetch();
 
         bar.step();
 
@@ -489,12 +468,12 @@ void AuctionHouseMgr::LoadAuctions()
         }
 
         GetAuctionsMap(auction->auctionHouseEntry)->AddAuction(auction);
-
+        ++count;
     }
     while (result->NextRow());
 
     sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, "");
-    sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, ">> Loaded %u auctions", AuctionCount);
+    sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, ">> Loaded %u auctions", count);
 }
 
 void AuctionHouseMgr::AddAItem(Item* it)
@@ -697,23 +676,22 @@ void AuctionHouseObject::Update()
     }
 }
 
-void AuctionHouseObject::BuildListBidderItems(WorldPacket& data, Player* player, uint32 listfrom, uint32& count, uint32& totalcount)
+void AuctionHouseObject::BuildListBidderItems(WorldPackets::AuctionHouse::AuctionListResult& packet, Player* player, uint32 listfrom)
 {
     for (const auto& itr : AuctionsMap)
     {
         AuctionEntry* auctionEntry = itr.second;
         if (auctionEntry && auctionEntry->bidder == player->GetGUIDLow())
         {
-            ++totalcount;
+            ++packet.totalCount;
 
-            if (count < 50 && totalcount > listfrom)
-                if (itr.second->BuildAuctionInfo(data))
-                    ++count;
+            if (packet.auctions.size() < 50 && packet.totalCount > listfrom)
+                auctionEntry->BuildAuctionInfo(packet);
         }
     }
 }
 
-void AuctionHouseObject::BuildListOwnerItems(WorldPacket& data, Player* player, uint32 listfrom, uint32& count, uint32& totalcount)
+void AuctionHouseObject::BuildListOwnerItems(WorldPackets::AuctionHouse::AuctionListResult& packet, Player* player, uint32 listfrom)
 {
     auto bounds = AccountAuctionMap.equal_range(player->GetSession()->GetAccountId());
     for (auto itr = bounds.first; itr != bounds.second; ++itr)
@@ -721,24 +699,21 @@ void AuctionHouseObject::BuildListOwnerItems(WorldPacket& data, Player* player, 
         AuctionEntry* auctionEntry = itr->second;
         if (auctionEntry && auctionEntry->owner == player->GetGUIDLow())
         {
-            ++totalcount;
-            if (count < 50 && totalcount > listfrom)
-                if (auctionEntry->BuildAuctionInfo(data))
-                    ++count;
+            ++packet.totalCount;
+            if (packet.auctions.size() < 50 && packet.totalCount > listfrom)
+                auctionEntry->BuildAuctionInfo(packet);
         }
     }
 }
 
-void AuctionHouseObject::BuildListAuctionItems(WorldPacket& data, Player* player,
-        AuctionHouseClientQuery const& query,
-        uint32& count, uint32& totalcount)
+void AuctionHouseObject::BuildListAuctionItems(WorldPackets::AuctionHouse::AuctionListResult& packet, Player* player, AuctionHouseClientQuery const& query)
 {
     // Happening often, and easy to deal with
     if (query.auctionMainCategory == 0xffffffff && query.auctionSubCategory == 0xffffffff && query.auctionSlotID == 0xffffffff &&
         query.quality == 0xffffffff && query.levelmin == 0x00 && query.levelmax == 0x00 && query.usable == 0x00 && query.wsearchedname.empty())
     {
-        totalcount = OrderedAuctionMap.size();
-        if (query.listfrom < totalcount)
+        packet.totalCount = OrderedAuctionMap.size();
+        if (query.listfrom < packet.totalCount)
         {
             auto itr = OrderedAuctionMap.cbegin();
             std::advance(itr, query.listfrom);
@@ -747,8 +722,8 @@ void AuctionHouseObject::BuildListAuctionItems(WorldPacket& data, Player* player
                 if (!itr->second->IsAvailableFor(player))
                     continue;
 
-                itr->second->BuildAuctionInfo(data);
-                if ((++count) >= 50)
+                itr->second->BuildAuctionInfo(packet);
+                if (packet.auctions.size() >= 50)
                     break;
             }
         }
@@ -785,7 +760,10 @@ void AuctionHouseObject::BuildListAuctionItems(WorldPacket& data, Player* player
             if (query.quality != 0xffffffff && proto->Quality < query.quality)
                 continue;
 
-            if (query.levelmin != 0x00 && (proto->RequiredLevel < query.levelmin || (query.levelmax != 0x00 && proto->RequiredLevel > query.levelmax)))
+            if (query.levelmin != 0x00 && proto->RequiredLevel < query.levelmin)
+                continue;
+
+            if (query.levelmax != 0x00 && proto->RequiredLevel > query.levelmax)
                 continue;
 
             if (query.usable != 0x00 && player->CanUseItem(item) != EQUIP_ERR_OK)
@@ -817,49 +795,40 @@ void AuctionHouseObject::BuildListAuctionItems(WorldPacket& data, Player* player
                     continue;
             }
 
-            if (count < 50 && totalcount >= query.listfrom)
-            {
-                ++count;
-                auctionEntry->BuildAuctionInfo(data);
-            }
+            if (packet.auctions.size() < 50 && packet.totalCount >= query.listfrom)
+                auctionEntry->BuildAuctionInfo(packet);
         }
 
-        ++totalcount;
+        ++packet.totalCount;
     }
 }
 
-// this function inserts to WorldPacket auction's data
-bool AuctionEntry::BuildAuctionInfo(WorldPacket& data) const
+// this function adds the data of this auction to the packet
+void AuctionEntry::BuildAuctionInfo(WorldPackets::AuctionHouse::AuctionListResult& packet) const
 {
     Item *pItem = sAuctionMgr.GetAItem(itemGuidLow);
     if (!pItem)
     {
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "auction to item, that doesn't exist !!!!");
-        return false;
+        return;
     }
-    data << uint32(Id);
-    data << uint32(pItem->GetEntry());
 
-    // [-ZERO] no other infos about enchantment in 1.12 [?]
-    //for (uint8 i = 0; i < MAX_INSPECTED_ENCHANTMENT_SLOT; ++i)
-    //{
-    data << uint32(pItem->GetEnchantmentId(EnchantmentSlot(PERM_ENCHANTMENT_SLOT)));
-    //    data << uint32(pItem->GetEnchantmentDuration(EnchantmentSlot(i)));
-    //    data << uint32(pItem->GetEnchantmentCharges(EnchantmentSlot(i)));
-    //}
-
-    data << uint32(pItem->GetItemRandomPropertyId());       // random item property id
-    data << uint32(pItem->GetItemSuffixFactor());           // SuffixFactor
-    data << uint32(pItem->GetCount());                      // item->count
-    data << uint32(pItem->GetSpellCharges());               // item->charge FFFFFFF
-    data << ObjectGuid(HIGHGUID_PLAYER, owner);             // Auction->owner
-    data << uint32(startbid);                               // Auction->startbid (not sure if useful)
-    data << uint32(bid ? GetAuctionOutBid() : 0);           // minimal outbid
-    data << uint32(buyout);                                 // auction->buyout
-    data << uint32((expireTime - time(nullptr))*IN_MILLISECONDS); // time left
-    data << ObjectGuid(HIGHGUID_PLAYER, bidder);            // auction->bidder current
-    data << uint32(bid);                                    // current bid
-    return true;
+    WorldPackets::AuctionHouse::AuctionListEntry entry;
+    entry.auctionId = Id;
+    entry.itemId = pItem->GetEntry();
+    entry.enchantmentId = pItem->GetEnchantmentId(EnchantmentSlot(PERM_ENCHANTMENT_SLOT));
+    entry.randomPropertyId = pItem->GetItemRandomPropertyId();
+    entry.suffixFactor = pItem->GetItemSuffixFactor();
+    entry.stackCount = pItem->GetCount();
+    entry.spellCharges = pItem->GetSpellCharges();
+    entry.ownerGuid = ObjectGuid(HIGHGUID_PLAYER, owner);
+    entry.startBid = startbid;
+    entry.outBid = bid ? GetAuctionOutBid() : 0;
+    entry.buyout = buyout;
+    entry.timeLeftMs = uint32(std::min<int64>(std::max<int64>(0, int64(expireTime - time(nullptr)) * IN_MILLISECONDS), INT32_MAX));
+    entry.bidderGuid = ObjectGuid(HIGHGUID_PLAYER, bidder);
+    entry.currentBid = bid;
+    packet.auctions.push_back(entry);
 }
 
 uint32 AuctionEntry::GetAuctionCut() const
@@ -867,10 +836,23 @@ uint32 AuctionEntry::GetAuctionCut() const
     return uint32(auctionHouseEntry->cutPercent * bid * sWorld.getConfig(CONFIG_FLOAT_RATE_AUCTION_CUT) / 100.0f);
 }
 
-// The sum of outbid is (1% from current bid)*5, if bid is very small, it is 1c
+/// the minimal outbid is 0 without a bid, else 5% of the bid rounded down to a multiple of 5 below 100 and to two significant digits above, and at least 1c
 uint32 AuctionEntry::GetAuctionOutBid() const
 {
-    uint32 outbid = (bid / 100) * 5;
+    if (!bid)
+        return 0;
+
+    uint32 outbid = bid / 20;
+    if (outbid < 100)
+        outbid -= outbid % 5;
+    else
+    {
+        uint32 unit = 1;
+        while (outbid / unit >= 100)
+            unit *= 10;
+        outbid -= outbid % unit;
+    }
+
     if (!outbid)
         outbid = 1;
     return outbid;

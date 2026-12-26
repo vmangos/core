@@ -267,7 +267,7 @@ enum Language
     LANG_GNOMISH        = 13,
     LANG_TROLL          = 14,
     LANG_GUTTERSPEAK    = 33,
-    LANG_ADDON          = 0xFFFFFFFF                        // used by addons, in 2.4.0 not exit, replaced by messagetype?
+    LANG_ADDON          = 0xFFFFFFFF                        // used by addons, a received line with it fires CHAT_MSG_ADDON and shows nothing
 };
 
 #define LANGUAGES_COUNT   15
@@ -297,7 +297,7 @@ enum DamageEffectType
     DOT                     = 2,
     HEAL                    = 3,
     NODAMAGE                = 4,                            // used also in case when damage applied to health but not applied to spell channelInterruptFlags/etc
-    SELF_DAMAGE             = 5,
+    SELF_DAMAGE             = 5,                            // used for environmental damage
 };
 
 enum TextEmotes
@@ -1326,11 +1326,6 @@ enum PetDiet
 
 #define CHAIN_SPELL_JUMP_RADIUS 10
 
-// Max values for Guild
-#define GUILD_EVENTLOG_MAX_RECORDS  100
-#define GUILD_RANKS_MIN_COUNT       5
-#define GUILD_RANKS_MAX_COUNT       10
-
 enum AiReaction
 {
     AI_REACTION_ALERT    = 0,                               // pre-aggro (used in client packet handler)
@@ -1388,29 +1383,6 @@ enum DiminishingLevels
     DIMINISHING_LEVEL_2             = 1,         // Reduces stun time by 50%
     DIMINISHING_LEVEL_3             = 2,         // Reduces stun time by 75%
     DIMINISHING_LEVEL_IMMUNE        = 3          // The target is immune to the DiminishingGroup
-};
-
-enum SummonType
-{
-    SUMMON_TYPE_CRITTER     = 41,
-    SUMMON_TYPE_GUARDIAN    = 61,
-    SUMMON_TYPE_TOTEM_SLOT1 = 63,
-    SUMMON_TYPE_WILD        = 64,
-    SUMMON_TYPE_POSESSED    = 65,
-    SUMMON_TYPE_DEMON       = 66,
-    SUMMON_TYPE_SUMMON      = 67,
-    SUMMON_TYPE_TOTEM_SLOT2 = 81,
-    SUMMON_TYPE_TOTEM_SLOT3 = 82,
-    SUMMON_TYPE_TOTEM_SLOT4 = 83,
-    SUMMON_TYPE_TOTEM       = 121,
-    SUMMON_TYPE_UNKNOWN3    = 181,
-    SUMMON_TYPE_UNKNOWN4    = 187,
-    SUMMON_TYPE_UNKNOWN1    = 247,
-    SUMMON_TYPE_CRITTER2    = 407,
-    SUMMON_TYPE_CRITTER3    = 307,
-    SUMMON_TYPE_UNKNOWN5    = 409,
-    SUMMON_TYPE_UNKNOWN2    = 427,
-    SUMMON_TYPE_POSESSED2   = 428
 };
 
 enum InstanceResetMethod
@@ -1586,6 +1558,11 @@ enum ResponseCodes
     CHAR_NAME_SUCCESS,
 };
 
+#define MAX_PLAYER_NAME          12                         // max allowed by client name length
+#define MAX_INTERNAL_PLAYER_NAME 15                         // max server internal player name length ( > MAX_PLAYER_NAME for support declined names )
+#define MAX_PET_NAME             12                         // max allowed by client name length
+#define MAX_CHARTER_NAME         24                         // max allowed by client name length
+
 // Ban function modes
 enum BanMode
 {
@@ -1624,7 +1601,7 @@ enum Maps
     MAP_BLACKFATHOM_DEEPS   = 48,
     MAP_ULDAMAN             = 70,
     MAP_GNOMEREGAN          = 90,
-    MAP_SUNKEN_TEMLE        = 109,
+    MAP_SUNKEN_TEMPLE       = 109,
     MAP_RAZORFEN_DOWNS      = 129,
     MAP_EMERALD_DREAM       = 169,
     MAP_SCARLET_MONASTERY   = 189,
@@ -1682,9 +1659,6 @@ inline uint32 GetBattleGrounMapIdByTypeId(BattleGroundTypeId bgTypeId)
         case BATTLEGROUND_AB:   return MAP_ARATHI_BASIN;
         default:                return 0;   //none
     }
-
-    // impossible, just make compiler happy
-    return 0;
 }
 
 enum MailResponseType
@@ -1797,6 +1771,8 @@ enum TicketType
 // Used for some dynamic scaling systems, depending on total population
 #define BLIZZLIKE_REALM_POPULATION 2500
 
+struct WorldLocation;
+
 struct Position
 {
     Position() = default;
@@ -1810,24 +1786,27 @@ struct Position
     {
         return !x && !y && !z && !o;
     }
+
+    WorldLocation WithMapId(uint32 mapId) const;
 };
 
-struct WorldLocation
+struct WorldLocation : public Position
 {
-    uint16 mapId = 0;
-    float x = 0.0f;
-    float y = 0.0f;
-    float z = 0.0f;
-    float o = 0.0f;
-    explicit WorldLocation(uint16 _mapid = 0, float _x = 0, float _y = 0, float _z = 0, float _o = 0)
-        : mapId(_mapid), x(_x), y(_y), z(_z), o(_o) {}
+    uint32 mapId = 0;
+    explicit WorldLocation(uint32 _mapid = 0, float _x = 0, float _y = 0, float _z = 0, float _o = 0)
+        : Position(_x, _y, _z, _o), mapId(_mapid) {}
     WorldLocation(WorldLocation const& loc)
-        : mapId(loc.mapId), x(loc.x), y(loc.y), z(loc.z), o(loc.o) {}
+        : Position(loc.x, loc.y, loc.z, loc.o), mapId(loc.mapId) {}
 
     bool IsEmpty() const
     {
-        return !mapId && !x && !y && !z && !o;
+        return !mapId && Position::IsEmpty();
     }
 };
+
+inline WorldLocation Position::WithMapId(uint32 mapId) const
+{
+    return WorldLocation(mapId, x, y, z, o);
+}
 
 #endif
