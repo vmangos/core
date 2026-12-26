@@ -161,12 +161,11 @@ void WorldPackets::Item::ItemNameQueryResponse::AppendBodyTo(ByteBuffer& buffer)
 
 size_t WorldPackets::Item::ReadItemOk::EstimateFinalSize() const
 {
-    return sizeof(itemGuid) * 2;
+    return sizeof(itemGuid);
 }
 
 void WorldPackets::Item::ReadItemOk::AppendBodyTo(ByteBuffer& buffer) const
 {
-    buffer << itemGuid;
     buffer << itemGuid;
 }
 

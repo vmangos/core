@@ -252,7 +252,7 @@ namespace WorldPackets { namespace Item
     public:
         ObjectGuid itemGuid;
         uint8 reason = 0; // 0 opens the text anyway, 1 opens it after a delay in ms that follows, 2 does not open it
-        int32 delay = 0;
+        int32 delay = 0; // translation progress duration
 
         explicit ReadItemFailed() : ServerPacket(SMSG_READ_ITEM_FAILED) {}
         size_t EstimateFinalSize() const override;
