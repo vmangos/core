@@ -97,9 +97,8 @@ AuctionHouseObject * AuctionHouseMgr::GetAuctionsMap(AuctionHouseEntry const* ho
 
 uint32 AuctionHouseMgr::GetAuctionDeposit(AuctionHouseEntry const* entry, uint32 time, Item *pItem)
 {
-    float deposit = float(pItem->GetProto()->SellPrice * pItem->GetCount() * (time / MIN_AUCTION_TIME));
-
-    deposit = deposit * entry->depositPercent / 100.0f;
+    // Same order as in the client: rounded down for the shortest time first, then multiplied, else more is taken than shown
+    float deposit = float(uint64(pItem->GetProto()->SellPrice) * pItem->GetCount() * entry->depositPercent / 100 * (time / MIN_AUCTION_TIME));
 
     float min_deposit = float(sWorld.getConfig(CONFIG_UINT32_AUCTION_DEPOSIT_MIN));
 

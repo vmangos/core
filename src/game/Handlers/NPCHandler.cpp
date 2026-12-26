@@ -995,7 +995,7 @@ void WorldSession::HandleRepairItemOpcode(WorldPackets::Npc::RepairItem const& p
     GetPlayer()->RemoveAurasWithInterruptFlags(AURA_INTERRUPT_INTERACTING_CANCELS);
 
     // reputation discount
-    float discountMod = _player->GetReputationPriceDiscount(unit);
+    float discountMod = _player->GetReputationPriceDiscount(unit, true);
 
     if (packet.itemGuid)
     {

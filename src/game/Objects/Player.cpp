@@ -4930,9 +4930,10 @@ uint32 Player::DurabilityRepair(uint16 pos, bool cost, float discountMod)
             }
 
             uint32 dmultiplier = dcost->multiplier[ItemSubClassToDurabilityMultiplierId(ditemProto->Class, ditemProto->SubClass)];
-            uint32 costs = uint32(LostDurability * dmultiplier * dQualitymodEntry->quality_mod);
+            uint32 costs = uint32(LostDurability * dmultiplier * dQualitymodEntry->quality_mod + 0.5f);
 
-            costs = uint32(costs * discountMod + 0.5f);
+            // client rounds a half to the even number after the discount
+            costs = uint32(std::lrint(costs * discountMod));
 
             if (costs == 0)                                 //fix for ITEM_QUALITY_ARTIFACT
                 costs = 1;
@@ -19546,7 +19547,8 @@ BattleGroundBracketId Player::GetBattleGroundBracketIdFromLevel(BattleGroundType
     return BattleGroundBracketId(bracket_id);
 }
 
-float Player::GetReputationPriceDiscount(Creature const* pCreature, bool taxi) const
+// clientPrice: the client calculates the shown price itself (flights and repairs), so its rule has to be used
+float Player::GetReputationPriceDiscount(Creature const* pCreature, bool clientPrice) const
 {
     uint32 factionId = pCreature->GetFactionId();
     if (!factionId)
@@ -19556,6 +19558,19 @@ float Player::GetReputationPriceDiscount(Creature const* pCreature, bool taxi) c
     ReputationRank rank = GetReputationRank(factionId);
     if (rank >= REP_HONORED)
         mod -= 0.1f;
+
+    if (clientPrice)
+    {
+        if (pCreature->IsPvP())
+        {
+            int8 const honorRank = m_honorMgr.GetRank().visualRank;
+            if (honorRank >= 2)
+                mod -= 0.05f;
+            if (honorRank >= 4)
+                mod -= 0.05f;
+        }
+        return mod;
+    }
 
     switch (factionId)
     {
@@ -19573,15 +19588,8 @@ float Player::GetReputationPriceDiscount(Creature const* pCreature, bool taxi) c
         case 729: // Frostwolf Clan
         {
             // honor rank >= 3
-            if (!taxi && m_honorMgr.GetRank().visualRank >= 3)
+            if (m_honorMgr.GetRank().visualRank >= 3)
                 mod -= 0.1f;
-
-            if (taxi && m_honorMgr.GetRank().visualRank >= 2)
-            {
-                mod -= 0.05f;
-                if (m_honorMgr.GetRank().visualRank >= 4)
-                    mod -= 0.05f;
-            }
             break;
         }
     }

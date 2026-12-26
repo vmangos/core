@@ -1016,7 +1016,7 @@ class Player final: public Unit
         bool BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, uint8 bag, uint8 slot);
         void OnReceivedItem(Item const* item);
 
-        float GetReputationPriceDiscount(Creature const* pCreature, bool taxi = false) const;
+        float GetReputationPriceDiscount(Creature const* pCreature, bool clientPrice = false) const;
 
         Player* GetTrader() const;
         TradeData* GetTradeData() const { return m_trade; }
