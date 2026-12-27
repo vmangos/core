@@ -28,6 +28,7 @@
 #include "SpellDefines.h"
 #include "SpellAuraDefines.h"
 
+class Item;
 class Spell;
 class Unit;
 class WorldObject;
@@ -1253,6 +1254,8 @@ class SpellEntry
         float CalculateCustomCoefficient(WorldObject const* caster, DamageEffectType const damageType, float coeff, Spell* spell, bool donePart) const;
         SpellCastResult GetErrorAtShapeshiftedCast(uint32 form) const;
         bool IsTargetInRange(WorldObject const* pCaster, WorldObject const* pTarget) const; // to be used in scripts for simple pre-cast range checks
+        uint32 GetFirstMissingReagent(Player const* pCaster, Item const* pCastItem = nullptr) const;
+        uint32 GetFirstMissingTotem(Player const* pCaster) const;
         uint32 GetMechanic() const { return Mechanic; }
         uint32 GetManaCost() const { return manaCost; }
         uint32 GetSpellFamilyName() const { return SpellFamilyName; }

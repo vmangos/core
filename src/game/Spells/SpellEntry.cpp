@@ -1105,6 +1105,53 @@ bool SpellEntry::IsTargetInRange(WorldObject const* pCaster, WorldObject const* 
     return dist < max_range && dist >= min_range;
 }
 
+uint32 SpellEntry::GetFirstMissingReagent(Player const* pCaster, Item const* pCastItem) const
+{
+    for (uint32 i = 0; i < MAX_SPELL_REAGENTS; ++i)
+    {
+        if (Reagent[i] <= 0)
+            continue;
+
+        uint32 itemid = Reagent[i];
+        uint32 itemcount = ReagentCount[i];
+
+        // if CastItem is also spell reagent
+        if (pCastItem && pCastItem->GetEntry() == itemid)
+        {
+            ItemPrototype const* proto = pCastItem->GetProto();
+            if (!proto)
+                return itemid;
+
+            for (int s = 0; s < MAX_ITEM_PROTO_SPELLS; ++s)
+            {
+                // CastItem will be used up and does not count as reagent
+                int32 charges = pCastItem->GetSpellCharges(s);
+                if (proto->Spells[s].SpellCharges < 0 && abs(charges) < 2 && itemcount > 1)
+                {
+                    ++itemcount;
+                    break;
+                }
+            }
+        }
+
+        if (!pCaster->HasItemCount(itemid, itemcount))
+            return itemid;
+    }
+
+    return 0;
+}
+
+uint32 SpellEntry::GetFirstMissingTotem(Player const* pCaster) const
+{
+    for (uint32 totem : Totem)
+    {
+        if (totem && !pCaster->HasItemCount(totem, 1))
+            return totem;
+    }
+
+    return 0;
+}
+
 bool SpellEntry::HasAuraOrTriggersAnotherSpellWithAura(AuraType aura) const
 {
     for (uint8 i = 0; i < MAX_EFFECT_INDEX; ++i)
