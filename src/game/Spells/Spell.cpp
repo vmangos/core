@@ -7227,7 +7227,9 @@ SpellCastResult Spell::CheckItems()
         else if (m_attackType == OFF_ATTACK)
             ignore = pPlayer->GetWeaponForAttack(BASE_ATTACK);
 
-        if (!pPlayer->HasItemFitToSpellReqirements(m_spellInfo, ignore))
+        if (!pPlayer->HasItemFitToSpellReqirements(m_spellInfo, ignore) ||
+            m_spellInfo->HasAttribute(SPELL_ATTR_EX3_REQUIRES_MAIN_HAND_WEAPON) &&
+            pPlayer->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISARMED))
         {
             if (m_IsTriggeredSpell)
                 return SPELL_FAILED_DONT_REPORT;
@@ -7243,7 +7245,6 @@ SpellCastResult Spell::CheckItems()
 #endif
 
             return SPELL_FAILED_EQUIPPED_ITEM_CLASS;
-
         }
     }
 
