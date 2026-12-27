@@ -1045,6 +1045,14 @@ bool WorldSession::VerifyMovementInfo(MovementInfo const& movementInfo) const
             return false;
     }
 
+    // Observers calculate the position of the mover from these
+    if (!std::isfinite(movementInfo.s_pitch) || !std::isfinite(movementInfo.splineElevation) ||
+        !std::isfinite(movementInfo.jump.zspeed) || !std::isfinite(movementInfo.jump.xyspeed) ||
+        !std::isfinite(movementInfo.jump.cosAngle) || !std::isfinite(movementInfo.jump.sinAngle))
+    {
+        return false;
+    }
+
     return true;
 }
 

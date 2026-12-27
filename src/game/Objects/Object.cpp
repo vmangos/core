@@ -185,6 +185,10 @@ void MovementInfo::CorrectData()
     REMOVE_VIOLATING_FLAGS(HasMovementFlag(MOVEFLAG_FORWARD) && HasMovementFlag(MOVEFLAG_BACKWARD),
                            MOVEFLAG_FORWARD | MOVEFLAG_BACKWARD);
 
+    // Only the server starts splines, clients never send this flag. With it create blocks announce spline data
+    // that may not be there, and the receiving client reads whatever follows, without a check of the point count.
+    RemoveMovementFlag(MOVEFLAG_SPLINE_ENABLED);
+
 #undef REMOVE_VIOLATING_FLAGS
 }
 
