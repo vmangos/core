@@ -140,6 +140,7 @@ void PlayerMenu::ClearMenus()
 {
     mGossipMenu.ClearMenu();
     mQuestMenu.ClearMenu();
+    m_gossipSourceGuid.Clear();
 }
 
 uint32 PlayerMenu::GossipOptionSender(unsigned int Selection)
@@ -202,11 +203,13 @@ void PlayerMenu::SendGossipMenu(uint32 textId, ObjectGuid objectGuid)
     }
 
     GetMenuSession()->SendPacket(std::move(packet));
+    m_gossipSourceGuid = objectGuid;
     //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: Sent SMSG_GOSSIP_MESSAGE NPCGuid=%u",GUID_LOPART(npcGUID));
 }
 
 void PlayerMenu::CloseGossip()
 {
+    m_gossipSourceGuid.Clear();
     GetMenuSession()->SendPacket(std::make_unique<WorldPackets::Npc::GossipComplete>());
 
     //sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: Sent SMSG_GOSSIP_COMPLETE");

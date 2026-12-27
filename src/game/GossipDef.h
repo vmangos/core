@@ -281,6 +281,7 @@ class PlayerMenu
     private:
         GossipMenu mGossipMenu;
         QuestMenu  mQuestMenu;
+        ObjectGuid m_gossipSourceGuid;
 
     public:
         explicit PlayerMenu(WorldSession* Session);
@@ -300,6 +301,9 @@ class PlayerMenu
 
         void SendGossipMenu(uint32 titleTextId, ObjectGuid objectGuid);
         void CloseGossip();
+        // The object the open gossip menu was sent for, empty once it is cleared or closed.
+        // Its options may only be selected on that object.
+        ObjectGuid GetGossipSourceGuid() const { return m_gossipSourceGuid; }
         void SendPointOfInterest(float X, float Y, uint32 Icon, uint32 Flags, uint32 Data, char const*  locName);
         void SendPointOfInterest(uint32 poi_id);
 

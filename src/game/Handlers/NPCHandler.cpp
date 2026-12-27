@@ -355,6 +355,14 @@ void WorldSession::HandleGossipHelloOpcode(WorldPackets::Npc::GossipHello const&
 
 void WorldSession::HandleGossipSelectOptionOpcode(WorldPackets::Npc::GossipSelectOption const& packet)
 {
+    // The menu keeps no record of who offered it otherwise: a client could select an option of one
+    // object's menu on another object, whose script then runs an action it never offered
+    if (packet.guid != _player->PlayerTalkClass->GetGossipSourceGuid() ||
+        packet.gossipListId >= _player->PlayerTalkClass->GetGossipMenu().MenuItemCount())
+    {
+        return;
+    }
+
     bool const isCoded = _player->PlayerTalkClass->GossipOptionCoded(packet.gossipListId);
     if (isCoded && packet.code.empty())
         return;  // coded option requires a code from the client
