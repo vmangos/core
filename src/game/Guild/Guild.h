@@ -41,6 +41,16 @@ enum
     GUILD_ROSTER_MAX_LENGTH     = 0x8000 - 4, // max packet size accepted by client - packet header size
 };
 
+// Number of designs the client has, it refuses others in its own tabard window
+enum GuildEmblemLimits
+{
+    GUILD_EMBLEM_STYLES         = 170,
+    GUILD_EMBLEM_COLORS         = 17,
+    GUILD_BORDER_STYLES         = 6,
+    GUILD_BORDER_COLORS         = 17,
+    GUILD_BACKGROUND_COLORS     = 51,
+};
+
 enum GuildDefaultRanks
 {
     //these ranks can be modified, but they cannot be deleted
