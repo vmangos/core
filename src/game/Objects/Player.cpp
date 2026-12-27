@@ -14014,8 +14014,9 @@ void Player::ItemRemovedQuestCheck(uint32 entry, uint32 count)
                 uint32 curItemCount = q_status.m_itemcount[j];
 
                 // With non-quest items, you can have more than the required by the quest.
+                // The bank counts as in AdjustQuestReqItemCount, moving items between bank and bags changes no counter.
                 if (curItemCount >= reqItemCount)
-                    curItemCount = GetItemCount(entry, false);
+                    curItemCount = GetItemCount(entry, true);
 
                 uint16 newItemCount = (count > curItemCount) ? 0 : curItemCount - count;
                 newItemCount = std::min<uint16>(newItemCount, reqItemCount);

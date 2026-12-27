@@ -467,8 +467,9 @@ void WorldSession::HandleSellItemOpcode(WorldPackets::Item::SellItem const& pack
             return;
         }
 
-        pItem->SetCount(pItem->GetCount() - actualCount);
+        // before the stack is lowered: the quest check recounts the items and removes the sold ones itself
         _player->ItemRemovedQuestCheck(pItem->GetEntry(), actualCount);
+        pItem->SetCount(pItem->GetCount() - actualCount);
         if (_player->IsInWorld())
             pItem->SendCreateUpdateToPlayer(_player);
         pItem->SetState(ITEM_CHANGED, _player);
