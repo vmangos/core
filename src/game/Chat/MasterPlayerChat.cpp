@@ -72,22 +72,6 @@ void MasterPlayer::Whisper(char const* text, uint32 language, MasterPlayer* rece
         AddAllowedWhisperer(receiver->GetObjectGuid());
 }
 
-void MasterPlayer::ToggleDND()
-{
-    if (m_chatTag == 2)
-        m_chatTag = 0;
-    else
-        m_chatTag = 2;
-}
-
-void MasterPlayer::ToggleAFK()
-{
-    if (m_chatTag == 1)
-        m_chatTag = 0;
-    else
-        m_chatTag = 1;
-}
-
 void MasterPlayer::JoinedChannel(Channel *c)
 {
     m_channels.push_back(c);

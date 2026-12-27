@@ -1717,6 +1717,9 @@ bool Player::ToggleAFK()
 
     bool state = IsAFK();
 
+    if (MasterPlayer* masterPlr = GetSession()->GetMasterPlayer())
+        masterPlr->SetChatTag(GetChatTag());
+
     // afk player not allowed in battleground
     if (state && InBattleGround())
         LeaveBattleground();
@@ -1730,6 +1733,9 @@ bool Player::ToggleDND()
 
     if (GetGroup())
         SetGroupUpdateFlag(GROUP_UPDATE_FLAG_STATUS);
+
+    if (MasterPlayer* masterPlr = GetSession()->GetMasterPlayer())
+        masterPlr->SetChatTag(GetChatTag());
 
     return HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_DND);
 }
