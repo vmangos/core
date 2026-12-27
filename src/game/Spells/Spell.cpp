@@ -7102,25 +7102,27 @@ bool Spell::IgnoreItemRequirements() const
 
 SpellCastResult Spell::CheckItems()
 {
-    // Check creature casts again here, even though they are checked in CreatureAI
-    // Need to do this for some melee attacks which are channeled, and then triggered
-    // eg. 13736
-    if (Creature* creature = m_caster->ToCreature())
-    {
-        // If the unit is disarmed and the skill requires a weapon, it cannot be cast
-        if (creature->HasWeapon() && !creature->CanUseEquippedWeapon(BASE_ATTACK))
-        {
-            for (uint32 i : m_spellInfo->Effect)
-            {
-                if (i == SPELL_EFFECT_WEAPON_DAMAGE || i == SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL)
-                    return SPELL_FAILED_EQUIPPED_ITEM;
-            }
-        }
-    }
-
     Player* pCaster = m_caster->ToPlayer();
     if (!pCaster)
+    {
+        // Check creature casts again here, even though they are checked in CreatureAI
+        // Need to do this for some melee attacks which are channeled, and then triggered
+        // eg. 13736
+        if (Creature* creature = m_caster->ToCreature())
+        {
+            // If the unit is disarmed and the skill requires a weapon, it cannot be cast
+            if (creature->HasWeapon() && !creature->CanUseEquippedWeapon(BASE_ATTACK))
+            {
+                for (uint32 i : m_spellInfo->Effect)
+                {
+                    if (i == SPELL_EFFECT_WEAPON_DAMAGE || i == SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL)
+                        return SPELL_FAILED_EQUIPPED_ITEM;
+                }
+            }
+        }
+
         return SPELL_CAST_OK;
+    }
 
     // cast item checks
     if (m_CastItem)
