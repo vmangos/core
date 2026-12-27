@@ -1449,7 +1449,7 @@ void Group::UpdatePlayerOnlineStatus(Player* player, bool online /*= true*/)
     }
     else
     {
-        player->SetGroupUpdateFlag(GROUP_UPDATE_FLAG_STATUS);
+        player->SetGroupUpdateFlag(GROUP_UPDATE_FLAG_STATUS | GROUP_UPDATE_FLAG_OFFLINE);
         if (IsLeader(guid))
             m_leaderLastOnline = time(nullptr);
     }
