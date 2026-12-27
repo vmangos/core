@@ -31,6 +31,7 @@
 class Item;
 class Spell;
 class Unit;
+class Player;
 class WorldObject;
 class SpellEntry;
 class SpellCaster;
