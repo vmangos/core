@@ -161,6 +161,12 @@ void WorldSession::HandleOpenItemOpcode(WorldPackets::Spell::OpenItem const& pac
         return;
     }
 
+    if (_player->GetLevel() < proto->RequiredLevel)
+    {
+        _player->SendEquipError(EQUIP_ERR_CANT_EQUIP_LEVEL_I, pItem, nullptr);
+        return;
+    }
+
     // locked item
     uint32 lockId = proto->LockID;
     if (lockId && !pItem->HasFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_UNLOCKED))
