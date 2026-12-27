@@ -42,6 +42,13 @@ void WorldSession::HandleUseItemOpcode(WorldPackets::Spell::UseItem const& packe
         return;
     }
 
+    // prevent using items in bank slots, GetItemByPos reaches them
+    if (_player->IsBankPos(pItem->GetPos()))
+    {
+        _player->SendEquipError(EQUIP_ERR_ITEM_NOT_FOUND, pItem, nullptr);
+        return;
+    }
+
     ItemPrototype const* proto = pItem->GetProto();
     if (!proto)
     {
@@ -144,6 +151,13 @@ void WorldSession::HandleOpenItemOpcode(WorldPackets::Spell::OpenItem const& pac
 
     ItemPrototype const* proto = pItem->GetProto();
     if (!proto)
+    {
+        _player->SendEquipError(EQUIP_ERR_ITEM_NOT_FOUND, pItem, nullptr);
+        return;
+    }
+
+    // prevent opening items in bank slots, GetItemByPos reaches them
+    if (_player->IsBankPos(pItem->GetPos()))
     {
         _player->SendEquipError(EQUIP_ERR_ITEM_NOT_FOUND, pItem, nullptr);
         return;
