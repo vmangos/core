@@ -554,10 +554,10 @@ class WorldSession
         void HandleStandStateChangeOpcode(WorldPackets::Misc::StandStateChange const& packet);
         void HandleEmoteOpcode(WorldPackets::Misc::Emote const& packet);
         void HandleFriendListOpcode(NullClientPacket const& packet);
-        void HandleAddFriendOpcode(WorldPackets::Misc::AddFriend const& packet);
-        void HandleDelFriendOpcode(WorldPackets::Misc::DelFriend const& packet);
-        void HandleAddIgnoreOpcode(WorldPackets::Misc::AddIgnore const& packet);
-        void HandleDelIgnoreOpcode(WorldPackets::Misc::DelIgnore const& packet);
+        void HandleAddFriendOpcode(WorldPackets::Social::AddFriend const& packet);
+        void HandleDelFriendOpcode(WorldPackets::Social::DelFriend const& packet);
+        void HandleAddIgnoreOpcode(WorldPackets::Social::AddIgnore const& packet);
+        void HandleDelIgnoreOpcode(WorldPackets::Social::DelIgnore const& packet);
         void HandleBugOpcode(WorldPackets::Misc::Bug const& packet);
         void HandleSetAmmoOpcode(WorldPackets::Item::SetAmmo const& packet);
         void HandleItemNameQueryOpcode(WorldPackets::Query::ItemNameQuery const& packet);

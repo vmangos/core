@@ -1,5 +1,25 @@
 #include "SocialPackets.h"
 
+void WorldPackets::Social::AddFriend::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> friendName;
+}
+
+void WorldPackets::Social::DelFriend::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> friendGuid;
+}
+
+void WorldPackets::Social::AddIgnore::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> ignoreName;
+}
+
+void WorldPackets::Social::DelIgnore::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> ignoreGuid;
+}
+
 size_t WorldPackets::Social::FriendList::EstimateFinalSize() const
 {
     // Assumes every friend is online, the area/level/class fields may not be sent.

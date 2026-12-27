@@ -122,6 +122,7 @@ set (game_SRCS
     Handlers/QueryHandler.cpp
     Handlers/QuestHandler.cpp
     Handlers/SkillHandler.cpp
+    Handlers/SocialHandler.cpp
     Handlers/SpellHandler.cpp
     Handlers/TaxiHandler.cpp
     Handlers/TradeHandler.cpp
