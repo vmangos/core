@@ -5963,7 +5963,7 @@ bool Player::SetPosition(float x, float y, float z, float orientation, bool tele
                     SetGroupUpdateFlag(GROUP_UPDATE_FLAG_POSITION);
 
                 if (Player* pTrader = GetTrader())
-                    if (!IsWithinDistInMap(pTrader, INTERACTION_DISTANCE))
+                    if (!IsWithinDistInMap(pTrader, TRADE_DISTANCE, true, SizeFactor::None))
                         TradeCancel(true, TRADE_STATUS_TRADE_CANCELED);   // will close both side trade windows
 
                 if (uint32 const timerMax = sWorld.getConfig(CONFIG_UINT32_RELOCATION_VMAP_CHECK_TIMER))
