@@ -1,5 +1,7 @@
 #include "GuildPackets.h"
 
+#include "Util.h"
+
 void WorldPackets::Guild::GuildCreate::ReadFromWorldPacket(WorldPacket& recv_data)
 {
     recv_data >> desiredGuildName;
@@ -201,8 +203,11 @@ void WorldPackets::Guild::GuildEvent::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << event;
     buffer << static_cast<uint8>(params.size());
-    for (auto const& str : params)
+    for (std::string str : params)
+    {
+        utf8truncateBytes(str, 255);                        // client reads into 256 bytes, a longer text is shown empty
         buffer << str;
+    }
     if (!affectedPlayerGuid.IsEmpty())
         buffer << affectedPlayerGuid;
 }

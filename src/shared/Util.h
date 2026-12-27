@@ -103,6 +103,9 @@ bool WStrToUtf8(std::wstring& wstr, std::string& utf8str);
 // returns nullopt if invalid utf8
 nonstd::optional<size_t> utf8length(std::string const& utf8str);
 
+// Shortens the string to maxBytes at most, never in the middle of a character
+void utf8truncateBytes(std::string& utf8str, size_t maxBytes);
+
 inline bool isBasicLatinCharacter(wchar_t wchar)
 {
     if(wchar >= L'a' && wchar <= L'z')                      // LATIN SMALL LETTER A - LATIN SMALL LETTER Z

@@ -334,6 +334,19 @@ nonstd::optional<size_t> utf8length(std::string const& utf8str)
     }
 }
 
+void utf8truncateBytes(std::string& utf8str, size_t maxBytes)
+{
+    if (utf8str.size() <= maxBytes)
+    {
+        return;
+    }
+
+    while (maxBytes > 0 && (static_cast<uint8>(utf8str[maxBytes]) & 0xC0) == 0x80)
+        --maxBytes;
+
+    utf8str.resize(maxBytes);
+}
+
 bool Utf8toWStr(std::string const& utf8str, std::wstring& wstr, size_t max_len)
 {
     if (utf8str.empty())

@@ -1,5 +1,7 @@
 #include "NpcPackets.h"
 
+#include "Util.h"
+
 void WorldPackets::Npc::GossipHello::ReadFromWorldPacket(WorldPacket& recv_data)
 {
     recv_data >> npcGuid;
@@ -169,7 +171,10 @@ void WorldPackets::Npc::GossipPoi::AppendBodyTo(ByteBuffer& buffer) const
     buffer << y;
     buffer << icon;
     buffer << data;
-    buffer << name;
+
+    std::string shortName = name;
+    utf8truncateBytes(shortName, 63);                       // client reads into 64 bytes, a longer name is shown empty
+    buffer << shortName;
 }
 
 size_t WorldPackets::Npc::ShowBank::EstimateFinalSize() const

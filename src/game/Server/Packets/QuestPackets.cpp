@@ -2,6 +2,7 @@
 
 #include "ObjectMgr.h"
 #include "QuestDef.h"
+#include "Util.h"
 
 void WorldPackets::Quest::QueryQuest::ReadFromWorldPacket(WorldPacket& recv_data)
 {
@@ -232,6 +233,9 @@ void WorldPackets::Quest::QuestGiverStatus::AppendBodyTo(ByteBuffer& buffer) con
     buffer << status;
 }
 
+// The client reads quest list titles into 64 bytes. A longer one is shown empty and all quests behind it are lost.
+static constexpr size_t QUEST_LIST_TITLE_MAX_BYTES = 63;
+
 size_t WorldPackets::Quest::QuestGiverQuestList::EstimateFinalSize() const
 {
     // Only an estimate, the greeting text and the localized quest titles may have a different length.
@@ -290,6 +294,8 @@ void WorldPackets::Quest::QuestGiverQuestList::AppendBodyTo(ByteBuffer& buffer) 
                     title = ql->Title[sessionDbLocaleIndex];
             }
         }
+        utf8truncateBytes(title, QUEST_LIST_TITLE_MAX_BYTES);
+
         buffer << quest->GetQuestId();
         buffer << entry.icon;
         buffer << quest->GetQuestLevel();
