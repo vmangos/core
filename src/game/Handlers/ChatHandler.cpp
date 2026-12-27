@@ -156,6 +156,14 @@ void WorldSession::HandleChatMessageOpcode(WorldPackets::Chat::ChatMessage const
         return;
     }
 
+    size_t const maxBytes = packet.lang == LANG_ADDON || packet.type == CHAT_MSG_AFK
+        ? ChatHandler::MAX_CLIENT_ADDON_BYTES : ChatHandler::MAX_CLIENT_CHAT_BYTES;
+    if (packet.message.size() > maxBytes)
+    {
+        ProcessAnticheatAction("PassiveAnticheat", "Attempt to send a chat message longer than client limit.", CHEAT_ACTION_LOG);
+        return;
+    }
+
     if (!IsLanguageAllowedForChatType(packet.lang, packet.type))
     {
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "CHAT: Wrong language %u received for chat type %u.", packet.lang, packet.type);

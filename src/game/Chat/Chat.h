@@ -106,6 +106,14 @@ class ChatHandler
     friend class PartyBotAI;
     friend class BattleBotAI;
     public:
+        // Receiving clients copy an add-on message into 2048 bytes on the stack without a check. Longer ones overwrite it.
+        // The sending client cuts its own add-on messages to this length.
+        static constexpr size_t MAX_CLIENT_ADDON_BYTES = 2047;
+        // For the chat history, a receiving client copies the channel name, the sender and the text into a
+        // 2048 byte buffer, also without a length check.
+        // The sending client cuts every chat text to this length, except the one of /afk.
+        static constexpr size_t MAX_CLIENT_CHAT_BYTES = 255;
+
         explicit ChatHandler(WorldSession* session);
         explicit ChatHandler(Player* player);
         virtual ~ChatHandler();
