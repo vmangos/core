@@ -4331,6 +4331,7 @@ void Player::DeleteFromDB(ObjectGuid playerGuid, uint32 accountId, bool updateRe
     // remove signs from petitions (also remove petitions if owner);
     RemovePetitionsAndSigns(playerGuid);
     sObjectMgr.DeletePlayerFromCache(lowGuid);
+    sSocialMgr.RemoveFromAllLists(playerGuid);
 
     switch (charDelete_method)
     {
