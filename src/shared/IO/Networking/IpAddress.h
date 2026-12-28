@@ -32,6 +32,7 @@ namespace IO { namespace Networking
 
         /// "127.0.0.1" would return 2130706433
         uint32_t _getInternalIPv4ReprAsUint32() const;
+        std::array<uint16_t, 8> const& _getInternalIPv6ReprAsUint16Array() const;
      private:
         struct // NOLINT(*-pro-type-member-init) we manage the initialization on our own.
         {

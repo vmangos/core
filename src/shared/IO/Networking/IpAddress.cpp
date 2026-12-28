@@ -258,6 +258,12 @@ uint32_t IO::Networking::IpAddress::_getInternalIPv4ReprAsUint32() const
     return m_address.ipv4;
 }
 
+std::array<uint16_t, 8> const& IO::Networking::IpAddress::_getInternalIPv6ReprAsUint16Array() const
+{
+    MANGOS_ASSERT(m_address.type == Type::IPv6);
+    return m_address.ipv6;
+}
+
 /// IPv4 Format: 255.255.255.255
 /// IPv6 Format: [FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF]
 void IO::Networking::IpAddress::UpdateCachedString()
