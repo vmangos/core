@@ -25,6 +25,9 @@
 
 #include <vector>
 #include <memory>
+#include <atomic>
+#include <cstdint>
+#include <thread>
 #include "Policies/Singleton.h"
 #include "IO/Context/IoContext.h"
 #include "IO/Networking/AsyncSocketAcceptor.h"
@@ -46,14 +49,22 @@ public:
     explicit WorldSocketMgr() = default;
 
     /// Will return true start was okay
-    bool StartWorldNetworking(IO::IoContext* ioCtx, WorldSocketMgrOptions const& options);
+    bool StartWorldNetworking(IO::IoContext* ioCtx, WorldSocketMgrOptions const& options, int ioContextCount);
     void StopWorldNetworking();
     void OnNewClientConnected(IO::Networking::SocketDescriptor socketDescriptor);
 
 private:
-    IO::IoContext* GetLeastUsedIoContext();
+    struct IoContextWorker
+    {
+        IO::IoContext* ioContext{nullptr};
+        std::unique_ptr<IO::IoContext> ownedIoContext;
+        std::thread thread;
+        std::shared_ptr<std::atomic<uint32_t>> connectionCount{std::make_shared<std::atomic<uint32_t>>(0)};
+    };
 
-    IO::IoContext* m_ioContext{nullptr};
+    IO::IoContext* GetLeastUsedIoContext(std::shared_ptr<std::atomic<uint32_t>>& connectionCount);
+
+    std::vector<std::unique_ptr<IoContextWorker>> m_ioContextWorkers;
     std::unique_ptr<IO::Networking::AsyncSocketAcceptor> m_listener{nullptr};
     WorldSocketMgrOptions m_settings{};
 };

@@ -31,18 +31,53 @@
 
 INSTANTIATE_SINGLETON_1(WorldSocketMgr);
 
-bool WorldSocketMgr::StartWorldNetworking(IO::IoContext* ioCtx, WorldSocketMgrOptions const& options)
+bool WorldSocketMgr::StartWorldNetworking(IO::IoContext* ioCtx, WorldSocketMgrOptions const& options, int ioContextCount)
 {
-    m_ioContext = ioCtx;
+    if (ioContextCount <= 0)
+    {
+        sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Network IO context count must be greater than 0");
+        return false;
+    }
+
     m_settings = options;
+
+    m_ioContextWorkers.clear();
+    auto mainWorker = std::make_unique<IoContextWorker>();
+    mainWorker->ioContext = ioCtx;
+    m_ioContextWorkers.push_back(std::move(mainWorker));
+
+    for (int i = 1; i < ioContextCount; ++i)
+    {
+        auto worker = std::make_unique<IoContextWorker>();
+        worker->ownedIoContext = IO::IoContext::CreateIoContext();
+        if (!worker->ownedIoContext)
+        {
+            m_ioContextWorkers.clear();
+            return false;
+        }
+        worker->ioContext = worker->ownedIoContext.get();
+        m_ioContextWorkers.push_back(std::move(worker));
+    }
 
     // Launch the listening network socket
     m_listener = IO::Networking::AsyncSocketAcceptor::CreateAndBindServer(ioCtx, options.bindIp, options.bindPort);
     if (m_listener == nullptr)
     {
+        m_ioContextWorkers.clear();
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Failed to start WorldSocket network");
         return false;
     }
+
+    for (std::size_t i = 1; i < m_ioContextWorkers.size(); ++i)
+    {
+        IoContextWorker& worker = *m_ioContextWorkers[i];
+        IO::IoContext* const context = worker.ioContext;
+        worker.thread = IO::Multithreading::CreateThread("IO[" + std::to_string(i) + "]", [context]()
+        {
+            context->RunUntilShutdown();
+        });
+    }
+
     m_listener->AutoAcceptSocketsUntilClose([this](IO::Networking::SocketDescriptor socketDescriptor)
     {
         this->OnNewClientConnected(std::move(socketDescriptor));
@@ -59,13 +94,25 @@ void WorldSocketMgr::StopWorldNetworking()
         m_listener->ClosePortAndStopAcceptingNewConnections();
         m_listener = nullptr;
     }
+
+    for (std::size_t i = 1; i < m_ioContextWorkers.size(); ++i)
+        m_ioContextWorkers[i]->ioContext->Shutdown();
+
+    for (std::size_t i = 1; i < m_ioContextWorkers.size(); ++i)
+    {
+        if (m_ioContextWorkers[i]->thread.joinable())
+            m_ioContextWorkers[i]->thread.join();
+    }
 }
 
 void WorldSocketMgr::OnNewClientConnected(IO::Networking::SocketDescriptor socketDescriptor)
 {
     // Attach descriptor to AsyncSocket and configure it before attaching it to the WorldSocket
-    IO::IoContext* ioContext = GetLeastUsedIoContext();
+    std::shared_ptr<std::atomic<uint32_t>> connectionCount;
+    IO::IoContext* ioContext = GetLeastUsedIoContext(connectionCount);
     auto worldSocket = std::make_shared<WorldSocket>(IO::Networking::AsyncSocket(ioContext, std::move(socketDescriptor)));
+    connectionCount->fetch_add(1, std::memory_order_relaxed);
+    worldSocket->m_connectionCount = std::move(connectionCount);
     std::string const& socketIp = worldSocket->m_socket.GetRemoteIpString();
 
     if (IO::NetworkError initError = worldSocket->m_socket.InitializeAndFixateMemoryLocation())
@@ -126,10 +173,16 @@ void WorldSocketMgr::OnNewClientConnected(IO::Networking::SocketDescriptor socke
     }
 }
 
-IO::IoContext* WorldSocketMgr::GetLeastUsedIoContext()
+IO::IoContext* WorldSocketMgr::GetLeastUsedIoContext(std::shared_ptr<std::atomic<uint32_t>>& connectionCount)
 {
-    // TODO: Currently the main shared ioCtx is used
-    //  but we could do a thread affinity here, just like TrinityCore does it.
-    //  See `Trinity::SocketMgr::SelectThreadWithMinConnections()`
-    return m_ioContext;
+    IoContextWorker* leastUsedWorker = m_ioContextWorkers.front().get();
+    for (std::size_t i = 1; i < m_ioContextWorkers.size(); ++i)
+    {
+        IoContextWorker* const worker = m_ioContextWorkers[i].get();
+        if (worker->connectionCount->load(std::memory_order_relaxed) < leastUsedWorker->connectionCount->load(std::memory_order_relaxed))
+            leastUsedWorker = worker;
+    }
+
+    connectionCount = leastUsedWorker->connectionCount;
+    return leastUsedWorker->ioContext;
 }

@@ -23,6 +23,8 @@
 #ifndef MANGOS_GAME_SERVER_WORLDSOCKET_H
 #define MANGOS_GAME_SERVER_WORLDSOCKET_H
 
+#include <atomic>
+#include <cstdint>
 #include "IO/Networking/AsyncSocket.h"
 #include "Auth/AuthCrypt.h"
 #include "WorldPacket.h"
@@ -103,6 +105,7 @@ private:
     std::atomic_flag m_sendQueueIsRunning;
 
     IO::Networking::AsyncSocket m_socket;
+    std::shared_ptr<std::atomic<uint32_t>> m_connectionCount;
     std::string m_remoteIpAddressStringAfterProxy; // might differ from `m_socket.m_descriptor` if behind proxy
 
 public:

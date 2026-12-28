@@ -179,13 +179,11 @@ int Master::Run()
         World::StopNow(ERROR_EXIT_CODE);
         return 1;
     }
-    for (int32 i = 0; i < ioNetworkThreadCount; ++i)
+    // Keep the shared context on one runner; WorldSocketMgr creates the remaining network contexts.
+    ioCtxRunners.emplace_back(IO::Multithreading::CreateThread("IO[0]", [ioCtx]()
     {
-        ioCtxRunners.emplace_back(IO::Multithreading::CreateThread("IO[" + std::to_string(i) + "]", [ioCtx]()
-        {
-            ioCtx->RunUntilShutdown();
-        }));
-    }
+        ioCtx->RunUntilShutdown();
+    }));
 
     // Initialize the World
     sWorld.SetInitialWorldSettings();
@@ -310,7 +308,7 @@ int Master::Run()
         trustedProxyIps,
     };
 
-    if (!sWorldSocketMgr.StartWorldNetworking(ioCtx, socketOptions))
+    if (!sWorldSocketMgr.StartWorldNetworking(ioCtx, socketOptions, ioNetworkThreadCount))
     {
         Log::WaitBeforeContinueIfNeed();
         World::StopNow(ERROR_EXIT_CODE);
