@@ -6,7 +6,7 @@
 
 namespace IO { namespace Networking
 {
-    /// Checks whenever the same (IPv4) Address is in the same subnet as the other one
+    /// Checks whether two addresses of the same type are in the same subnet.
     bool IsInSameSubnet(IpAddress const& ipAddressInQuestion, IpAddress const& subnetIpAddress, uint8_t subnetMaskInCidrNotation);
 }} // namespace IO::Networking
 
