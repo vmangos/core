@@ -126,7 +126,6 @@ void Corpse::SaveToDB()
         << uint32(GetType()) << ", "
         << int(GetInstanceId()) << ")";
 
-    // A player has one corpse: a row left by one the server never loaded goes in the same step.
     bool const haveTransaction = CharacterDatabase.InTransaction();
     if (!haveTransaction)
         CharacterDatabase.BeginTransaction();
