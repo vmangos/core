@@ -8624,12 +8624,16 @@ std::string ObjectMgr::GeneratePetName(uint32 entry)
 void ObjectMgr::LoadCorpses()
 {
     uint32 count = 0;
+
+    // A corpse whose character is gone would belong to the next character created with the same guid.
+    CharacterDatabase.DirectExecute("DELETE FROM `corpse` WHERE `player_guid` NOT IN (SELECT `guid` FROM `characters`)");
+
     //                                                                            0       1                       2                      3                      4                      5                       6
     std::unique_ptr<QueryResult> result(CharacterDatabase.Query("SELECT `corpse`.`guid`, `player_guid`, `corpse`.`position_x`, `corpse`.`position_y`, `corpse`.`position_z`, `corpse`.`orientation`, `corpse`.`map`, "
     //                      7       8                       9           10        11      12       13      14      15            16            17             18                 19          20
                           "`time`, `corpse_type`, `corpse`.`instance`, `gender`, `race`, `class`, `skin`, `face`, `hair_style`, `hair_color`, `facial_hair`, `equipment_cache`, `guild_id`, `character_flags` FROM `corpse` "
                           "JOIN `characters` ON `player_guid` = `characters`.`guid` "
-                          "LEFT JOIN `guild_member` ON `player_guid`=`guild_member`.`guid` WHERE `corpse_type` <> 0"));
+                          "LEFT JOIN `guild_member` ON `player_guid`=`guild_member`.`guid` WHERE `corpse_type` <> 0 ORDER BY `time` DESC, `corpse`.`guid` DESC"));
 
     if (!result)
     {
@@ -8649,14 +8653,22 @@ void ObjectMgr::LoadCorpses()
         Field* fields = result->Fetch();
 
         uint32 guid = fields[0].GetUInt32();
+        ObjectGuid playerGuid = ObjectGuid(HIGHGUID_PLAYER, fields[1].GetUInt32());
 
+        if (sObjectAccessor.GetCorpseForPlayerGUID(playerGuid))
+        {
+            sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Player %u has a newer corpse, deleting the old corpse %u.", playerGuid.GetCounter(), guid);
+            CharacterDatabase.DirectPExecute("DELETE FROM `corpse` WHERE `guid` = %u", guid);
+            continue;
+        }
+        
         Corpse* corpse = new Corpse;
         if (!corpse->LoadFromDB(guid, fields))
         {
             delete corpse;
             continue;
         }
-
+        
         sObjectAccessor.AddCorpse(corpse);
 
         ++count;

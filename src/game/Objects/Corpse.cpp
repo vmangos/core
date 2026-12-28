@@ -125,7 +125,16 @@ void Corpse::SaveToDB()
         << uint64(m_time) << ", "
         << uint32(GetType()) << ", "
         << int(GetInstanceId()) << ")";
+
+    bool const haveTransaction = CharacterDatabase.InTransaction();
+    if (!haveTransaction)
+        CharacterDatabase.BeginTransaction();
+
+    DeleteFromDB();
     CharacterDatabase.Execute(ss.str().c_str());
+
+    if (!haveTransaction)
+        CharacterDatabase.CommitTransaction();
 }
 
 void Corpse::DeleteBonesFromWorld()
