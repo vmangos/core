@@ -6,17 +6,16 @@
 #include "Util.h"
 #include "IO/SystemErrorToString.h"
 
+#include <cstring>
+
 #if defined(WIN32)
 #include <WinSock2.h>
 #include <ws2tcpip.h>
 #elif defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
 #include <netdb.h>
-#include <unistd.h>
-#endif
-
-#if defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
-#include <sys/socket.h>
 #include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #endif
 
 std::string IO::Networking::DNS::GetOwnHostname()
@@ -32,14 +31,13 @@ std::string IO::Networking::DNS::GetOwnHostname()
 
 std::vector<IO::Networking::IpAddress> IO::Networking::DNS::ResolveDomainAll(std::string const& domainName, IpAddress::Type type)
 {
-    MANGOS_ASSERT(type == IpAddress::Type::IPv4); // TODO: this function is only tested with IPv4. `inet_ntop` will fail
-
     // Check if we can parse the domain as an IP
     nonstd::optional<IpAddress> maybeIp = IpAddress::TryParseFromString(domainName);
     if (maybeIp)
     {
         IpAddress const& ip = maybeIp.value();
-        MANGOS_ASSERT(ip.GetType() == type);
+        if (ip.GetType() != type)
+            return {};
         return { ip }; // The "domain" can be directly parsed as an IP
     }
 
@@ -66,22 +64,20 @@ std::vector<IO::Networking::IpAddress> IO::Networking::DNS::ResolveDomainAll(std
 
     for (addrinfo* ptr = dnsResult; ptr != nullptr; ptr = ptr->ai_next)
     {
-        if (ptr->ai_family == AF_INET)
+        if (type == IpAddress::Type::IPv4 && ptr->ai_family == AF_INET &&
+            ptr->ai_addr != nullptr && ptr->ai_addrlen >= sizeof(sockaddr_in))
         {
-            sockaddr_in* sockaddr_ipv4 = reinterpret_cast<sockaddr_in*>(ptr->ai_addr);
+            sockaddr_in const* sockaddr_ipv4 = reinterpret_cast<sockaddr_in const*>(ptr->ai_addr);
             IpAddress ip = IO::Networking::Internal::inet_ntop(&(sockaddr_ipv4->sin_addr));
             list.emplace_back(ip);
         }
-        else if (ptr->ai_family == AF_INET6)
+        else if (type == IpAddress::Type::IPv6 && ptr->ai_family == AF_INET6 &&
+                 ptr->ai_addr != nullptr && ptr->ai_addrlen >= sizeof(sockaddr_in6))
         {
-            // TODO: Add inet_ntop for IPv6
-            //sockaddr_in6* sockaddr_ipv6 = reinterpret_cast<sockaddr_in6*>(ptr->ai_addr);
-            //IpAddress ip = IO::Networking::Internal::inet_ntop(&(sockaddr_ipv6->sin_addr));
-            //list.emplace_back(ip);
-        }
-        else
-        {
-            MANGOS_ASSERT(false && (ptr->ai_family == AF_INET || ptr->ai_family == AF_INET6));
+            sockaddr_in6 const* sockaddr_ipv6 = reinterpret_cast<sockaddr_in6 const*>(ptr->ai_addr);
+            std::array<uint8_t, 16> addressBytes;
+            std::memcpy(addressBytes.data(), &sockaddr_ipv6->sin6_addr, addressBytes.size());
+            list.emplace_back(IpAddress::FromIpv6Bytes(addressBytes, sockaddr_ipv6->sin6_scope_id));
         }
     }
 

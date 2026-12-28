@@ -15,16 +15,20 @@ namespace IO { namespace Networking
         enum class Type { IPv4, IPv6 };
 
         static IpAddress FromIpv4Uint32(uint32_t ip);
+        /// Bytes are in network order, beginning with the most significant byte.
+        static IpAddress FromIpv6Bytes(std::array<uint8_t, 16> const& ip, uint32_t scopeId = 0);
 
         /// IPv4 Format: 255.255.255.255
-        /// IPv6 Format: [FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF]
+        /// IPv6 Format: [FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF%scopeId]
         static nonstd::optional<IpAddress> TryParseFromString(std::string const& ipAddressString);
 
         /// IPv4 Format: 255.255.255.255
-        /// IPv6 Format: [FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF]
+        /// IPv6 Format: [FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF%scopeId]
         std::string const& ToString() const { return m_cachedToString; }
 
         Type GetType() const;
+        /// Returns the IPv6 scope ID, or zero for IPv4 addresses.
+        uint32_t GetScopeId() const { return m_ipv6ScopeId; }
 
         /// "127.0.0.1" would return 2130706433
         uint32_t _getInternalIPv4ReprAsUint32() const;
@@ -38,6 +42,7 @@ namespace IO { namespace Networking
                 std::array<uint16_t, 8> ipv6; // index[0] is leftmost element in string representation
             };
         } m_address;
+        uint32_t m_ipv6ScopeId = 0;
 
         // Since IPs are used in a lot of logging, we just cache the result, so it is not re-created all the time
         void UpdateCachedString();
@@ -58,7 +63,7 @@ namespace IO { namespace Networking
         IpEndpoint(IO::Networking::IpAddress ip, uint16_t port) : ip{std::move(ip)}, port{port} {}
 
         /// IPv4 Format: 255.255.255.255:1337
-        /// IPv6 Format: [FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF]:1337
+        /// IPv6 Format: [FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF%scopeId]:1337
         std::string toString() const
         {
             return ip.ToString() + ':' + std::to_string(port);
