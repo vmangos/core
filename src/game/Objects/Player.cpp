@@ -10800,6 +10800,9 @@ void Player::DestroyItemCount(uint32 item, uint32 count, bool update, bool unequ
         {
             if (pItem && pItem->GetEntry() == item && !pItem->IsInTrade())
             {
+                if (pItem->IsBag() && !static_cast<Bag*>(pItem)->IsEmpty())
+                    continue;
+
                 if (pItem->GetCount() + remcount <= count)
                 {
                     if (!unequip_check || CanUnequipItem(INVENTORY_SLOT_BAG_0 << 8 | i, false) == EQUIP_ERR_OK)
@@ -12743,8 +12746,16 @@ bool Player::CanRewardQuest(Quest const* pQuest, bool msg) const
     {
         for (int i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; ++i)
         {
-            if (pQuest->ReqItemCount[i] != 0 &&
-                    GetItemCount(pQuest->ReqItemId[i]) < pQuest->ReqItemCount[i])
+            if (!pQuest->ReqItemCount[i])
+                continue;
+
+            uint32 count = GetItemCount(pQuest->ReqItemId[i]);
+            for (int slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
+                if (Bag* pBag = (Bag*)GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                    if (pBag->GetEntry() == pQuest->ReqItemId[i] && !pBag->IsEmpty())
+                        --count;
+
+            if (count < pQuest->ReqItemCount[i])
             {
                 if (msg)
                     SendEquipError(EQUIP_ERR_ITEM_NOT_FOUND, nullptr, nullptr, 0, pQuest->ReqItemId[i]);
