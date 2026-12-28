@@ -1,6 +1,7 @@
 #include "IpAddress.h"
 #include "Errors.h"
 
+#include <limits>
 #include <sstream>
 
 IO::Networking::IpAddress IO::Networking::IpAddress::FromIpv4Uint32(uint32_t ip)
@@ -8,6 +9,17 @@ IO::Networking::IpAddress IO::Networking::IpAddress::FromIpv4Uint32(uint32_t ip)
     IpAddress result;
     result.m_address.type = Type::IPv4;
     result.m_address.ipv4 = ip;
+    result.UpdateCachedString();
+    return result;
+}
+
+IO::Networking::IpAddress IO::Networking::IpAddress::FromIpv6Bytes(std::array<uint8_t, 16> const& ip, uint32_t scopeId)
+{
+    IpAddress result;
+    result.m_address.type = Type::IPv6;
+    result.m_ipv6ScopeId = scopeId;
+    for (size_t i = 0; i < result.m_address.ipv6.size(); ++i)
+        result.m_address.ipv6[i] = static_cast<uint16_t>((ip[i * 2] << 8) | ip[i * 2 + 1]);
     result.UpdateCachedString();
     return result;
 }
@@ -66,6 +78,26 @@ nonstd::optional<IO::Networking::IpAddress> IO::Networking::IpAddress::TryParseF
             return nonstd::nullopt;
 
         std::string address = ipAddressString.substr(1, ipAddressString.size() - 2);
+        size_t scopeSeparator = address.find('%');
+        if (scopeSeparator != std::string::npos)
+        {
+            if (address.find('%', scopeSeparator + 1) != std::string::npos || scopeSeparator + 1 == address.size())
+                return nonstd::nullopt;
+
+            for (size_t i = scopeSeparator + 1; i < address.size(); ++i)
+            {
+                char c = address[i];
+                if (c < '0' || c > '9')
+                    return nonstd::nullopt;
+
+                uint32_t digit = static_cast<uint32_t>(c - '0');
+                if (result.m_ipv6ScopeId > (std::numeric_limits<uint32_t>::max() - digit) / 10)
+                    return nonstd::nullopt;
+                result.m_ipv6ScopeId = result.m_ipv6ScopeId * 10 + digit;
+            }
+            address.resize(scopeSeparator);
+        }
+
         result.m_address.ipv6 = {};
         std::array<uint16_t, 8> leftSegments{}, rightSegments{};
         size_t leftCount = 0, rightCount = 0;
@@ -287,6 +319,8 @@ void IO::Networking::IpAddress::UpdateCachedString()
                 result << m_address.ipv6[i];
             }
         }
+        if (m_ipv6ScopeId != 0)
+            result << std::dec << '%' << m_ipv6ScopeId;
         result << ']';
         m_cachedToString = result.str();
     }
@@ -302,7 +336,8 @@ bool IO::Networking::operator==(IpAddress const& lhs, IpAddress const& rhs)
         case IpAddress::Type::IPv4:
             return lhs.m_address.ipv4 == rhs.m_address.ipv4;
         case IpAddress::Type::IPv6:
-            return lhs.m_address.ipv6 == rhs.m_address.ipv6;
+            return lhs.m_address.ipv6 == rhs.m_address.ipv6 &&
+                   lhs.m_ipv6ScopeId == rhs.m_ipv6ScopeId;
     }
 
     return false;
