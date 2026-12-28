@@ -374,6 +374,7 @@ ObjectGridStoper::Visit(CreatureMapType& m)
         iter.getSource()->AI()->EnterEvadeMode();
         iter.getSource()->DeleteThreatList();
         iter.getSource()->RemoveAllDynObjects();
+        iter.getSource()->ExecuteDelayedActions();
     }
 }
 
