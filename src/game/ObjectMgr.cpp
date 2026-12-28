@@ -8654,22 +8654,22 @@ void ObjectMgr::LoadCorpses()
         Field* fields = result->Fetch();
 
         uint32 guid = fields[0].GetUInt32();
+        ObjectGuid playerGuid = ObjectGuid(HIGHGUID_PLAYER, fields[1].GetUInt32());
 
+        if (sObjectAccessor.GetCorpseForPlayerGUID(playerGuid))
+        {
+            sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Player %u has a newer corpse, deleting the old corpse %u.", playerGuid.GetCounter(), guid);
+            CharacterDatabase.DirectPExecute("DELETE FROM `corpse` WHERE `guid` = %u", guid);
+            continue;
+        }
+        
         Corpse* corpse = new Corpse;
         if (!corpse->LoadFromDB(guid, fields))
         {
             delete corpse;
             continue;
         }
-
-        if (sObjectAccessor.GetCorpseForPlayerGUID(corpse->GetOwnerGuid()))
-        {
-            sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Player %u has a newer corpse, deleting the old corpse %u.", corpse->GetOwnerGuid().GetCounter(), guid);
-            CharacterDatabase.DirectPExecute("DELETE FROM `corpse` WHERE `guid` = '%u'", guid);
-            delete corpse;
-            continue;
-        }
-
+        
         sObjectAccessor.AddCorpse(corpse);
 
         ++count;
