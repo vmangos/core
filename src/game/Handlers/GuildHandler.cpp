@@ -453,6 +453,9 @@ void WorldSession::HandleGuildLeaderOpcode(WorldPackets::Guild::GuildLeader cons
         return;
     }
 
+    if (slot == oldSlot)
+        return;
+
     guild->SetLeader(slot->guid);
     oldSlot->ChangeRank(GR_OFFICER);
 

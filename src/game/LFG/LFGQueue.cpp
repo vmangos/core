@@ -242,7 +242,9 @@ void LFGQueue::UpdateGroup(LFGGroupQueueInfo const& groupInfo, bool join, Object
     if (existingGroupInfo.playerCount == groupInfo.playerCount)
         return;
 
-    existingGroupInfo = groupInfo;
+    existingGroupInfo.availableRoles = groupInfo.availableRoles;
+    existingGroupInfo.dpsCount = groupInfo.dpsCount;
+    existingGroupInfo.playerCount = groupInfo.playerCount;
 
     if (groupInfo.playerCount == 5)
         RemoveGroupFromQueue(groupId, GROUP_SYSTEM_LEAVE);
