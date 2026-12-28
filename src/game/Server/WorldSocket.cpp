@@ -86,6 +86,9 @@ WorldSocket::~WorldSocket()
     CloseSocket();
     sLog.Out(LOG_NETWORK, LOG_LVL_BASIC, "[%s] Connection closed", GetRemoteIpString().c_str());
 
+    if (m_connectionCount)
+        m_connectionCount->fetch_sub(1, std::memory_order_relaxed);
+
     if (m_sessionNoAuthTimeout)
     {
         m_sessionNoAuthTimeout->Cancel();
