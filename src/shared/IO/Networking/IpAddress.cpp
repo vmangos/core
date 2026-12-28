@@ -18,25 +18,31 @@ nonstd::optional<IO::Networking::IpAddress> IO::Networking::IpAddress::TryParseF
 {
     IpAddress result;
 
-    size_t ipv6Begin = -1;
-    ipv6Begin = ipAddressString.find('[');
-    if (ipv6Begin == -1)
+    size_t ipv6Begin = ipAddressString.find('[');
+    if (ipv6Begin == std::string::npos)
     {
         result.m_address.type = Type::IPv4;
+        result.m_address.ipv4 = 0;
 
         // IPv4 expected format: 255.255.255.255
         const char* const fixEndPtr = ipAddressString.c_str() + ipAddressString.size();
-
-        const char* tmpLastEndPtr = ipAddressString.c_str(); // <- loop variable
+        const char* tmpLastEndPtr = ipAddressString.c_str();
         for (int i = 0; i < 4; i++)
         {
             char const* tmpStartPtr = tmpLastEndPtr;
-            tmpLastEndPtr = fixEndPtr;
+            unsigned int segment = 0;
+            size_t segmentLength = 0;
+            while (tmpLastEndPtr < fixEndPtr && *tmpLastEndPtr != '.')
+            {
+                if (*tmpLastEndPtr < '0' || *tmpLastEndPtr > '9' || ++segmentLength > 3)
+                    return nonstd::nullopt;
+                segment = segment * 10 + (*tmpLastEndPtr - '0');
+                ++tmpLastEndPtr;
+            }
 
-            // Parse a number. Must be in range [0-255]
-            int64_t segment = std::strtoll(tmpStartPtr, const_cast<char **>(&tmpLastEndPtr), 10);
-            if (segment < 0 || segment > 255)
-                return nonstd::nullopt; // invalid number range, only [0..255] is valid
+            if (segmentLength == 0 || segment > 255 ||
+                (segmentLength > 1 && *tmpStartPtr == '0'))
+                return nonstd::nullopt; // Octets are decimal [0..255] without leading zeros.
 
             if (i != 3)
             { // We should not be at the end, and the next character should be a dot
@@ -56,8 +62,151 @@ nonstd::optional<IO::Networking::IpAddress> IO::Networking::IpAddress::TryParseF
     else
     {
         result.m_address.type = Type::IPv6;
-        // TODO: Implement me. Keep in mind all the IPv6 truncation possibilities
-        return nonstd::nullopt;
+        if (ipv6Begin != 0 || ipAddressString.size() < 3 || ipAddressString.back() != ']')
+            return nonstd::nullopt;
+
+        std::string address = ipAddressString.substr(1, ipAddressString.size() - 2);
+        result.m_address.ipv6 = {};
+        std::array<uint16_t, 8> leftSegments{}, rightSegments{};
+        size_t leftCount = 0, rightCount = 0;
+        std::array<uint16_t, 2> ipv4Segments{};
+        bool hasIpv4Suffix = false;
+
+        if (address.find('.') != std::string::npos)
+        {
+            if (address.find(":::") != std::string::npos)
+                return nonstd::nullopt;
+
+            size_t separator = address.rfind(':');
+            size_t firstDot = address.find('.');
+            if (separator == std::string::npos || separator + 1 == address.size() || firstDot <= separator)
+                return nonstd::nullopt;
+
+            std::string const ipv4Address = address.substr(separator + 1);
+            size_t octetBegin = 0;
+            uint8_t octets[4];
+            for (size_t i = 0; i < 4; ++i)
+            {
+                size_t octetEnd = ipv4Address.find('.', octetBegin);
+                if (i == 3)
+                {
+                    if (octetEnd != std::string::npos)
+                        return nonstd::nullopt;
+                    octetEnd = ipv4Address.size();
+                }
+                else if (octetEnd == std::string::npos)
+                    return nonstd::nullopt;
+
+                size_t length = octetEnd - octetBegin;
+                if (length == 0 || length > 3)
+                    return nonstd::nullopt;
+                if (length > 1 && ipv4Address[octetBegin] == '0')
+                    return nonstd::nullopt;
+
+                unsigned int octet = 0;
+                for (size_t j = octetBegin; j < octetEnd; ++j)
+                {
+                    char c = ipv4Address[j];
+                    if (c < '0' || c > '9')
+                        return nonstd::nullopt;
+                    octet = octet * 10 + (c - '0');
+                }
+                if (octet > 255)
+                    return nonstd::nullopt;
+                octets[i] = static_cast<uint8_t>(octet);
+                octetBegin = octetEnd + 1;
+            }
+
+            ipv4Segments[0] = static_cast<uint16_t>((octets[0] << 8) | octets[1]);
+            ipv4Segments[1] = static_cast<uint16_t>((octets[2] << 8) | octets[3]);
+            hasIpv4Suffix = true;
+
+            size_t compression = address.find("::");
+            size_t prefixLength = separator;
+            if (compression != std::string::npos && separator == compression + 1)
+                ++prefixLength;
+            address.resize(prefixLength);
+        }
+
+        auto parseSegments = [&address](size_t begin, size_t end, std::array<uint16_t, 8>& segments, size_t& count)
+        {
+            if (begin == end)
+                return true;
+            if (address[end - 1] == ':')
+                return false;
+
+            while (begin < end)
+            {
+                size_t segmentEnd = address.find(':', begin);
+                if (segmentEnd == std::string::npos || segmentEnd > end)
+                    segmentEnd = end;
+
+                size_t segmentLength = segmentEnd - begin;
+                if (segmentLength == 0 || segmentLength > 4 || count == segments.size())
+                    return false;
+
+                uint16_t segment = 0;
+                for (size_t i = begin; i < segmentEnd; ++i)
+                {
+                    char c = address[i];
+                    uint8_t digit;
+                    if (c >= '0' && c <= '9')
+                        digit = c - '0';
+                    else if (c >= 'a' && c <= 'f')
+                        digit = c - 'a' + 10;
+                    else if (c >= 'A' && c <= 'F')
+                        digit = c - 'A' + 10;
+                    else
+                        return false;
+
+                    segment = static_cast<uint16_t>((segment << 4) | digit);
+                }
+
+                segments[count++] = segment;
+                begin = segmentEnd + 1;
+                if (segmentEnd == end)
+                    break;
+            }
+
+            return true;
+        };
+
+        size_t compression = address.find("::");
+        if (compression == std::string::npos)
+        {
+            if (address.empty() || address.back() == ':' ||
+                !parseSegments(0, address.size(), leftSegments, leftCount) ||
+                leftCount + (hasIpv4Suffix ? 2 : 0) != 8)
+                return nonstd::nullopt;
+            for (size_t i = 0; i < leftCount; ++i)
+                result.m_address.ipv6[i] = leftSegments[i];
+            if (hasIpv4Suffix)
+            {
+                result.m_address.ipv6[6] = ipv4Segments[0];
+                result.m_address.ipv6[7] = ipv4Segments[1];
+            }
+        }
+        else
+        {
+            if (address.find("::", compression + 2) != std::string::npos)
+                return nonstd::nullopt;
+
+            // "::" must compress at least one group, counting the IPv4 suffix as two.
+            if (!parseSegments(0, compression, leftSegments, leftCount) ||
+                !parseSegments(compression + 2, address.size(), rightSegments, rightCount) ||
+                leftCount + rightCount + (hasIpv4Suffix ? 2 : 0) >= 8)
+                return nonstd::nullopt;
+
+            for (size_t i = 0; i < leftCount; ++i)
+                result.m_address.ipv6[i] = leftSegments[i];
+            for (size_t i = 0; i < rightCount; ++i)
+                result.m_address.ipv6[8 - rightCount - (hasIpv4Suffix ? 2 : 0) + i] = rightSegments[i];
+            if (hasIpv4Suffix)
+            {
+                result.m_address.ipv6[6] = ipv4Segments[0];
+                result.m_address.ipv6[7] = ipv4Segments[1];
+            }
+        }
     }
 
     result.UpdateCachedString();
@@ -110,7 +259,7 @@ void IO::Networking::IpAddress::UpdateCachedString()
                         ++length;
                         ++i;
                     }
-                    if (length > zeroLength)
+                    if (length > zeroLength && length > 1)
                     {
                         zeroStart = i - length;
                         zeroLength = length;
@@ -126,16 +275,13 @@ void IO::Networking::IpAddress::UpdateCachedString()
         {
             if (i == zeroStart)
             { // we are in a zero truncation part
-                if (i == 0)
-                    result << "::";
-                else
-                    result << ':';
+                result << "::";
 
                 i += zeroLength - 1;
             }
             else
             {
-                if (i > 0)
+                if (i > 0 && i != zeroStart + zeroLength)
                     result << ':'; // add : separator
 
                 result << m_address.ipv6[i];
