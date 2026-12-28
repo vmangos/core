@@ -8628,7 +8628,6 @@ void ObjectMgr::LoadCorpses()
     // A corpse whose character is gone would belong to the next character created with the same guid.
     CharacterDatabase.DirectExecute("DELETE FROM `corpse` WHERE `player_guid` NOT IN (SELECT `guid` FROM `characters`)");
 
-    // Newest first: a player has one corpse, an older row is left over.
     //                                                                            0       1                       2                      3                      4                      5                       6
     std::unique_ptr<QueryResult> result(CharacterDatabase.Query("SELECT `corpse`.`guid`, `player_guid`, `corpse`.`position_x`, `corpse`.`position_y`, `corpse`.`position_z`, `corpse`.`orientation`, `corpse`.`map`, "
     //                      7       8                       9           10        11      12       13      14      15            16            17             18                 19          20
