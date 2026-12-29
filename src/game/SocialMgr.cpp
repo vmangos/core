@@ -349,3 +349,25 @@ void SocialMgr::RemovePlayerSocial(uint32 guid)
     std::unique_lock<nonstd::shared_mutex> guard(_socialMapLock);
     m_socialMap.erase(guid);
 }
+
+void SocialMgr::RemoveFromAllLists(ObjectGuid guid)
+{
+    std::unique_lock<nonstd::shared_mutex> guard(_socialMapLock);
+    for (auto& itr : m_socialMap)
+    {
+        PlayerSocialMap::iterator itr2 = itr.second.m_playerSocialMap.find(guid.GetCounter());
+        if (itr2 == itr.second.m_playerSocialMap.end())
+            continue;
+
+        uint32 flags = itr2->second.Flags;
+        itr.second.m_playerSocialMap.erase(itr2);
+
+        if (MasterPlayer* player = ObjectAccessor::FindMasterPlayer(ObjectGuid(HIGHGUID_PLAYER, itr.first)))
+        {
+            if (flags & SOCIAL_FLAG_FRIEND)
+                SendFriendStatus(player, FRIEND_REMOVED, guid, false);
+            if (flags & SOCIAL_FLAG_IGNORED)
+                SendFriendStatus(player, FRIEND_IGNORE_REMOVED, guid, false);
+        }
+    }
+}
