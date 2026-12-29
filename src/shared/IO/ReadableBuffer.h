@@ -41,7 +41,7 @@ namespace IO
         ReadableBuffer(std::shared_ptr<std::vector<uint8>>&& source)
             : m_ptr(source->data()), m_size(source->size()), m_type(BufferType::VectorU8)
         {
-            new(&m_buffer.VectorU8) std::shared_ptr<std::vector<uint8>>(std::move(source));
+            new(&m_buffer.VectorU8) std::shared_ptr<std::vector<uint8> const>(std::move(source));
         }
 
         ReadableBuffer(std::shared_ptr<std::vector<int8> const> const& source)
@@ -101,6 +101,7 @@ namespace IO
             return *this;
         }
 
+    private:
         void Destruct()
         {
             switch (m_type)
@@ -127,6 +128,7 @@ namespace IO
             m_type = BufferType::Unset;
         }
 
+    public:
         // Destructor
         ~ReadableBuffer()
         {
@@ -218,6 +220,10 @@ namespace IO
                 case BufferType::Unset:
                     break;
             }
+
+            other.Destruct();
+            other.m_ptr = nullptr;
+            other.m_size = 0;
         }
 
         ReadableBuffer& operator=(ReadableBuffer&& other) noexcept
@@ -250,6 +256,10 @@ namespace IO
                 case BufferType::Unset:
                     break;
             }
+
+            other.Destruct();
+            other.m_ptr = nullptr;
+            other.m_size = 0;
             return *this;
         }
 
