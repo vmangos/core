@@ -158,7 +158,7 @@ void PlayerBroadcaster::QueuePacket(std::unique_ptr<ServerPacket const> packet, 
     // We need to drop a packet here - if possible
     if (m_queue.size() >= MAX_QUEUE_SIZE)
     {
-        if (CanSkipPacket(m_queue.back().packet->GetOpcode()) && CanSkipPacket(packet->GetOpcode()))
+        if (CanSkipPacket(m_queue.back().packet->GetOpcode()) && CanSkipPacket(data.packet->GetOpcode()))
         {
             m_queue.back() = std::move(data);
             return;
