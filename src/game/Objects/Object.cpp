@@ -2310,24 +2310,21 @@ void WorldObject::SendObjectMessageToSet(WorldPacket* data, bool self, WorldObje
 
 void WorldObject::SendMovementMessageToSet(std::unique_ptr<ServerPacket const> packet, bool self, WorldObject const* except)
 {
-    WorldPacket binaryPacket;
-    packet->WritePacket(binaryPacket);
-    SendMovementMessageToSet(std::move(binaryPacket), self, except);
-}
-
-void WorldObject::SendMovementMessageToSet(WorldPacket data, bool self, WorldObject const* except)
-{
     if (self && !except && IsPlayer())
-        static_cast<Player*>(this)->GetCheatData()->LogMovementPacket(false, data);
+        static_cast<Player*>(this)->GetCheatData()->LogMovementPacket(*packet);
 
     if (!IsPlayer() || !sWorld.GetBroadcaster()->IsEnabled())
-        SendObjectMessageToSetImpl<ObjectViewersMovementDeliverer>(&data, true, except);
+    {
+        WorldPacket binaryPacket;
+        packet->WritePacket(binaryPacket);
+        SendObjectMessageToSetImpl<ObjectViewersMovementDeliverer>(&binaryPacket, true, except);
+    }
     else
     {
         auto player_broadcast = ToPlayer()->m_broadcaster;
 
         if (player_broadcast)
-            player_broadcast->QueuePacket(std::move(data), self, except ? except->GetObjectGuid() : ObjectGuid());
+            player_broadcast->QueuePacket(std::move(packet), self, except ? except->GetObjectGuid() : ObjectGuid());
     }
 }
 

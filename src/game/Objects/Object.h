@@ -677,7 +677,6 @@ class WorldObject : public Object
         void SendObjectMessageToSet(std::unique_ptr<ServerPacket const> packet, bool self, WorldObject const* except = nullptr) const;
         void SendObjectMessageToSet(WorldPacket* data, bool self, WorldObject const* except = nullptr) const;
         void SendMovementMessageToSet(std::unique_ptr<ServerPacket const> packet, bool self, WorldObject const* except = nullptr);
-        void SendMovementMessageToSet(WorldPacket data, bool self, WorldObject const* except = nullptr);
 
         virtual void SendMessageToSetInRange(WorldPacket* data, float dist, bool self) const;
         void SendMessageToSetExcept(WorldPacket* data, Player const* skipped_receiver) const;

@@ -2,7 +2,7 @@
 #define MANGOS_PLAYER_BROADCASTER_H
 
 #include "ObjectGuid.h"
-#include "WorldPacket.h"
+#include "Packet.h"
 #include "Opcodes.h"
 #include <mutex>
 #include <vector>
@@ -16,7 +16,7 @@ class PlayerBroadcaster final
 {
     struct BroadcastData
     {
-        WorldPacket packet;
+        std::unique_ptr<ServerPacket const> packet;
         bool sendToSelf;
         ObjectGuid except;
     };
@@ -57,7 +57,7 @@ public:
 
     ObjectGuid GetGUID() const;
 
-    void QueuePacket(WorldPacket packet, bool self, ObjectGuid except);
+    void QueuePacket(std::unique_ptr<ServerPacket const> packet, bool self, ObjectGuid except);
 
     void AddListener(Player const* player);
     void RemoveListener(Player const* player);

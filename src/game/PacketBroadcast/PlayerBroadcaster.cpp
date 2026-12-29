@@ -73,21 +73,24 @@ void PlayerBroadcaster::ProcessQueue(uint32& num_packets)
 
     for (auto& data : queue)
     {
+        WorldPacket binaryPacket;
+        data.packet->WritePacket(binaryPacket);
+
         // Send to self?
         if (data.sendToSelf && data.except != GetGUID())
-            SendPacket(data.packet);
+            SendPacket(binaryPacket);
 
         for (auto it = m_listeners.begin(); it != m_listeners.end(); ++it)
         {
             if (it->first == data.except)
                 continue;
 
-            it->second->SendPacket(data.packet);
+            it->second->SendPacket(binaryPacket);
         }
     }
 }
 
-void PlayerBroadcaster::QueuePacket(WorldPacket packet, bool self, ObjectGuid except)
+void PlayerBroadcaster::QueuePacket(std::unique_ptr<ServerPacket const> packet, bool self, ObjectGuid except)
 {
     BroadcastData data;
     data.packet = std::move(packet);
@@ -99,7 +102,7 @@ void PlayerBroadcaster::QueuePacket(WorldPacket packet, bool self, ObjectGuid ex
     // We need to drop a packet here - if possible
     if (m_queue.size() >= MAX_QUEUE_SIZE)
     {
-        if (CanSkipPacket(m_queue.back().packet.GetOpcode()) && CanSkipPacket(packet.GetOpcode()))
+        if (CanSkipPacket(m_queue.back().packet->GetOpcode()) && CanSkipPacket(packet->GetOpcode()))
         {
             m_queue.back() = std::move(data);
             return;
