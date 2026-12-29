@@ -498,7 +498,9 @@ void WorldSession::HandleAuctionPlaceBid(WorldPackets::AuctionHouse::AuctionPlac
         return;
     }
 
-    if (packet.price > pl->GetMoney())
+    uint32 const price = (packet.price < auction->buyout || auction->buyout == 0) ? packet.price : auction->buyout;
+    uint32 const cost = pl->GetGUIDLow() == auction->bidder ? price - auction->bid : price;
+    if (cost > pl->GetMoney())
     {
         // you don't have enough money!, client tests!
         // SendAuctionCommandResult(auction->auctionId, AUCTION_ERR_INVENTORY, EQUIP_ERR_NOT_ENOUGH_MONEY);
