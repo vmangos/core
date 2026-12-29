@@ -765,6 +765,9 @@ class Map : public GridRefManager<NGridType>
         WeatherSystem* m_weatherSystem;
 
         // Creature summon limit
+        // Continent cells are updated in parallel (UpdateActiveCellsAsynch), so summons on
+        // different cell threads hit these map-wide containers concurrently.
+        mutable std::mutex m_summonCountLock;
         std::unordered_map<uint64, uint32> m_mCreatureSummonLimit;
         std::unordered_map<uint64, uint32> m_mCreatureSummonCount;
 

@@ -2431,6 +2431,7 @@ void WorldObject::AddObjectToRemoveList()
 
 uint32 Map::GetSummonLimitForObject(uint64 guid) const
 {
+    std::lock_guard<std::mutex> lock(m_summonCountLock);
     const auto itr = m_mCreatureSummonLimit.find(guid);
     if (itr != m_mCreatureSummonLimit.end())
         return itr->second;
@@ -2447,6 +2448,7 @@ uint32 WorldObject::GetCreatureSummonLimit() const
 
 void Map::SetSummonLimitForObject(uint64 guid, uint32 limit)
 {
+    std::lock_guard<std::mutex> lock(m_summonCountLock);
     m_mCreatureSummonLimit[guid] = limit;
 }
 
@@ -2460,6 +2462,7 @@ void WorldObject::SetCreatureSummonLimit(uint32 limit)
 
 uint32 Map::GetSummonCountForObject(uint64 guid) const
 {
+    std::lock_guard<std::mutex> lock(m_summonCountLock);
     const auto itr = m_mCreatureSummonCount.find(guid);
     if (itr != m_mCreatureSummonCount.end())
         return itr->second;
@@ -2477,6 +2480,7 @@ uint32 WorldObject::GetCreatureSummonCount() const
 
 void Map::DecrementSummonCountForObject(uint64 guid)
 {
+    std::lock_guard<std::mutex> lock(m_summonCountLock);
     auto itr = m_mCreatureSummonCount.find(guid);
     if (itr != m_mCreatureSummonCount.end())
         if (itr->second != 0)
@@ -2499,6 +2503,7 @@ void WorldObject::DecrementSummonCounter()
 
 void Map::IncrementSummonCountForObject(uint64 guid)
 {
+    std::lock_guard<std::mutex> lock(m_summonCountLock);
     m_mCreatureSummonCount[guid]++;
 }
 
