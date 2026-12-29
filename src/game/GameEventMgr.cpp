@@ -246,10 +246,11 @@ void GameEventMgr::LoadFromDB()
                 tm tm_start = *gmtime(&pGameEvent.start);
                 tm tm_current = *gmtime(&current);
 
-                if (tm_current.tm_year > tm_start.tm_year)
-                    for (int i = tm_start.tm_year; i < tm_current.tm_year; i++)
-                        if (isLeapYear(i + 1900))
-                            pGameEvent.leapDays++;
+                int const firstYear = tm_start.tm_mon > 1 ? tm_start.tm_year + 1 : tm_start.tm_year;
+                int const lastYear = tm_current.tm_mon > 1 ? tm_current.tm_year : tm_current.tm_year - 1;
+                for (int i = firstYear; i <= lastYear; i++)
+                    if (isLeapYear(i + 1900))
+                        pGameEvent.leapDays++;
             }
         }
         while (result->NextRow());
