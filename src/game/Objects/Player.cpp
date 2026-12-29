@@ -8408,16 +8408,10 @@ InventoryResult Player::CanUnequipItems(uint32 item, uint32 count) const
     return res;
 }
 
-uint32 Player::GetItemCount(uint32 item, bool inBankAlso, Item const* skipItem) const
+uint32 Player::GetItemCount(uint32 item, bool inBankAlso, Item const* skipItem, bool skipNonEmptyBag) const
 {
     uint32 count = 0;
-    for (int i = EQUIPMENT_SLOT_START; i < INVENTORY_SLOT_ITEM_END; ++i)
-    {
-        Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i);
-        if (pItem && pItem != skipItem &&  pItem->GetEntry() == item)
-            count += pItem->GetCount();
-    }
-    for (int i = KEYRING_SLOT_START; i < KEYRING_SLOT_END; ++i)
+    for (int i = EQUIPMENT_SLOT_START; i < EQUIPMENT_SLOT_END; ++i)
     {
         Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i);
         if (pItem && pItem != skipItem && pItem->GetEntry() == item)
@@ -8427,12 +8421,21 @@ uint32 Player::GetItemCount(uint32 item, bool inBankAlso, Item const* skipItem) 
     {
         Bag* pBag = (Bag*)GetItemByPos(INVENTORY_SLOT_BAG_0, i);
         if (pBag)
+        {
+            if (pBag != skipItem && pBag->GetEntry() == item && (!skipNonEmptyBag || pBag->IsEmpty()))
+                count += pBag->GetCount();
             count += pBag->GetItemCount(item, skipItem);
+        }
     }
-
+    for (int i = INVENTORY_SLOT_ITEM_START; i < INVENTORY_SLOT_ITEM_END; ++i)
+    {
+        Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i);
+        if (pItem && pItem != skipItem && pItem->GetEntry() == item)
+            count += pItem->GetCount();
+    }
     if (inBankAlso)
     {
-        for (int i = BANK_SLOT_ITEM_START; i < BANK_SLOT_BAG_END; ++i)
+        for (int i = BANK_SLOT_ITEM_START; i < BANK_SLOT_ITEM_END; ++i)
         {
             Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i);
             if (pItem && pItem != skipItem && pItem->GetEntry() == item)
@@ -8442,10 +8445,19 @@ uint32 Player::GetItemCount(uint32 item, bool inBankAlso, Item const* skipItem) 
         {
             Bag* pBag = (Bag*)GetItemByPos(INVENTORY_SLOT_BAG_0, i);
             if (pBag)
+            {
+                if (pBag != skipItem && pBag->GetEntry() == item && (!skipNonEmptyBag || pBag->IsEmpty()))
+                    count += pBag->GetCount();
                 count += pBag->GetItemCount(item, skipItem);
+            }
         }
     }
-
+    for (int i = KEYRING_SLOT_START; i < KEYRING_SLOT_END; ++i)
+    {
+        Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i);
+        if (pItem && pItem != skipItem && pItem->GetEntry() == item)
+            count += pItem->GetCount();
+    }
     return count;
 }
 
@@ -10799,6 +10811,9 @@ void Player::DestroyItemCount(uint32 item, uint32 count, bool update, bool unequ
         {
             if (pItem && pItem->GetEntry() == item && !pItem->IsInTrade())
             {
+                if (pItem->IsBag() && !static_cast<Bag*>(pItem)->IsEmpty())
+                    continue;
+
                 if (pItem->GetCount() + remcount <= count)
                 {
                     if (!unequip_check || CanUnequipItem(INVENTORY_SLOT_BAG_0 << 8 | i, false) == EQUIP_ERR_OK)
@@ -10826,12 +10841,15 @@ void Player::DestroyItemCount(uint32 item, uint32 count, bool update, bool unequ
     if (check_bank)
     {
         // in bank
-        for (int i = BANK_SLOT_ITEM_START; i < BANK_SLOT_ITEM_END; ++i)
+        for (int i = BANK_SLOT_ITEM_START; i < BANK_SLOT_BAG_END; ++i)
         {
             if (Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i))
             {
                 if (pItem->GetEntry() == item && !pItem->IsInTrade())
                 {
+                    if (pItem->IsBag() && !static_cast<Bag*>(pItem)->IsEmpty())
+                        continue;
+
                     if (pItem->GetCount() + remcount <= count)
                     {
                         remcount += pItem->GetCount();
@@ -12743,7 +12761,7 @@ bool Player::CanRewardQuest(Quest const* pQuest, bool msg) const
         for (int i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; ++i)
         {
             if (pQuest->ReqItemCount[i] != 0 &&
-                    GetItemCount(pQuest->ReqItemId[i]) < pQuest->ReqItemCount[i])
+                GetItemCount(pQuest->ReqItemId[i], false, nullptr, true) < pQuest->ReqItemCount[i])
             {
                 if (msg)
                     SendEquipError(EQUIP_ERR_ITEM_NOT_FOUND, nullptr, nullptr, 0, pQuest->ReqItemId[i]);
@@ -13107,7 +13125,7 @@ void Player::RemoveQuestAtSlot(uint32 slot)
                     if (uint32 itemId = pQuest->ReqItemId[i])
                         if (ItemPrototype const* pItem = sObjectMgr.GetItemPrototype(itemId))
                             if (pItem->Bonding == BIND_QUEST_ITEM || pItem->Bonding == BIND_QUEST_ITEM1)
-                                if (uint32 count = GetItemCount(itemId, true))
+                                if (uint32 count = GetItemCount(itemId, true, nullptr, true))
                                     DestroyItemCount(itemId, count, true, false, true);
                 }
 #endif
