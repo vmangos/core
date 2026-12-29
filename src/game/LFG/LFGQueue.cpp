@@ -485,9 +485,10 @@ void LFGQueue::RestoreOfflinePlayer(ObjectGuid playerGuid)
 
     if (itr != m_offlinePlayers.end())
     {
+        uint32 const areaId = itr->second.areaId;
         m_queuedPlayers[playerGuid] = itr->second;
         m_offlinePlayers.erase(itr);
-        sWorld.GetMessager().AddMessage([playerGuid, areaId = itr->second.areaId](World* world)
+        sWorld.GetMessager().AddMessage([playerGuid, areaId](World* world)
         {
             if (Player* player = sObjectMgr.GetPlayer(playerGuid))
                 player->GetSession()->SendMeetingstoneSetqueue(areaId, MEETINGSTONE_STATUS_JOINED_QUEUE);
