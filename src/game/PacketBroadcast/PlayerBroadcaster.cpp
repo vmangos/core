@@ -71,21 +71,76 @@ void PlayerBroadcaster::ProcessQueue(uint32& num_packets)
     lastUpdatePackets = queue.size() * m_listeners.size();
     num_packets += lastUpdatePackets;
 
-    for (auto& data : queue)
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
+    if (queue.size() >= sWorld.getConfig(CONFIG_UINT32_COMPRESSION_BROADCASTER_COUNT))
     {
-        WorldPacket binaryPacket;
-        data.packet->WritePacket(binaryPacket);
+        MovementData movementPacketCompressor;
 
-        // Send to self?
-        if (data.sendToSelf && data.except != GetGUID())
-            SendPacket(binaryPacket);
-
-        for (auto it = m_listeners.begin(); it != m_listeners.end(); ++it)
+        auto SendCompressedPackets = [&]()
         {
-            if (it->first == data.except)
-                continue;
+            auto packet = std::make_unique<WorldPackets::Movement::CompressedMoves>();
+            if (movementPacketCompressor.BuildPacket(*packet))
+            {
+                WorldPacket binaryPacket;
+                packet->WritePacket(binaryPacket);
 
-            it->second->SendPacket(binaryPacket);
+                for (auto it = m_listeners.begin(); it != m_listeners.end(); ++it)
+                    it->second->SendPacket(binaryPacket);
+            }
+            else
+                sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Movement packet compression failed! Packets lost!");
+            movementPacketCompressor.ClearBuffer();
+        };
+        
+        for (auto& data : queue)
+        {
+            WorldPacket binaryPacket;
+            data.packet->WritePacket(binaryPacket);
+
+            // Send to self?
+            if (data.sendToSelf && data.except != GetGUID())
+                SendPacket(binaryPacket);
+
+            if ((data.except.IsEmpty() || data.except == GetGUID()) &&
+                movementPacketCompressor.CanAddPacket(binaryPacket))
+                movementPacketCompressor.AddPacket(binaryPacket);
+            else
+            {
+                if (movementPacketCompressor.HasData())
+                    SendCompressedPackets();
+
+                for (auto it = m_listeners.begin(); it != m_listeners.end(); ++it)
+                {
+                    if (it->first == data.except)
+                        continue;
+
+                    it->second->SendPacket(binaryPacket);
+                }
+            }
+        }
+
+        if (movementPacketCompressor.HasData())
+            SendCompressedPackets();
+    }
+    else
+#endif
+    {
+        for (auto& data : queue)
+        {
+            WorldPacket binaryPacket;
+            data.packet->WritePacket(binaryPacket);
+
+            // Send to self?
+            if (data.sendToSelf && data.except != GetGUID())
+                SendPacket(binaryPacket);
+
+            for (auto it = m_listeners.begin(); it != m_listeners.end(); ++it)
+            {
+                if (it->first == data.except)
+                    continue;
+
+                it->second->SendPacket(binaryPacket);
+            }
         }
     }
 }
