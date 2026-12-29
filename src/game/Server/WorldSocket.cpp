@@ -163,6 +163,8 @@ WorldSocket::HandlerResult WorldSocket::_HandleCompleteReceivedPacket(std::uniqu
 
     packet->FillPacketTime(WorldTimer::getMSTime());
 
+    std::lock_guard<std::mutex> guard(m_sessionLock);
+
     try
     {
         switch (opcode)

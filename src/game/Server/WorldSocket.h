@@ -25,6 +25,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include "IO/Networking/AsyncSocket.h"
 #include "Auth/AuthCrypt.h"
 #include "WorldPacket.h"
@@ -69,8 +70,10 @@ private:
     /// Class used for managing encryption of the headers
     AuthCrypt m_Crypt; // TODO: Rename me to m_crypt
 
-    /// Session to which received packets are routed
+    /// Session to which received packets are routed. The world thread detaches it at any time
+    /// (FinalizeSession) and deletes it right after, so it is only used under m_sessionLock.
     WorldSession* m_Session; // TODO: Rename me to m_session
+    std::mutex m_sessionLock;
 
     /// Random seed used in SMSG_AUTH_CHALLENGE and CMSG_AUTH_SESSION
     uint32 const m_authSeed;
@@ -122,6 +125,7 @@ public:
 
     void FinalizeSession()
     {
+        std::lock_guard<std::mutex> guard(m_sessionLock);
         m_Session = nullptr;
     }
 

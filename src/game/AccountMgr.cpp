@@ -389,7 +389,7 @@ void AccountMgr::LoadAccountBanList(bool silent)
         return;
     }
 
-    m_accountBanned.clear();
+    std::map<uint32, uint32> accountBanned;
     std::unique_ptr<BarGoLink> bar = silent ? nullptr : std::make_unique<BarGoLink>(banresult->GetRowCount());
     do
     {
@@ -400,8 +400,11 @@ void AccountMgr::LoadAccountBanList(bool silent)
         uint32 bandate = fields[2].GetUInt32();
         if (unbandate == bandate)
             unbandate = 0xFFFFFFFF;
-        m_accountBanned[fields[0].GetUInt32()] = unbandate;
+        accountBanned[fields[0].GetUInt32()] = unbandate;
     } while (banresult->NextRow());
+
+    std::lock_guard<nonstd::shared_mutex> lock(m_accountBannedMutex);
+    std::swap(accountBanned, m_accountBanned);
 
     if (!silent)
     {
@@ -429,8 +432,21 @@ bool AccountMgr::IsIPBanned(std::string const& ip) const
     return !(it == m_ipBanned.end() || it->second < time(nullptr));
 }
 
+void AccountMgr::BanAccount(uint32 account, uint32 unbandate)
+{
+    std::lock_guard<nonstd::shared_mutex> lock(m_accountBannedMutex);
+    m_accountBanned[account] = unbandate;
+}
+
+void AccountMgr::UnbanAccount(uint32 acc)
+{
+    std::lock_guard<nonstd::shared_mutex> lock(m_accountBannedMutex);
+    m_accountBanned.erase(acc);
+}
+
 bool AccountMgr::IsAccountBanned(uint32 acc) const
 {
+    std::shared_lock<nonstd::shared_mutex> lock(m_accountBannedMutex);
     std::map<uint32, uint32>::const_iterator it = m_accountBanned.find(acc);
     return !(it == m_accountBanned.end() || it->second < time(nullptr));
 }
@@ -586,6 +602,7 @@ void AccountMgr::LoadAccountData()
 
 void AccountMgr::UpdateAccountData(uint32 accountId, std::string const& username, std::string const& email, bool verifiedEmail, AccountTypes security)
 {
+    std::lock_guard<nonstd::shared_mutex> guard(m_accountPersistentDataMutex);
     AccountPersistentData& data = m_accountPersistentData[accountId];
     data.m_username = username;
     data.m_email = email;

@@ -66,7 +66,7 @@ bool MapSessionFilter::Process(std::unique_ptr<ClientPacket const> const& packet
     return MapSessionFilterHelper(m_pSession, opHandle);
 }
 
-static uint32 g_sessionCounter = 1;
+static std::atomic<uint32> g_sessionCounter{1};
 
 // WorldSession constructor
 WorldSession::WorldSession(uint32 id, std::shared_ptr<WorldSocket> sock, AccountTypes sec, time_t mute_time, LocaleConstant locale) :
@@ -85,16 +85,15 @@ WorldSession::WorldSession(uint32 id, std::shared_ptr<WorldSocket> sock, Account
 // WorldSession destructor
 WorldSession::~WorldSession()
 {
+    // Stop the IO thread from handing over packets before the session is torn down
+    if (m_socket)
+        m_socket->FinalizeSession();
+
     // unload player if not unloaded
     if (_player)
         LogoutPlayer(!m_bot || sPlayerBotMgr.IsSavingAllowed());
 
-    // If have unclosed socket, close it
-    if (m_socket)
-    {
-        m_socket->FinalizeSession();
-        m_socket = nullptr; // <-- technically this is unnecessary, since we are in the destructor that will destruct all other members soon anyway
-    }
+    m_socket = nullptr; // <-- technically this is unnecessary, since we are in the destructor that will destruct all other members soon anyway
 
     // empty incoming packet queue
     for (auto& i : m_recvQueue)
@@ -502,7 +501,10 @@ bool WorldSession::Update(PacketFilter& updater)
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
         // send these out every world update
-        SendCompressedMovementPackets();
+        {
+            std::lock_guard<std::mutex> guard(m_movementPacketCompressorMutex);
+            SendCompressedMovementPackets();
+        }
 
         // only enable compression when there's a lot of movement around us
         if (m_movePacketTrackingIntervalStart + 10 < currTime)
@@ -835,7 +837,10 @@ void WorldSession::LogoutPlayer(bool Save)
         }
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
-        m_movementPacketCompressor.ClearBuffer();
+        {
+            std::lock_guard<std::mutex> guard(m_movementPacketCompressorMutex);
+            m_movementPacketCompressor.ClearBuffer();
+        }
 #endif
 
         SetPlayer(nullptr);                                    // deleted in Remove/DeleteFromWorld call

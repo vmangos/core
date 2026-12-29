@@ -116,8 +116,8 @@ class AccountMgr
         void LoadAccountBanList(bool silent=false);
         void BanIP(std::string const& ip, uint32 unbandate);
         void UnbanIP(std::string const& ip);
-        void BanAccount(uint32 account, uint32 unbandate) { m_accountBanned[account] = unbandate; }
-        void UnbanAccount(uint32 acc) { m_accountBanned.erase(acc); }
+        void BanAccount(uint32 account, uint32 unbandate);
+        void UnbanAccount(uint32 acc);
         bool IsIPBanned(std::string const& ip) const;
         bool IsAccountBanned(uint32 acc) const;
 
@@ -140,6 +140,7 @@ class AccountMgr
         std::map<std::string, uint32> m_ipBanned;
         mutable nonstd::shared_mutex m_ipBannedMutex;
         std::map<uint32, uint32> m_accountBanned;
+        mutable nonstd::shared_mutex m_accountBannedMutex;
         typedef std::map<uint32 /* instanceId */, time_t /* enter time */> InstanceEnterTimesMap;
         typedef std::map<uint32 /* accountId */, InstanceEnterTimesMap> AccountInstanceEnterTimesMap;
         AccountInstanceEnterTimesMap m_instanceEnterTimes;
