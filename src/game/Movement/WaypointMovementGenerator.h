@@ -29,7 +29,7 @@
 #include "WaypointManager.h"
 #include "CreatureGroups.h"
 #include "Player.h"
-
+#include "nonstd/optional.hpp"
 #include <vector>
 #include <set>
 
@@ -118,6 +118,7 @@ class WaypointMovementGenerator<Creature>
         bool m_repeating;
         bool m_isWandering;
         uint32 m_lastReachedWaypoint;
+        nonstd::optional<G3D::Vector3> m_interruptPosition;
 
         WaypointPathOrigin m_PathOrigin;
 };

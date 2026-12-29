@@ -101,12 +101,17 @@ void WaypointMovementGenerator<Creature>::Finalize(Creature &creature)
 
 void WaypointMovementGenerator<Creature>::Interrupt(Creature &creature)
 {
+    // Interrupt is called when creature evades too so don't overwrite old position.
+    if (creature.HasUnitState(UNIT_STATE_ROAMING) && !m_interruptPosition)
+        m_interruptPosition = G3D::Vector3(creature.GetPositionX(), creature.GetPositionY(), creature.GetPositionZ());
+
     creature.ClearUnitState(UNIT_STATE_ROAMING | UNIT_STATE_ROAMING_MOVE);
     creature.SetWalk(!creature.HasUnitState(UNIT_STATE_RUNNING), false);
 }
 
 void WaypointMovementGenerator<Creature>::Reset(Creature &creature)
 {
+    m_interruptPosition.reset();
     creature.AddUnitState(UNIT_STATE_ROAMING | UNIT_STATE_ROAMING_MOVE);
 
     if (m_isWandering)
@@ -294,14 +299,31 @@ bool WaypointMovementGenerator<Creature>::Update(Creature &creature, uint32 cons
 bool WaypointMovementGenerator<Creature>::GetResetPosition(Creature&, float& x, float& y, float& z)
 {
     // prevent a crash at empty waypoint path.
-    if (!i_path || i_path->empty() || !m_lastReachedWaypoint)
+    if (!i_path || i_path->empty())
         return false;
 
-    const WaypointNode& node = i_path->at(m_lastReachedWaypoint);
-    x = node.x;
-    y = node.y;
-    z = node.z;
-    return true;
+    // A sub path always restarts at its first point, so on the way to a node with one
+    // the creature has to go back to the last reached waypoint.
+    WaypointPath::const_iterator it = i_path->find(i_currentNode);
+    bool const isOnSubPath = !m_isArrivalDone && it != i_path->end() && it->second.path_id;
+
+    if (m_interruptPosition && !isOnSubPath)
+    {
+        x = m_interruptPosition->x;
+        y = m_interruptPosition->y;
+        z = m_interruptPosition->z;
+        return true;
+    }
+    else if (m_lastReachedWaypoint)
+    {
+        WaypointNode const& node = i_path->at(m_lastReachedWaypoint);
+        x = node.x;
+        y = node.y;
+        z = node.z;
+        return true;
+    }
+
+    return false;
 }
 
 void WaypointMovementGenerator<Creature>::GetPathInformation(std::ostringstream& oss) const
