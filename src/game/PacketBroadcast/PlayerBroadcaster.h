@@ -30,6 +30,7 @@ class PlayerBroadcaster final
     std::vector<BroadcastData> m_queue;
     std::mutex m_listeners_lock;
     std::mutex m_queue_lock;
+    std::mutex m_socket_lock;
 
     void ProcessQueue(uint32& num_packets);
     void SendPacket(WorldPacket const& packet);

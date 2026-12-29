@@ -17,6 +17,7 @@ PlayerBroadcaster::PlayerBroadcaster(std::shared_ptr<WorldSocket> socket, Object
 
 void PlayerBroadcaster::ChangeSocket(std::shared_ptr<WorldSocket> const& new_socket)
 {
+    std::lock_guard<std::mutex> guard(m_socket_lock);
     m_socket = new_socket;
 }
 
@@ -45,8 +46,16 @@ void PlayerBroadcaster::ClearListeners()
 
 void PlayerBroadcaster::SendPacket(WorldPacket const& packet)
 {
-    if (m_socket)
-        m_socket->SendPacket(packet);
+    // The world thread can swap m_socket out concurrently (logout/relogin);
+    // copy it under the lock, send outside of it.
+    std::shared_ptr<WorldSocket> socket;
+    {
+        std::lock_guard<std::mutex> guard(m_socket_lock);
+        socket = m_socket;
+    }
+    if (socket)
+        socket->SendPacket(packet);
+
 }
 
 void PlayerBroadcaster::ProcessQueue(uint32& num_packets)
@@ -54,9 +63,10 @@ void PlayerBroadcaster::ProcessQueue(uint32& num_packets)
     if (m_queue.empty())
         return;
 
-    std::unique_lock<std::mutex> q_g(m_queue_lock), v_g(m_listeners_lock);
+    std::unique_lock<std::mutex> queueLock(m_queue_lock);
+    std::lock_guard<std::mutex> listenersGuard(m_listeners_lock);
     auto queue = std::move(m_queue);
-    q_g.unlock();
+    queueLock.unlock();
 
     lastUpdatePackets = queue.size() * m_listeners.size();
     num_packets += lastUpdatePackets;
@@ -84,24 +94,19 @@ void PlayerBroadcaster::QueuePacket(WorldPacket packet, bool self, ObjectGuid ex
     data.sendToSelf = self;
     data.except = except;
 
-    std::unique_lock<std::mutex> guard(m_queue_lock, std::defer_lock);
-
-    guard.lock();
+    std::lock_guard<std::mutex> guard(m_queue_lock);
 
     // We need to drop a packet here - if possible
     if (m_queue.size() >= MAX_QUEUE_SIZE)
     {
-        BroadcastData& last_in_queue = m_queue[m_queue.size() - 1];
-        if (CanSkipPacket(last_in_queue.packet.GetOpcode()) && CanSkipPacket(packet.GetOpcode()))
+        if (CanSkipPacket(m_queue.back().packet.GetOpcode()) && CanSkipPacket(packet.GetOpcode()))
         {
-            m_queue[m_queue.size() - 1] = std::move(data);
-            guard.unlock();
+            m_queue.back() = std::move(data);
             return;
         }
     }
-    m_queue.emplace_back(std::move(data));
 
-    guard.unlock();
+    m_queue.emplace_back(std::move(data));
 }
 
 ObjectGuid PlayerBroadcaster::GetGUID() const
@@ -111,8 +116,12 @@ ObjectGuid PlayerBroadcaster::GetGUID() const
 
 void PlayerBroadcaster::FreeAtLogout()
 {
-    m_socket = nullptr;
-    std::unique_lock<std::mutex> q_g(m_queue_lock), v_g(m_listeners_lock);
+    {
+        std::lock_guard<std::mutex> socketGuard(m_socket_lock);
+        m_socket = nullptr;
+    }
+    std::lock_guard<std::mutex> queueGuard(m_queue_lock);
+    std::lock_guard<std::mutex> listenersGuard(m_listeners_lock);
     m_queue.clear();
     m_listeners.clear();
 }
