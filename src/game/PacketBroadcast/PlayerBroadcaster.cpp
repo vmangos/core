@@ -4,6 +4,7 @@
 #include "WorldPacket.h"
 #include "WorldSocket.h"
 #include "Player.h"
+#include "World.h"
 
 uint32 PlayerBroadcaster::num_bcaster_created = 0;
 uint32 PlayerBroadcaster::num_bcaster_deleted = 0;
