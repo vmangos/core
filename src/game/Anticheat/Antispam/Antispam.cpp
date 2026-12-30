@@ -26,6 +26,7 @@
 #include "Anticheat.h"
 #include "Antispam.h"
 #include "Policies/SingletonImp.h"
+#include "Log.h"
 
 INSTANTIATE_SINGLETON_1(Antispam);
 
@@ -122,14 +123,21 @@ void Antispam::LoadFromDB()
         {
             auto fields = result->Fetch();
 
-            uint8 type = fields[2].GetUInt8();
-            if (type >= MSG_TYPE_MAX)
+            std::string word = fields[0].GetCppString();
+            if (word.empty())
             {
-                sLog.Out(LOG_ANTICHEAT, LOG_LVL_ERROR, "Invalid antispam score type: %u", type);
+                sLog.Out(LOG_ANTICHEAT, LOG_LVL_ERROR, "Empty word in `antispam_scores`.");
                 continue;
             }
 
-            m_scores[type][fields[0].GetCppString()] = fields[1].GetInt32();
+            uint8 type = fields[2].GetUInt8();
+            if (type >= MSG_TYPE_MAX)
+            {
+                sLog.Out(LOG_ANTICHEAT, LOG_LVL_ERROR, "Invalid type %u in `antispam_scores`.", type);
+                continue;
+            }
+
+            m_scores[type][word] = fields[1].GetInt32();
         } while (result->NextRow());
     }
 
