@@ -264,15 +264,6 @@ void Antispam::AddMessage(const std::string& msg, uint32 type, PlayerPointer fro
     PushToMessageQueue(messageBlock);
 }
 
-struct FindMsg
-{
-    FindMsg(const std::string& m) : msg(m) {}
-    bool operator()(const std::string& s) { return s == msg; }
-
-private:
-    const std::string& msg;
-};
-
 void Antispam::ProcessMessages(uint32 diff)
 {
     if (m_updateTimer <= diff)
