@@ -2438,6 +2438,26 @@ Anticheat.Botting.Penalty = 3
 Movement.PendingAckResponseTime = 4000
 
 ###################################################################################################################
+# ANTISPAM SETTINGS
+###################################################################################################################
+
+Antispam.Enable = 1
+Antispam.BanEnable = 0
+Antispam.MaxRestrictionLevel = 20
+Antispam.OriginalNormalizeMask = 0
+Antispam.FullyNormalizeMask = 511
+Antispam.ScoreThreshold = 4
+Antispam.Mutetime = 3600
+Antispam.ChatMask = 0
+Antispam.DetectThreshold = 3
+Antispam.RepeatCount = 5
+Antispam.UpdateTimer = 60000
+Antispam.MessageBlockSize = 5
+Antispam.FrequencyTime = 6
+Antispam.FrequencyCount = 5
+Antispam.MergeAllWhispers = 0
+
+###################################################################################################################
 # GAME MASTER SETTINGS
 #
 #    GM.LoginState

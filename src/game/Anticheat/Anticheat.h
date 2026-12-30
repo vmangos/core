@@ -54,25 +54,7 @@ class MovementAnticheat;
 class AccountPersistentData;
 struct AreaEntry;
 
-class AntispamInterface
-{
-public:
-    virtual ~AntispamInterface() {}
-
-    virtual void loadData() {}
-    virtual void loadConfig() {}
-
-    virtual std::string normalizeMessage(std::string const& msg, uint32 mask = 0) { return msg; }
-    virtual bool filterMessage(std::string const& msg) { return 0; }
-
-    virtual void addMessage(std::string const& msg, uint32 type, PlayerPointer from, PlayerPointer to) {}
-
-    virtual bool isMuted(uint32 accountId, bool checkChatType = false, uint32 chatType = 0) const { return false; }
-    virtual void mute(uint32 accountId) {}
-    virtual void unmute(uint32 accountId) {}
-    virtual void showMuted(WorldSession* session) {}
-};
-
+#include "Antispam/Antispam.h"
 #include "WardenAnticheat/Warden.hpp"
 #include "MovementAnticheat/MovementAnticheat.h"
 #include <mutex>
@@ -106,7 +88,7 @@ private:
 
 public:
     // Antispam wrappers
-    AntispamInterface* GetAntispam() const { return nullptr; }
+    Antispam* GetAntispam() const;
     bool CanWhisper(AccountPersistentData const& data, MasterPlayer* player) { return true; }
 
     static AnticheatManager* instance();

@@ -384,7 +384,7 @@ bool Utf8toWStr(std::string const& utf8str, std::wstring& wstr, size_t max_len)
     return true;
 }
 
-bool WStrToUtf8(std::wstring& wstr, std::string& utf8str)
+bool WStrToUtf8(std::wstring const& wstr, std::string& utf8str)
 {
     try
     {

@@ -85,9 +85,9 @@ void WorldSession::HandlePetitionBuyOpcode(WorldPackets::Petition::PetitionBuy c
     }
 
     // Check guild petition name (use whisper type - 6)
-    if (AntispamInterface *a = sAnticheatMgr->GetAntispam())
+    if (Antispam* a = sAnticheatMgr->GetAntispam())
     {
-        if (a->filterMessage(packet.name))
+        if (a->FilterMessage(packet.name))
         {
             sWorld.LogChat(this, "Guild", "Attempt to create guild petition with spam name");
             SendGuildCommandResult(GUILD_CREATE_S, packet.name, ERR_GUILD_NAME_INVALID);
