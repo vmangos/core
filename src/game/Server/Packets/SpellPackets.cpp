@@ -433,7 +433,7 @@ void WorldPackets::Spell::SpellGo::AppendBodyTo(ByteBuffer& buffer) const
 #else
         // some types not supported by earlier clients
         uint8 missInfo = missTargets[i].missCondition;
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_1
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
         if (missInfo == SPELL_MISS_REFLECT)
             missInfo = SPELL_MISS_DEFLECT;
 #else
