@@ -195,6 +195,9 @@ void WorldPackets::Misc::Who::ReadFromWorldPacket(WorldPacket& recv_data)
 
     uint32 zonesCount;
     recv_data >> zonesCount;
+    if (zonesCount > MaxZones) // client limit
+        throw ByteBufferException(false, recv_data.rpos(), zonesCount, recv_data.size());
+
     for (uint32 i = 0; i < zonesCount; ++i)
     {
         uint32 zone;
@@ -204,6 +207,9 @@ void WorldPackets::Misc::Who::ReadFromWorldPacket(WorldPacket& recv_data)
 
     uint32 strCount;
     recv_data >> strCount;
+    if (strCount > MaxStrings) // client limit
+        throw ByteBufferException(false, recv_data.rpos(), strCount, recv_data.size());
+
     for (uint32 i = 0; i < strCount; ++i)
     {
         std::string term;

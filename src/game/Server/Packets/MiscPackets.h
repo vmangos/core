@@ -299,6 +299,10 @@ namespace WorldPackets { namespace Misc
     class Who final : public ClientPacket
     {
     public:
+        // client limits
+        static constexpr uint32 MaxZones = 10;
+        static constexpr uint32 MaxStrings = 4;
+
         uint32                   levelMin = 0;
         uint32                   levelMax = 0;
         std::string              playerName;
