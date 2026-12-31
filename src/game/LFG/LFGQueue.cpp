@@ -52,6 +52,21 @@ void LFGPlayerQueueInfo::CalculateTalentRoles(Player* player)
         rolePriority.emplace_back(std::pair<LfgRoles, LfgRolePriority>(role, LFGMgr::GetPriority(Classes(player->GetClass()), role)));
 }
 
+// Matches are made on the queue thread and carried out later on the world thread. By then a player
+// can be on a loading screen or offline, and sObjectMgr.GetPlayer only finds players in the world.
+// Someone who is still connected goes back into the queue with the time already waited.
+// Call from the world thread: logout runs there too, so its removal from the queue always comes after this.
+static void ReturnToQueueIfConnected(LFGPlayerQueueInfo const& playerInfo, ObjectGuid playerGuid)
+{
+    if (!ObjectAccessor::FindPlayerNotInWorld(playerGuid))
+        return;
+
+    sWorld.GetLFGQueue().GetMessager().AddMessage([playerInfo, playerGuid](LFGQueue* queue)
+    {
+        queue->ReturnPlayer(playerInfo, playerGuid);
+    });
+}
+
 LfgRolePriority LFGPlayerQueueInfo::GetRolePriority(LfgRoles role)
 {
     for (const auto& iter : rolePriority)
@@ -151,8 +166,8 @@ void LFGQueue::Update()
                     qGroup->second.groupTimer = 5 * MINUTE * IN_MILLISECONDS;
                     sWorld.GetMessager().AddMessage([groupId = qGroup->first](World* world)
                     {
-                        Group* group = sObjectMgr.GetGroupById(groupId);
-                        group->BroadcastPacket(std::make_unique<WorldPackets::Misc::MeetingstoneInProgress>(), true);
+                        if (Group* group = sObjectMgr.GetGroupById(groupId))
+                            group->BroadcastPacket(std::make_unique<WorldPackets::Misc::MeetingstoneInProgress>(), true);
                     });
                 }
                 else
@@ -179,14 +194,23 @@ void LFGQueue::Update()
                 ObjectGuid leaderGuid = leader->first;
                 ObjectGuid memberGuid = playersInArea.front();
                 uint32 areaId = leader->second.areaId;
+                LFGPlayerQueueInfo leaderInfo = leader->second;
+                LFGPlayerQueueInfo memberInfo = m_queuedPlayers[memberGuid];
 
                 RemovePlayerFromQueue(leaderGuid, PLAYER_SYSTEM_LEAVE);
                 RemovePlayerFromQueue(memberGuid, PLAYER_SYSTEM_LEAVE);
 
-                sWorld.GetMessager().AddMessage([leaderGuid, memberGuid, areaId](World* world)
+                sWorld.GetMessager().AddMessage([leaderGuid, memberGuid, areaId, leaderInfo, memberInfo](World* world)
                 {
                     Player* leader = sObjectMgr.GetPlayer(leaderGuid);
                     Player* member = sObjectMgr.GetPlayer(memberGuid);
+
+                    if (!leader || !member)
+                    {
+                        ReturnToQueueIfConnected(leaderInfo, leaderGuid);
+                        ReturnToQueueIfConnected(memberInfo, memberGuid);
+                        return;
+                    }
 
                     WorldPackets::Misc::MeetingstoneMemberAdded packet;
                     packet.playerGuid = member->GetObjectGuid();
@@ -257,6 +281,8 @@ void LFGQueue::AddGroup(LFGGroupQueueInfo const& groupInfo, uint32 groupId)
     sWorld.GetMessager().AddMessage([groupId = groupId, areaId = groupInfo.areaId](World* world)
     {
         Group* group = sObjectMgr.GetGroupById(groupId);
+        if (!group)
+            return;
 
         auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneSetQueue>();
         packet->areaId = areaId;
@@ -275,10 +301,34 @@ void LFGQueue::AddPlayer(LFGPlayerQueueInfo const& playerInfo, ObjectGuid player
 
     sWorld.GetMessager().AddMessage([playerGuid, areaId = playerInfo.areaId](World* world)
     {
-        Player* player = sObjectMgr.GetPlayer(playerGuid);
-
-        player->GetSession()->SendMeetingstoneSetqueue(areaId, MEETINGSTONE_STATUS_JOINED_QUEUE);
+        if (Player* player = sObjectMgr.GetPlayer(playerGuid))
+            player->GetSession()->SendMeetingstoneSetqueue(areaId, MEETINGSTONE_STATUS_JOINED_QUEUE);
     });
+}
+
+void LFGQueue::ReturnPlayer(LFGPlayerQueueInfo const& playerInfo, ObjectGuid playerGuid)
+{
+    // Keeps the newer entry if the player has joined again meanwhile.
+    m_queuedPlayers.emplace(playerGuid, playerInfo);
+}
+
+void LFGQueue::ReturnGroup(LFGGroupQueueInfo const& groupInfo, uint32 groupId)
+{
+    m_queuedGroups.emplace(groupId, groupInfo);
+}
+
+void LFGQueue::UndoGroupMatch(uint32 groupId, LfgRoles role)
+{
+    auto itr = m_queuedGroups.find(groupId);
+    if (itr == m_queuedGroups.end())
+        return; // Already taken out as complete, RemoveGroupFromQueue puts it back.
+
+    LFGGroupQueueInfo& groupInfo = itr->second;
+    groupInfo.availableRoles |= role;
+    if (role == PLAYER_ROLE_DAMAGE && groupInfo.dpsCount > 0)
+        --groupInfo.dpsCount;
+    if (groupInfo.playerCount > 0)
+        --groupInfo.playerCount;
 }
 
 void LFGQueue::FindInArea(std::vector<ObjectGuid>& players, uint32 area, uint32 team, ObjectGuid const& exclude)
@@ -370,14 +420,42 @@ bool LFGQueue::FindRoleToGroup(ObjectGuid playerGuid, uint32 groupId, LfgRoles r
         }
 
         // Remove player from queue.
+        LFGPlayerQueueInfo playerInfo = qPlayer->second;
         RemovePlayerFromQueue(qPlayer->first, PLAYER_SYSTEM_LEAVE);
 
         ++qGroup->second.playerCount;
 
-        sWorld.GetMessager().AddMessage([playerGuid, groupId](World* world)
+        sWorld.GetMessager().AddMessage([playerGuid, groupId, role, playerInfo](World* world)
         {
             Group* group = sObjectMgr.GetGroupById(groupId);
             Player* player = sObjectMgr.GetPlayer(playerGuid);
+
+            if (!group || !player)
+            {
+                ReturnToQueueIfConnected(playerInfo, playerGuid);
+
+                if (group)
+                {
+                    sWorld.GetLFGQueue().GetMessager().AddMessage([groupId, role](LFGQueue* queue)
+                    {
+                        queue->UndoGroupMatch(groupId, role);
+                    });
+                }
+                return;
+            }
+
+            // The queue counts one too few if the leader uses the stone again while a match is taken back.
+            // The group is complete then, and this player keeps looking.
+            if (group->IsFull() && !group->IsMember(playerGuid))
+            {
+                ReturnToQueueIfConnected(playerInfo, playerGuid);
+
+                sWorld.GetLFGQueue().GetMessager().AddMessage([groupId](LFGQueue* queue)
+                {
+                    queue->RemoveGroupFromQueue(groupId, GROUP_SYSTEM_LEAVE);
+                });
+                return;
+            }
 
             auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneMemberAdded>();
             packet->playerGuid = playerGuid;
@@ -436,10 +514,27 @@ void LFGQueue::RemoveGroupFromQueue(uint32 groupId, GroupLeaveMethod leaveMethod
 
     if (iter != m_queuedGroups.end())
     {
-        sWorld.GetMessager().AddMessage([groupId, leaveMethod](World* world)
+        sWorld.GetMessager().AddMessage([groupId, leaveMethod, groupInfo = iter->second](World* world)
         {
             if (Group* grp = sObjectMgr.GetGroupById(groupId))
             {
+                // The queue counted five, but someone could not be added (see FindRoleToGroup). Keep looking.
+                if (leaveMethod == GROUP_SYSTEM_LEAVE && grp->GetMembersCount() < MAX_GROUP_SIZE)
+                {
+                    LFGGroupQueueInfo updatedInfo = groupInfo;
+                    grp->CalculateLFGRoles(updatedInfo);
+
+                    // A late leave message can have cleared the area although the leader has joined again.
+                    if (updatedInfo.areaId)
+                        grp->SetLFGAreaId(updatedInfo.areaId);
+
+                    sWorld.GetLFGQueue().GetMessager().AddMessage([groupId, updatedInfo](LFGQueue* queue)
+                    {
+                        queue->ReturnGroup(updatedInfo, groupId);
+                    });
+                    return;
+                }
+
                 if (leaveMethod == GROUP_CLIENT_LEAVE)
                 {
                     auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneSetQueue>();
