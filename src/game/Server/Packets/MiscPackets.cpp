@@ -193,8 +193,13 @@ void WorldPackets::Misc::Who::ReadFromWorldPacket(WorldPacket& recv_data)
     recv_data >> raceMask;
     recv_data >> classMask;
 
+    // Check each count before its loop. Reading a string past the end of the packet
+    // returns silently instead of throwing, so the packet's size does not end the loop.
     uint32 zonesCount;
     recv_data >> zonesCount;
+    if (zonesCount > 10)                                    // client limit
+        throw ByteBufferException(false, recv_data.rpos(), zonesCount, recv_data.size());
+
     for (uint32 i = 0; i < zonesCount; ++i)
     {
         uint32 zone;
@@ -204,6 +209,9 @@ void WorldPackets::Misc::Who::ReadFromWorldPacket(WorldPacket& recv_data)
 
     uint32 strCount;
     recv_data >> strCount;
+    if (strCount > 4)                                       // client limit
+        throw ByteBufferException(false, recv_data.rpos(), strCount, recv_data.size());
+
     for (uint32 i = 0; i < strCount; ++i)
     {
         std::string term;
