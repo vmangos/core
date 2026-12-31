@@ -211,7 +211,10 @@ void TemporarySummon::Update(uint32 update_diff,  uint32 diff)
                 {
                     // Prevent death while the mob is still in combat
                     if (!IsInCombat() && IsAlive())
+                    {
+                        SetInvincibilityHpThreshold(0);
                         DoKillUnit();
+                    }
                     m_timer = 0;
                 }
                 else

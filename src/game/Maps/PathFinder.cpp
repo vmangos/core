@@ -392,6 +392,19 @@ void PathInfo::BuildPolyPath(Vector3 const& startPos, Vector3 const& endPos)
     else
         m_type = PATHFIND_INCOMPLETE;
 
+    // the corridor does not reach the destination polygon: the path ends on its last polygon instead of
+    // going straight up or down to the destination height, unless the unit can fly or swim there
+    if (!m_forceDestination && m_pathPolyRefs[m_polyLength - 1] != endPoly)
+    {
+        bool canLeaveNavMesh = false;
+        if (m_sourceUnit)
+            canLeaveNavMesh = m_sourceUnit->GetTerrain()->IsUnderWater(endPos.x, endPos.y, endPos.z) ? m_sourceUnit->CanSwim() : m_sourceUnit->CanFly();
+
+        float closestPoint[VERTEX_SIZE];
+        if (!canLeaveNavMesh && dtStatusSucceed(m_navMeshQuery->closestPointOnPoly(m_pathPolyRefs[m_polyLength - 1], endPoint, closestPoint, nullptr)))
+            dtVcopy(endPoint, closestPoint);
+    }
+
     BuildPointPath(startPoint, endPoint, distToStartPoly, distToEndPoly);
 }
 
@@ -1019,9 +1032,21 @@ dtStatus PathInfo::findSmoothPath(float const* startPos, float const* endPos,
         }
     }
 
-    *smoothPathSize = nsmoothPath;
-
     // this is most likely a loop
+    if (nsmoothPath >= MAX_POINT_PATH_LENGTH)
+    {
+        int cornerCount = 0;
+        dtStatus const result = m_navMeshQuery->findStraightPath(startPos, endPos, polyPath, polyPathSize,
+            smoothPath, nullptr, nullptr, &cornerCount, maxSmoothPathSize, DT_STRAIGHTPATH_ALL_CROSSINGS);
+        if (dtStatusFailed(result))
+            return DT_FAILURE;
+
+        for (int i = 0; i < cornerCount; ++i)
+            smoothPath[i * VERTEX_SIZE + 1] += 0.5f;
+        nsmoothPath = cornerCount;
+    }
+
+    *smoothPathSize = nsmoothPath;
     return nsmoothPath < MAX_POINT_PATH_LENGTH ? DT_SUCCESS : DT_FAILURE;
 }
 

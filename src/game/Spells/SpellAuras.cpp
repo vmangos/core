@@ -208,7 +208,7 @@ pAuraHandler AuraHandler[TOTAL_AURAS] =
     &Aura::HandleAuraModResistanceExclusive,                //143 SPELL_AURA_MOD_RESISTANCE_EXCLUSIVE
     &Aura::HandleAuraSafeFall,                              //144 SPELL_AURA_SAFE_FALL                         implemented in WorldSession::HandleMovementOpcodes
     &Aura::HandleUnused,                                    //145 SPELL_AURA_CHARISMA obsolete?
-    &Aura::HandleUnused,                                    //146 SPELL_AURA_PERSUADED obsolete?
+    &Aura::HandleAuraPersuaded,                             //146 SPELL_AURA_PERSUADED obsolete?
     &Aura::HandleModMechanicImmunityMask,                   //147 SPELL_AURA_MECHANIC_IMMUNITY_MASK            implemented in Unit::IsImmuneToSpell and Unit::IsImmuneToSpellEffect (check part)
     &Aura::HandleAuraRetainComboPoints,                     //148 SPELL_AURA_RETAIN_COMBO_POINTS
     &Aura::HandleNoImmediateEffect,                         //149 SPELL_AURA_RESIST_PUSHBACK
@@ -5838,7 +5838,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             // Check for immune (not use charges)
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -5914,7 +5914,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             if (pdamage)
                 procVictim |= PROC_FLAG_TAKEN_ANY_DAMAGE;
 
-            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, PROC_EX_NORMAL_HIT, pdamage, originalDamage, BASE_ATTACK, spellProto));
+            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, PROC_EX_NORMAL_HIT, pdamage, originalDamage, BASE_ATTACK, spellProto->GetSpellSchoolMask(), spellProto));
 
             cleanDamage.absorb = absorb;
             cleanDamage.resist = resist;
@@ -5951,7 +5951,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             // Check for immune
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -5995,7 +5995,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             cleanDamage.absorb = absorb;
             cleanDamage.resist = resist;
 
-            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, PROC_EX_NORMAL_HIT, pdamage, originalDamage, BASE_ATTACK, spellProto));
+            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, PROC_EX_NORMAL_HIT, pdamage, originalDamage, BASE_ATTACK, spellProto->GetSpellSchoolMask(), spellProto));
             int32 new_damage = pCaster->DealDamage(target, pdamage, &cleanDamage, DOT, spellProto->GetSpellSchoolMask(), spellProto, false, nullptr, GetHolder()->IsReflected());
 
             if (!target->IsAlive() && pCaster->IsNonMeleeSpellCasted(false))
@@ -6030,7 +6030,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
 
             if (target->IsImmuneToSchool(spellProto, (1 << GetEffIndex())))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6067,7 +6067,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
                 uint32 procAttacker = PROC_FLAG_DEAL_HARMFUL_PERIODIC;
                 uint32 procVictim = PROC_FLAG_TAKE_HARMFUL_PERIODIC;
                 uint32 procEx = PROC_EX_NORMAL_HIT | PROC_EX_PERIODIC_POSITIVE;
-                pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, procEx, 1, pdamage, BASE_ATTACK, spellProto));
+                pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, procEx, 1, pdamage, BASE_ATTACK, spellProto->GetSpellSchoolMask(), spellProto));
                 return;
             }
 
@@ -6082,7 +6082,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             uint32 procAttacker = PROC_FLAG_DEAL_HARMFUL_PERIODIC;
             uint32 procVictim   = PROC_FLAG_TAKE_HARMFUL_PERIODIC;
             uint32 procEx = PROC_EX_NORMAL_HIT | PROC_EX_PERIODIC_POSITIVE;
-            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, procEx, gain, pdamage, BASE_ATTACK, spellProto));
+            pCaster->ProcDamageAndSpell(ProcSystemArguments(target, procAttacker, procVictim, procEx, gain, pdamage, BASE_ATTACK, spellProto->GetSpellSchoolMask(), spellProto));
 
             target->GetHostileRefManager().threatAssist(pCaster, float(gain) * 0.5f * sSpellMgr.GetSpellThreatMultiplier(spellProto), spellProto);
 
@@ -6148,7 +6148,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             // Check for immune (not use charges)
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6220,7 +6220,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             {
                 if (target->IsImmuneToSchool(spellProto, (1 << GetEffIndex())))
                 {
-                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                     return;
                 }
             }
@@ -6269,7 +6269,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             {
                 if (target->IsImmuneToSchool(spellProto, (1 << GetEffIndex())))
                 {
-                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                    pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                     return;
                 }
             }
@@ -6310,7 +6310,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             // Check for immune (not use charges)
             if (target->IsImmuneToDamage(spellProto->GetSpellSchoolMask(), spellProto))
             {
-                pCaster->SendSpellOrDamageImmune(target, spellProto->Id);
+                pCaster->SendSpellOrDamageImmune(target, spellProto->Id, true);
                 return;
             }
 
@@ -6351,7 +6351,7 @@ void Aura::PeriodicTick(SpellEntry const* sProto, AuraType auraType, uint32 data
             if (damageInfo.damage)
                 procVictim |= PROC_FLAG_TAKEN_ANY_DAMAGE;
 
-            pCaster->ProcDamageAndSpell(ProcSystemArguments(damageInfo.target, procAttacker, procVictim, procEx, damageInfo.damage, originalDamage, BASE_ATTACK, spellProto));
+            pCaster->ProcDamageAndSpell(ProcSystemArguments(damageInfo.target, procAttacker, procVictim, procEx, damageInfo.damage, originalDamage, BASE_ATTACK, spellProto->GetSpellSchoolMask(), spellProto));
 
             pCaster->DealSpellDamage(&damageInfo, true);
             break;
@@ -7273,6 +7273,29 @@ void Aura::HandleAuraSafeFall(bool Apply, bool Real)
     // implemented in WorldSession::HandleMovementOpcodes
 }
 
+void Aura::HandleAuraPersuaded(bool apply, bool Real)
+{
+    // only at real add/remove aura
+    if (!Real)
+        return;
+
+    Unit* target = GetTarget();
+
+    if (apply)
+    {
+        target->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PERSUADED);
+        target->SetGuidValue(UNIT_FIELD_PERSUADED, GetCasterGuid());
+    }
+    else
+    {
+        if (GetCasterGuid() != target->GetGuidValue(UNIT_FIELD_PERSUADED))
+            return;
+
+        target->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PERSUADED);
+        target->SetGuidValue(UNIT_FIELD_PERSUADED, ObjectGuid());
+    }
+}
+
 SpellAuraHolder::~SpellAuraHolder()
 {
     // note: auras in delete list won't be affected since they clear themselves from holder when adding to deletedAuraslist
@@ -7603,10 +7626,10 @@ void SpellAuraHolder::UpdateAuraDuration() const
 
     if (m_target->GetTypeId() == TYPEID_PLAYER)
     {
-        WorldPacket data(SMSG_UPDATE_AURA_DURATION, 5);
-        data << uint8(GetAuraSlot());
-        data << uint32(GetAuraDuration());
-        ((Player*)m_target)->SendDirectMessage(&data);
+        auto packet = std::make_unique<WorldPackets::Spell::UpdateAuraDuration>();
+        packet->auraSlot = GetAuraSlot();
+        packet->duration = GetAuraDuration();
+        ((Player*)m_target)->GetSession()->SendPacket(std::move(packet));
     }
 }
 

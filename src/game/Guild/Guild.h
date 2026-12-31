@@ -41,6 +41,16 @@ enum
     GUILD_ROSTER_MAX_LENGTH     = 0x8000 - 4, // max packet size accepted by client - packet header size
 };
 
+// Number of designs the client has, it refuses others in its own tabard window
+enum GuildEmblemLimits
+{
+    GUILD_EMBLEM_STYLES         = 170,
+    GUILD_EMBLEM_COLORS         = 17,
+    GUILD_BORDER_STYLES         = 6,
+    GUILD_BORDER_COLORS         = 17,
+    GUILD_BACKGROUND_COLORS     = 51,
+};
+
 enum GuildDefaultRanks
 {
     //these ranks can be modified, but they cannot be deleted
@@ -79,8 +89,8 @@ enum Typecommand
     GUILD_INVITE_S  = 0x01,
     GUILD_QUIT_S    = 0x03,
     GUILD_FOUNDER_S = 0x0E,
-    GUILD_UNK19     = 0x13,
-    GUILD_UNK20     = 0x14
+    GUILD_UNK19     = 0x13, // with no error no message, it signals GUILD_ROSTER_UPDATE (arg 1)
+    GUILD_UNK20     = 0x14  // same as GUILD_UNK19
     // [ZERO] in SMSG_GUILD_COMMAND_RESULT: 2,4-13,15-18 no effect for no error
 };
 
@@ -115,7 +125,7 @@ enum CommandErrors
     ERR_GUILD_RANKS_LOCKED          = 0x11,
     ERR_GUILD_RANK_IN_USE           = 0x12,
     ERR_GUILD_IGNORING_YOU_S        = 0x13,
-    ERR_GUILD_UNK20                 = 0x14  // for Typecommand 0x05 only
+    ERR_GUILD_UNK20                 = 0x14  // for Typecommand 0x05 only, it signals GUILD_ROSTER_UPDATE (arg 1)
 };
 
 enum GuildEvents

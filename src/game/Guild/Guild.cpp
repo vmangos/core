@@ -128,9 +128,9 @@ bool Guild::Create(Player* leader, std::string gname)
         return false;
 
     // Check guild name (use whisper type - 6)
-    if (AntispamInterface *a = sAnticheatMgr->GetAntispam())
+    if (Antispam* a = sAnticheatMgr->GetAntispam())
     {
-        if (a->filterMessage(gname))
+        if (a->FilterMessage(gname))
         {
             sWorld.LogChat(lSession, "Guild", "Attempt to create guild with spam name");
             return false;

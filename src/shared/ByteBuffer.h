@@ -274,22 +274,7 @@ class ByteBuffer
 
         ByteBuffer& operator>>(std::string& value)
         {
-            // prevent crash at wrong string format in packet
-            if (_rpos < size())
-            {
-                size_t startPos = _rpos;
-
-                while (_storage[_rpos] != '\0')
-                {
-                    _rpos++;
-
-                    if (_rpos + sizeof(char) > size())
-                        throw ByteBufferException(false, _rpos, sizeof(char), size());
-                }
-                value.assign((char*)(&_storage[startPos]), _rpos - startPos);
-                _rpos++;
-            }
-
+            value = ReadCString();
             return *this;
         }
 

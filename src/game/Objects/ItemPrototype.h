@@ -67,7 +67,7 @@ enum ItemPrototypeFlags
     ITEM_FLAG_EXOTIC                          = 0x00000008, // not used in pre-3.x
     ITEM_FLAG_DEPRECATED                      = 0x00000010, // can't repeat old note: appears red icon (like when item durability==0)
     ITEM_FLAG_INDESTRUCTIBLE                  = 0x00000020, // used for totem. Item can not be destroyed, except by using spell (item can be reagent for spell and then allowed)
-    ITEM_FLAG_PLAYERCAST                      = 0x00000040, // ? old note: usable
+    ITEM_FLAG_PLAYERCAST                      = 0x00000040, // the spell of an item use counts as the player's own cast in flight only with this flag
     ITEM_FLAG_NO_EQUIP_COOLDOWN               = 0x00000080,
     ITEM_FLAG_INTBONUSINSTEAD                 = 0x00000100,
     ITEM_FLAG_WRAPPER                         = 0x00000200, // used or not used wrapper

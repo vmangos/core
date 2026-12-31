@@ -1,19 +1,44 @@
 #include "./Utils.h"
 #include "../../Errors.h"
 
-/// Checks whenever the same (IPv4) Address is in the same subnet as the other one
+/// Checks whether two addresses of the same type are in the same subnet.
 bool IO::Networking::IsInSameSubnet(IpAddress const& ipAddressInQuestion, IpAddress const& subnetIpAddress, uint8_t subnetMaskInCidrNotation)
 {
-    if (ipAddressInQuestion.GetType() != IpAddress::Type::IPv4 || subnetIpAddress.GetType() != IpAddress::Type::IPv4)
+    if (ipAddressInQuestion.GetType() != subnetIpAddress.GetType())
         return false;
 
-    MANGOS_ASSERT(subnetMaskInCidrNotation >= 0 && subnetMaskInCidrNotation <= 32); // CIDR notation means that "255.255.255.0" is actually "24"
+    uint8_t maxPrefixLength = ipAddressInQuestion.GetType() == IpAddress::Type::IPv4 ? 32 : 128;
+    MANGOS_ASSERT(subnetMaskInCidrNotation <= maxPrefixLength);
 
-    // An IPv4 address is in the same subnet if the first n-bits (subnetMaskBits) are the same
-    uint32_t binarySubnetMask = 0xFFFFFFFF << (32 - subnetMaskInCidrNotation);
-    uint32_t inQuestionNet = ipAddressInQuestion._getInternalIPv4ReprAsUint32() & binarySubnetMask;
-    uint32_t subnetNet = subnetIpAddress._getInternalIPv4ReprAsUint32() & binarySubnetMask;
-    bool isInSameSubnet = (inQuestionNet == subnetNet);
+    if (ipAddressInQuestion.GetType() == IpAddress::Type::IPv4)
+    {
+        // Avoid shifting by the width of the type for a /0 prefix.
+        uint32_t binarySubnetMask = subnetMaskInCidrNotation == 0
+            ? 0
+            : 0xFFFFFFFFu << (32 - subnetMaskInCidrNotation);
+        uint32_t inQuestionNet = ipAddressInQuestion._getInternalIPv4ReprAsUint32() & binarySubnetMask;
+        uint32_t subnetNet = subnetIpAddress._getInternalIPv4ReprAsUint32() & binarySubnetMask;
+        return inQuestionNet == subnetNet;
+    }
 
-    return isInSameSubnet;
+    // Scope IDs distinguish IPv6 zones (for example, link-local interfaces).
+    if (ipAddressInQuestion.GetScopeId() != subnetIpAddress.GetScopeId())
+        return false;
+
+    auto const& inQuestionAddress = ipAddressInQuestion._getInternalIPv6ReprAsUint16Array();
+    auto const& subnetAddress = subnetIpAddress._getInternalIPv6ReprAsUint16Array();
+    uint8_t fullSegments = subnetMaskInCidrNotation / 16;
+    for (uint8_t i = 0; i < fullSegments; ++i)
+    {
+        if (inQuestionAddress[i] != subnetAddress[i])
+            return false;
+    }
+
+    uint8_t remainingBits = subnetMaskInCidrNotation % 16;
+    if (remainingBits == 0)
+        return true;
+
+    uint16_t partialSegmentMask = static_cast<uint16_t>(0xFFFFu << (16 - remainingBits));
+    return (inQuestionAddress[fullSegments] & partialSegmentMask) ==
+           (subnetAddress[fullSegments] & partialSegmentMask);
 }

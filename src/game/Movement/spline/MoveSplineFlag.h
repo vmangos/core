@@ -36,15 +36,15 @@ namespace Movement
             enum eFlags
             {
                 None         = 0x00000000,
-                Done         = 0x00000001,
+                Done         = 0x00000001,           // Client sets it once the duration has elapsed, then stops the unit at the end point
                 Falling      = 0x00000002,           // Affects elevation computation
-                Unknown3     = 0x00000004,
+                Unknown3     = 0x00000004,           // Client sets it when the spline ends or is stopped; set, the client treats the spline as finished
                 Unknown4     = 0x00000008,
                 Unknown5     = 0x00000010,
                 Unknown6     = 0x00000020,
                 Unknown7     = 0x00000040,
                 Unknown8     = 0x00000080,
-                Runmode      = 0x00000100,
+                Runmode      = 0x00000100,           // Without it the client sets the walk flag for the spline
                 Flying       = 0x00000200,           // Smooth movement(Catmullrom interpolation mode), flying animation
                 No_Spline    = 0x00000400,
                 Unknown12    = 0x00000800,
@@ -67,7 +67,7 @@ namespace Movement
                 Unknown28    = 0x10000000,
                 Unknown29    = 0x20000000,
                 Unknown30    = 0x40000000,
-                Unknown31    = 0x80000000,
+                Unknown31    = 0x80000000,          // Client pauses the spline: no time advance, the unit holds its position
 
                 // Masks
                 Mask_Final_Facing = Final_Point | Final_Target | Final_Angle,

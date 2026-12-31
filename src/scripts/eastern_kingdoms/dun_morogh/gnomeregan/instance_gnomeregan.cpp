@@ -1,4 +1,4 @@
-/* Copyright (C) 2006 - 2010 ScriptDev2 <https://scriptdev2.svn.sourceforge.net/>
+/*
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
@@ -14,302 +14,406 @@
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
-/* ScriptData
-SDName: Instance_Gnomeregan
-SD%Complete: 90%
-SDComment:  Support for Grubbis and Thermaplugg Encounters
-SDCategory: Gnomeregan
-EndScriptData */
-
 #include "scriptPCH.h"
-#include "gnomeregan.h"
+#include "Utilities/EventMap.h"
 
-instance_gnomeregan::instance_gnomeregan(Map* pMap) : ScriptedInstance(pMap),
-    m_uiBlastmasterShortfuseGUID(0),
-    m_uiCaveInNorthGUID(0),
-    m_uiCaveInSouthGUID(0),
-    m_uiDoorFinalChamberGUID(0)
+enum Gnomeregan
 {
-    Initialize();
-}
+    // TYPE_* are the indexes of the saved instance data, never renumber them.
+    // The DB uses TYPE_GRUBBIS (Emi event, condition 360) and TYPE_THERMAPLUGG (his EventAI).
+    TYPE_GRUBBIS                = 0,
+    TYPE_THERMAPLUGG            = 1,
+    TYPE_VISCOUS_FALLOUT        = 2,
+    TYPE_ELECTROCUTIONER        = 3,
+    TYPE_CROWD_PUMMELER         = 4,
+    INSTANCE_GNOMEREGAN_MAX_ENCOUNTER = 5,
 
-void instance_gnomeregan::Initialize()
-{
-    memset(&m_auiEncounter, 0, sizeof(m_auiEncounter));
-    memset(&m_asBombFaces, 0, sizeof(m_asBombFaces));
-    memset(&m_auiExplosiveSortedGUIDs, 0, sizeof(m_auiExplosiveSortedGUIDs));
-}
+    MAX_GNOME_FACES             = 6,
 
-void instance_gnomeregan::OnCreatureCreate(Creature* pCreature)
+    NPC_CROWD_PUMMELER          = 6229,
+    NPC_ELECTROCUTIONER_6000    = 6235,
+    NPC_VISCOUS_FALLOUT         = 7079,
+    NPC_MEKGINEER_THERMAPLUGG   = 7800,
+    NPC_WALKING_BOMB            = 7915,
+
+    GO_THE_FINAL_CHAMBER        = 142207,
+
+    GO_GNOME_FACE_1             = 142211,
+    GO_GNOME_FACE_2             = 142210,
+    GO_GNOME_FACE_3             = 142209,
+    GO_GNOME_FACE_4             = 142208,
+    GO_GNOME_FACE_5             = 142213,
+    GO_GNOME_FACE_6             = 142212,
+
+    // 142214-142219, GO_BUTTON_1 + n switches off face n
+    GO_BUTTON_1                 = 142214
+};
+
+static constexpr uint32 aGnomeFaces[MAX_GNOME_FACES] =
 {
-    switch (pCreature->GetEntry())
+    GO_GNOME_FACE_1,
+    GO_GNOME_FACE_2,
+    GO_GNOME_FACE_3,
+    GO_GNOME_FACE_4,
+    GO_GNOME_FACE_5,
+    GO_GNOME_FACE_6
+};
+
+enum GnomereganEvents : uint16
+{
+    // EVENT_BOMB_FACE_1 + face index, the six ids must stay contiguous
+    EVENT_BOMB_FACE_1 = 1
+};
+
+constexpr float fBombSpawnZ = -316.2625f;
+
+struct GnomereganBoss
+{
+    uint32 entry;
+    uint32 type;
+};
+
+static GnomereganBoss const GnomereganBosses[] =
+{
+    { NPC_VISCOUS_FALLOUT,       TYPE_VISCOUS_FALLOUT },
+    { NPC_ELECTROCUTIONER_6000,  TYPE_ELECTROCUTIONER },
+    { NPC_CROWD_PUMMELER,        TYPE_CROWD_PUMMELER  },
+    { NPC_MEKGINEER_THERMAPLUGG, TYPE_THERMAPLUGG     }
+};
+
+struct instance_gnomeregan : public ScriptedInstance
+{
+    uint32 m_auiEncounter[INSTANCE_GNOMEREGAN_MAX_ENCOUNTER] = {};
+    std::string m_strInstData;
+
+    // One bomb event per face while it is on
+    EventMap m_events;
+    ObjectGuid m_faceGuids[MAX_GNOME_FACES];
+    bool m_faceActive[MAX_GNOME_FACES] = {};
+    std::list<ObjectGuid> m_bombGuids;
+
+    ObjectGuid m_thermapluggGuid;
+    ObjectGuid m_finalChamberDoorGuid;
+
+    explicit instance_gnomeregan(Map* pMap) : ScriptedInstance(pMap) {}
+
+    static uint32 GetBossType(uint32 entry)
     {
-        case NPC_BLASTMASTER_SHORTFUSE:
-            m_uiBlastmasterShortfuseGUID = pCreature->GetGUID();
-            break;
-        case NPC_ALARM_A_BOMB_2600:
-            m_uiAlarmABomb2600GUID = pCreature->GetGUID();
-            break;
+        for (GnomereganBoss const& boss : GnomereganBosses)
+        {
+            if (boss.entry == entry)
+            {
+                return boss.type;
+            }
+        }
+
+        return INSTANCE_GNOMEREGAN_MAX_ENCOUNTER;
     }
-}
 
-void instance_gnomeregan::OnObjectCreate(GameObject* pGo)
-{
-    switch (pGo->GetEntry())
+    void OnCreatureCreate(Creature* pCreature) override
     {
-        case GO_RED_ROCKET:
-            m_lRedRocketGUIDs.push_back(pGo->GetGUID());
-            break;
-        case GO_CAVE_IN_NORTH:
-            m_uiCaveInNorthGUID = pGo->GetGUID();
-            break;
-        case GO_CAVE_IN_SOUTH:
-            m_uiCaveInSouthGUID = pGo->GetGUID();
-            break;
-        case GO_EXPLOSIVE_CHARGE:
-            m_lExplosiveCharges.push_back(pGo);
-            break;
-        case GO_THE_FINAL_CHAMBER:
-            m_uiDoorFinalChamberGUID = pGo->GetGUID();
-            break;
+        if (pCreature->GetEntry() == NPC_MEKGINEER_THERMAPLUGG)
+        {
+            m_thermapluggGuid = pCreature->GetObjectGuid();
+        }
 
-        case GO_GNOME_FACE_1:
-            m_asBombFaces[0].m_uiGnomeFaceGUID = pGo->GetGUID();
-            break;
-        case GO_GNOME_FACE_2:
-            m_asBombFaces[1].m_uiGnomeFaceGUID = pGo->GetGUID();
-            break;
-        case GO_GNOME_FACE_3:
-            m_asBombFaces[2].m_uiGnomeFaceGUID = pGo->GetGUID();
-            break;
-        case GO_GNOME_FACE_4:
-            m_asBombFaces[3].m_uiGnomeFaceGUID = pGo->GetGUID();
-            break;
-        case GO_GNOME_FACE_5:
-            m_asBombFaces[4].m_uiGnomeFaceGUID = pGo->GetGUID();
-            break;
-        case GO_GNOME_FACE_6:
-            m_asBombFaces[5].m_uiGnomeFaceGUID = pGo->GetGUID();
-            break;
+        OnCreatureRespawn(pCreature);
     }
-}
 
-static bool sortFromEastToWest(GameObject* pFirst, GameObject* pSecond)
-{
-    return pFirst && pSecond && pFirst->GetPositionY() < pSecond->GetPositionY();
-}
-
-void instance_gnomeregan::SetData(uint32 uiType, uint32 uiData)
-{
-    switch (uiType)
+    void OnCreatureDeath(Creature* pCreature) override
     {
-        case TYPE_GRUBBIS:
-            m_auiEncounter[TYPE_GRUBBIS] = uiData;
-            if (uiData == IN_PROGRESS)
-            {
-                // Sort the explosive charges if needed
-                if (!m_lExplosiveCharges.empty())
-                {
-                    // Sort from east to west
-                    m_lExplosiveCharges.sort(sortFromEastToWest);
+        uint32 const type = GetBossType(pCreature->GetEntry());
+        if (type < INSTANCE_GNOMEREGAN_MAX_ENCOUNTER)
+        {
+            SetData(type, DONE);
+        }
+    }
 
-                    // Sort to south and north
-                    uint8 uiCounterSouth = 0;
-                    uint8 uiCounterNorth = 0;
-                    GameObject* pCaveInSouth = instance->GetGameObject(m_uiCaveInSouthGUID);
-                    GameObject* pCaveInNorth = instance->GetGameObject(m_uiCaveInNorthGUID);
-                    if (pCaveInSouth && pCaveInNorth)
-                    {
-                        for (const auto& pGo : m_lExplosiveCharges)
-                        {
-                            if (pGo->GetDistanceOrder(pCaveInSouth, pCaveInNorth) && uiCounterSouth < MAX_EXPLOSIVES_PER_SIDE)
-                            {
-                                m_auiExplosiveSortedGUIDs[0][uiCounterSouth] = pGo->GetGUID();
-                                uiCounterSouth++;
-                            }
-                            else if (uiCounterNorth < MAX_EXPLOSIVES_PER_SIDE)
-                            {
-                                m_auiExplosiveSortedGUIDs[1][uiCounterNorth] = pGo->GetGUID();
-                                uiCounterNorth++;
-                            }
-                        }
-                        m_lExplosiveCharges.clear();
-                    }
-                }
-            }
-            if (uiData == FAIL)
-            {
-                // Despawn possible spawned explosive charges
-                SetData(TYPE_EXPLOSIVE_CHARGE, DATA_EXPLOSIVE_CHARGE_USE);
-            }
-            if (uiData == DONE)
-            {
-                for (const auto& guid : m_lRedRocketGUIDs)
-                    DoRespawnGameObject(guid, HOUR);
-            }
-            break;
-        case TYPE_EXPLOSIVE_CHARGE:
-            switch (uiData)
-            {
-                case DATA_EXPLOSIVE_CHARGE_1:
-                    DoRespawnGameObject(m_auiExplosiveSortedGUIDs[0][0], HOUR);
-                    m_luiSpawnedExplosiveChargeGUIDs.push_back(m_auiExplosiveSortedGUIDs[0][0]);
-                    break;
-                case DATA_EXPLOSIVE_CHARGE_2:
-                    DoRespawnGameObject(m_auiExplosiveSortedGUIDs[0][1], HOUR);
-                    m_luiSpawnedExplosiveChargeGUIDs.push_back(m_auiExplosiveSortedGUIDs[0][1]);
-                    break;
-                case DATA_EXPLOSIVE_CHARGE_3:
-                    DoRespawnGameObject(m_auiExplosiveSortedGUIDs[1][0], HOUR);
-                    m_luiSpawnedExplosiveChargeGUIDs.push_back(m_auiExplosiveSortedGUIDs[1][0]);
-                    break;
-                case DATA_EXPLOSIVE_CHARGE_4:
-                    DoRespawnGameObject(m_auiExplosiveSortedGUIDs[1][1], HOUR);
-                    m_luiSpawnedExplosiveChargeGUIDs.push_back(m_auiExplosiveSortedGUIDs[1][1]);
-                    break;
-                case DATA_EXPLOSIVE_CHARGE_USE:
-                    Creature* pBlastmaster = instance->GetCreature(m_uiBlastmasterShortfuseGUID);
-                    if (!pBlastmaster)
-                        break;
-                    for (const auto& guid : m_luiSpawnedExplosiveChargeGUIDs)
-                    {
-                        if (GameObject* pExplosive = instance->GetGameObject(guid))
-                            pExplosive->Use(pBlastmaster);
-                    }
-                    m_luiSpawnedExplosiveChargeGUIDs.clear();
-                    break;
-            }
+    // A killed boss stays dead for the life of the instance, also after his respawn time or a server restart.
+    void OnCreatureRespawn(Creature* pCreature) override
+    {
+        uint32 const type = GetBossType(pCreature->GetEntry());
+        if (type < INSTANCE_GNOMEREGAN_MAX_ENCOUNTER && m_auiEncounter[type] == DONE)
+        {
+            pCreature->AddObjectToRemoveList();
+        }
+    }
+
+    void OnObjectCreate(GameObject* pGo) override
+    {
+        if (pGo->GetEntry() == GO_THE_FINAL_CHAMBER)
+        {
+            m_finalChamberDoorGuid = pGo->GetObjectGuid();
             return;
-        case TYPE_THERMAPLUGG:
-            m_auiEncounter[TYPE_THERMAPLUGG] = uiData;
+        }
+
+        for (uint8 i = 0; i < MAX_GNOME_FACES; ++i)
+        {
+            if (aGnomeFaces[i] == pGo->GetEntry())
+            {
+                m_faceGuids[i] = pGo->GetObjectGuid();
+                return;
+            }
+        }
+    }
+
+    void SetData(uint32 uiType, uint32 uiData) override
+    {
+        if (uiType >= INSTANCE_GNOMEREGAN_MAX_ENCOUNTER)
+        {
+            return;
+        }
+
+        m_auiEncounter[uiType] = uiData;
+
+        if (uiType == TYPE_THERMAPLUGG)
+        {
             if (uiData == IN_PROGRESS)
             {
-                // Make Door locked
-                if (GameObject* pDoor = instance->GetGameObject(m_uiDoorFinalChamberGUID))
-                {
-                    if (pDoor->getLootState() == GO_ACTIVATED)
-                        pDoor->ResetDoorOrButton();
+                DoUseFinalChamberDoor(true);
 
-                    // Doesn't work here, because the flags are to be reseted on next tick in GO::Update
-                    pDoor->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_LOCKED);
-                }
-
-                // Always directly activates this bomb-face
+                // Face 03 always switches on at the pull
                 DoActivateBombFace(2);
             }
             else if (uiData == DONE || uiData == FAIL)
             {
-                // Make Door unlocked again
-                if (GameObject* pDoor = instance->GetGameObject(m_uiDoorFinalChamberGUID))
+                DoUseFinalChamberDoor(false);
+
+                for (uint8 i = 0; i < MAX_GNOME_FACES; ++i)
                 {
-                    if (pDoor->getLootState() == GO_READY)
-                        pDoor->UseDoorOrButton();
-                    pDoor->RemoveFlag(GAMEOBJECT_FLAGS, GO_FLAG_LOCKED);
+                    DoDeactivateBombFace(i);
                 }
 
-                // Deactivate all remaining BombFaces
-                for (uint8 i = 0; i < MAX_GNOME_FACES; i++)
-                    DoDeactivateBombFace(i);
+                if (uiData == FAIL)
+                {
+                    for (ObjectGuid const& guid : m_bombGuids)
+                    {
+                        if (Creature* pBomb = instance->GetCreature(guid))
+                        {
+                            pBomb->ForcedDespawn();
+                        }
+                    }
+                }
+                m_bombGuids.clear();
             }
-            break;
+        }
+
+        if (uiData == DONE)
+        {
+            OUT_SAVE_INST_DATA;
+
+            std::ostringstream saveStream;
+            for (uint32 const encounter : m_auiEncounter)
+            {
+                saveStream << encounter << " ";
+            }
+
+            m_strInstData = saveStream.str();
+
+            SaveToDB();
+            OUT_SAVE_INST_DATA_COMPLETE;
+        }
     }
 
-    if (uiData == DONE)
+    char const* Save() override
     {
-        OUT_SAVE_INST_DATA;
-
-        std::ostringstream saveStream;
-        saveStream << m_auiEncounter[0] << " " << m_auiEncounter[1];
-
-        strInstData = saveStream.str();
-
-        SaveToDB();
-        OUT_SAVE_INST_DATA_COMPLETE;
+        return m_strInstData.c_str();
     }
-}
 
-void instance_gnomeregan::Load(char const* chrIn)
-{
-    if (!chrIn)
+    void Load(char const* chrIn) override
     {
-        OUT_LOAD_INST_DATA_FAIL;
-        return;
+        if (!chrIn)
+        {
+            OUT_LOAD_INST_DATA_FAIL;
+            return;
+        }
+
+        OUT_LOAD_INST_DATA(chrIn);
+
+        std::istringstream loadStream(chrIn);
+        for (uint32& encounter : m_auiEncounter)
+        {
+            loadStream >> encounter;
+            if (encounter == IN_PROGRESS)
+            {
+                encounter = NOT_STARTED;
+            }
+        }
+
+        OUT_LOAD_INST_DATA_COMPLETE;
     }
 
-    OUT_LOAD_INST_DATA(chrIn);
-
-    std::istringstream loadStream(chrIn);
-    loadStream >> m_auiEncounter[0] >> m_auiEncounter[1];
-
-    for (uint32 & i : m_auiEncounter)
-        if (i == IN_PROGRESS)
-            i = NOT_STARTED;
-
-    OUT_LOAD_INST_DATA_COMPLETE;
-}
-
-uint32 instance_gnomeregan::GetData(uint32 uiType)
-{
-    switch (uiType)
+    uint32 GetData(uint32 uiType) override
     {
-        case TYPE_GRUBBIS:
-            return m_auiEncounter[0];
-        case TYPE_THERMAPLUGG:
-            return m_auiEncounter[1];
-        default:
-            return 0;
-    }
-}
+        if (uiType < INSTANCE_GNOMEREGAN_MAX_ENCOUNTER)
+        {
+            return m_auiEncounter[uiType];
+        }
 
-uint64 instance_gnomeregan::GetData64(uint32 uiData)
-{
-    switch (uiData)
+        return 0;
+    }
+
+    void Update(uint32 uiDiff) override
     {
-        case GO_CAVE_IN_NORTH:
-            return m_uiCaveInNorthGUID;
-        case GO_CAVE_IN_SOUTH:
-            return m_uiCaveInSouthGUID;
-        case NPC_ALARM_A_BOMB_2600:
-            return m_uiAlarmABomb2600GUID;
-        default:
-            return 0;
+        m_events.Update(uiDiff);
+
+        while (uint32 const eventId = m_events.ExecuteEvent())
+        {
+            DoSummonBomb(uint8(eventId - EVENT_BOMB_FACE_1));
+            m_events.Repeat(Seconds(21));
+        }
     }
-}
 
-sBombFace* instance_gnomeregan::GetBombFaces()
-{
-    return m_asBombFaces;
-}
-
-void instance_gnomeregan::DoActivateBombFace(uint8 uiIndex)
-{
-    if (uiIndex >= MAX_GNOME_FACES)
-        return;
-
-    if (!m_asBombFaces[uiIndex].m_bActivated)
+    void DoActivateBombFace(uint8 uiIndex)
     {
-        DoUseDoorOrButton(m_asBombFaces[uiIndex].m_uiGnomeFaceGUID);
-        m_asBombFaces[uiIndex].m_bActivated = true;
-        m_asBombFaces[uiIndex].m_uiBombTimer = 3000;
+        if (uiIndex >= MAX_GNOME_FACES || m_faceActive[uiIndex])
+        {
+            return;
+        }
+
+        DoUseDoorOrButton(m_faceGuids[uiIndex].GetRawValue());
+        m_faceActive[uiIndex] = true;
+        m_events.ScheduleEvent(EVENT_BOMB_FACE_1 + uiIndex, Milliseconds(500), Milliseconds(2500));
     }
-}
 
-void instance_gnomeregan::DoDeactivateBombFace(uint8 uiIndex)
-{
-    if (uiIndex >= MAX_GNOME_FACES)
-        return;
-
-    if (m_asBombFaces[uiIndex].m_bActivated)
+    void DoDeactivateBombFace(uint8 uiIndex)
     {
-        DoUseDoorOrButton(m_asBombFaces[uiIndex].m_uiGnomeFaceGUID);
-        m_asBombFaces[uiIndex].m_bActivated = false;
-        m_asBombFaces[uiIndex].m_uiBombTimer = 0;
+        if (uiIndex >= MAX_GNOME_FACES || !m_faceActive[uiIndex])
+        {
+            return;
+        }
+
+        DoUseDoorOrButton(m_faceGuids[uiIndex].GetRawValue());
+        m_faceActive[uiIndex] = false;
+        m_events.CancelEvent(EVENT_BOMB_FACE_1 + uiIndex);
     }
-}
+
+    void DoSummonBomb(uint8 uiIndex)
+    {
+        m_bombGuids.remove_if([this](ObjectGuid const& guid)
+        {
+            Creature* pBomb = instance->GetCreature(guid);
+            return !pBomb || !pBomb->IsAlive();
+        });
+
+        if (m_bombGuids.size() >= MAX_GNOME_FACES)
+        {
+            return;
+        }
+
+        Creature* pThermaplugg = instance->GetCreature(m_thermapluggGuid);
+        GameObject* pFace = instance->GetGameObject(m_faceGuids[uiIndex]);
+        if (!pThermaplugg || !pFace)
+        {
+            return;
+        }
+
+        // The bomb appears on the ledge in front of its face, 35 % of the way from the face to the boss' spawn
+        Position const& home = pThermaplugg->GetHomePosition();
+        float const fX = 0.35f * home.x + 0.65f * pFace->GetPositionX();
+        float const fY = 0.35f * home.y + 0.65f * pFace->GetPositionY();
+
+        // The bomb walks to the boss by its own spawn script (EventAI 791501)
+        if (Creature* pBomb = pThermaplugg->SummonCreature(NPC_WALKING_BOMB, fX, fY, fBombSpawnZ, 0.0f, TEMPSUMMON_CORPSE_DESPAWN, 0))
+        {
+            m_bombGuids.push_back(pBomb->GetObjectGuid());
+        }
+    }
+
+    void DoUseFinalChamberDoor(bool bLock)
+    {
+        GameObject* pDoor = instance->GetGameObject(m_finalChamberDoorGuid);
+        if (!pDoor)
+        {
+            return;
+        }
+
+        if (bLock)
+        {
+            if (pDoor->getLootState() == GO_ACTIVATED)
+            {
+                pDoor->ResetDoorOrButton();
+            }
+            pDoor->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_LOCKED);
+        }
+        else
+        {
+            if (pDoor->getLootState() == GO_READY)
+            {
+                pDoor->UseDoorOrButton();
+            }
+            pDoor->RemoveFlag(GAMEOBJECT_FLAGS, GO_FLAG_LOCKED);
+        }
+    }
+};
 
 InstanceData* GetInstanceData_instance_gnomeregan(Map* pMap)
 {
     return new instance_gnomeregan(pMap);
+}
+
+// 12709 - Collecting Fallout (Heavy Leaden Collection Phial)
+struct GnomereganCollectingFalloutScript : public SpellScript
+{
+    uint32 chosenEffect = 0;
+
+    void OnInit(Spell* /*spell*/) final
+    {
+        chosenEffect = urand(EFFECT_INDEX_0, EFFECT_INDEX_1);
+    }
+
+    bool OnEffectExecute(Spell* spell, SpellEffectIndex effIdx) const final
+    {
+        // only execute one of the trigger spell effects
+        return effIdx == chosenEffect;
+    }
+};
+
+SpellScript* GetScript_GnomereganCollectingFallout(SpellEntry const*)
+{
+    return new GnomereganCollectingFalloutScript();
+}
+
+enum Thermaplugg : uint32
+{
+    SPELL_ACTIVATE_BOMB_A     = 11511,
+    SPELL_ACTIVATE_BOMB_B     = 11795
+};
+
+// Thermaplugg fights by EventAI and spell lists, his script only switches on a random face for Activate Bomb A / B.
+// A face already on stays on.
+bool EffectDummyCreature_spell_boss_thermaplugg(WorldObject* /*pCaster*/, uint32 uiSpellId, SpellEffectIndex uiEffIndex, Creature* pCreatureTarget)
+{
+    if ((uiSpellId != SPELL_ACTIVATE_BOMB_A && uiSpellId != SPELL_ACTIVATE_BOMB_B) || uiEffIndex != EFFECT_INDEX_0)
+    {
+        return false;
+    }
+
+    auto* pInstance = dynamic_cast<instance_gnomeregan*>(pCreatureTarget->GetInstanceData());
+    if (!pInstance)
+    {
+        return false;
+    }
+
+    pInstance->DoActivateBombFace(urand(0, MAX_GNOME_FACES - 1));
+    return true;
+}
+
+bool GOHello_go_gnomeface_button(Player* pPlayer, GameObject* pGo)
+{
+    auto* pInstance = dynamic_cast<instance_gnomeregan*>(pPlayer->GetInstanceData());
+    if (!pInstance)
+    {
+        return false;
+    }
+
+    uint32 const uiIndex = pGo->GetEntry() - GO_BUTTON_1;
+    if (uiIndex < MAX_GNOME_FACES)
+    {
+        pInstance->DoDeactivateBombFace(uint8(uiIndex));
+    }
+
+    return false;
 }
 
 void AddSC_instance_gnomeregan()
@@ -319,5 +423,20 @@ void AddSC_instance_gnomeregan()
     pNewScript = new Script;
     pNewScript->Name = "instance_gnomeregan";
     pNewScript->GetInstanceData = &GetInstanceData_instance_gnomeregan;
+    pNewScript->RegisterSelf();
+
+    pNewScript = new Script;
+    pNewScript->Name = "spell_gnomeregan_collecting_fallout";
+    pNewScript->GetSpellScript = &GetScript_GnomereganCollectingFallout;
+    pNewScript->RegisterSelf();
+
+    pNewScript = new Script;
+    pNewScript->Name = "boss_thermaplugg";
+    pNewScript->pEffectDummyCreature = &EffectDummyCreature_spell_boss_thermaplugg;
+    pNewScript->RegisterSelf();
+
+    pNewScript = new Script;
+    pNewScript->Name = "go_gnomeface_button";
+    pNewScript->pGOHello = &GOHello_go_gnomeface_button;
     pNewScript->RegisterSelf();
 }

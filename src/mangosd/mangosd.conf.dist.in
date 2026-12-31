@@ -113,6 +113,11 @@ BindIP = "0.0.0.0"
 #        Amount of movement packets that need to be sent to a session within 10 seconds before compression is enabled.
 #        Default: 300
 #
+#    Compression.Broadcaster.Count
+#        Amount of movement packets that need to be queued on a player broadcaster within one update before compression is enabled.
+#        This is only used when Network.PacketBroadcast is enabled.
+#        Default: 10
+#
 #    PlayerLimit
 #        Initial realm capacity. Excluding Mods, GM's and Admins
 #        Default: 100
@@ -389,6 +394,7 @@ ProcessPriority = 1
 Compression.Level = 1
 Compression.Update.Size = 128
 Compression.Movement.Count = 300
+Compression.Broadcaster.Count = 10
 PlayerLimit = 100
 PlayerHardLimit = 0
 LoginQueue.GracePeriodSecs = 0
@@ -2430,6 +2436,26 @@ Anticheat.Botting.Penalty = 3
 
 # Time to wait for movement change ack
 Movement.PendingAckResponseTime = 4000
+
+###################################################################################################################
+# ANTISPAM SETTINGS
+###################################################################################################################
+
+Antispam.Enable = 1
+Antispam.BanEnable = 0
+Antispam.MaxRestrictionLevel = 20
+Antispam.OriginalNormalizeMask = 0
+Antispam.FullyNormalizeMask = 511
+Antispam.ScoreThreshold = 4
+Antispam.Mutetime = 3600
+Antispam.ChatMask = 0
+Antispam.DetectThreshold = 3
+Antispam.RepeatCount = 5
+Antispam.UpdateTimer = 60000
+Antispam.MessageBlockSize = 5
+Antispam.FrequencyTime = 6
+Antispam.FrequencyCount = 5
+Antispam.MergeAllWhispers = 0
 
 ###################################################################################################################
 # GAME MASTER SETTINGS

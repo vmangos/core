@@ -33,7 +33,8 @@
 class Item;
 class Player;
 class Unit;
-class WorldPacket;
+
+namespace WorldPackets { namespace AuctionHouse { class AuctionListResult; } }
 
 #define MIN_AUCTION_TIME (2*HOUR)
 
@@ -86,7 +87,7 @@ struct AuctionEntry
     uint32 GetHouseFaction() const { return auctionHouseEntry->faction; }
     uint32 GetAuctionCut() const;
     uint32 GetAuctionOutBid() const;
-    bool BuildAuctionInfo(WorldPacket& data) const;
+    void BuildAuctionInfo(WorldPackets::AuctionHouse::AuctionListResult& packet) const;
     void DeleteFromDB() const;
     void SaveToDB() const;
     bool IsAvailableFor(Player* player);
@@ -133,11 +134,9 @@ class AuctionHouseObject
 
         void Update();
 
-        void BuildListBidderItems(WorldPacket& data, Player* player, uint32 listfrom, uint32& count, uint32& totalcount);
-        void BuildListOwnerItems(WorldPacket& data, Player* player, uint32 listfrom, uint32& count, uint32& totalcount);
-        void BuildListAuctionItems(WorldPacket& data, Player* player,
-                AuctionHouseClientQuery const& query,
-            uint32& count, uint32& totalcount);
+        void BuildListBidderItems(WorldPackets::AuctionHouse::AuctionListResult& packet, Player* player, uint32 listfrom);
+        void BuildListOwnerItems(WorldPackets::AuctionHouse::AuctionListResult& packet, Player* player, uint32 listfrom);
+        void BuildListAuctionItems(WorldPackets::AuctionHouse::AuctionListResult& packet, Player* player, AuctionHouseClientQuery const& query);
         uint32 GetAccountAuctionCount(uint32 accountId) { return AccountAuctionMap.count(accountId); }
     private:
         // Map BUYOUT prices to entry for pre-sorted results. We maintain it in

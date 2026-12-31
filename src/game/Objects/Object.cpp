@@ -185,6 +185,10 @@ void MovementInfo::CorrectData()
     REMOVE_VIOLATING_FLAGS(HasMovementFlag(MOVEFLAG_FORWARD) && HasMovementFlag(MOVEFLAG_BACKWARD),
                            MOVEFLAG_FORWARD | MOVEFLAG_BACKWARD);
 
+    // Only the server starts splines, clients never send this flag. With it create blocks announce spline data
+    // that may not be there, and the receiving client reads whatever follows, without a check of the point count.
+    RemoveMovementFlag(MOVEFLAG_SPLINE_ENABLED);
+
 #undef REMOVE_VIOLATING_FLAGS
 }
 
@@ -303,14 +307,61 @@ void Object::SendForcedObjectUpdate()
         itr.second.Send(itr.first->GetSession());
 }
 
-void Object::BuildMovementUpdateBlock(UpdateData& data, uint8 flags) const
+// Movement info, speeds and spline of a unit. Same structure in create and movement update blocks.
+static void WriteUnitMovement(Object const* object, ByteBuffer& data)
 {
-    ByteBuffer& buf = data.AddUpdateBlockAndGetBuffer(GetObjectGuid().IsTransport() || GetObjectGuid().IsMOTransport());
+    WorldObject const* wobject = object->ToWorldObject();
+    MovementInfo m = wobject ? wobject->m_movementInfo : MovementInfo();
+    if (!m.ctime)
+    {
+        m.stime = WorldTimer::getMSTime() + 1000;
+        if (object->GetObjectGuid().IsTransport() || object->GetObjectGuid().IsMOTransport())
+        {
+            GameObject const* go = static_cast<GameObject const*>(object);
+            m.ChangePosition(go->GetStationaryX(), go->GetStationaryY(), go->GetStationaryZ(), go->GetStationaryO());
+        }
+        else if (wobject)
+            m.ChangePosition(wobject->GetPositionX(), wobject->GetPositionY(), wobject->GetPositionZ(), wobject->GetOrientation());
+    }
+    if (object->IsCreature())
+        m.moveFlags = m.moveFlags & ~MOVEFLAG_ROOT;
+    data << m;
+
+    if (Unit const* unit = object->ToUnit())
+    {
+        data << float(unit->GetSpeed(MOVE_WALK));
+        data << float(unit->GetSpeed(MOVE_RUN));
+        data << float(unit->GetSpeed(MOVE_RUN_BACK));
+        data << float(unit->GetSpeed(MOVE_SWIM));
+        data << float(unit->GetSpeed(MOVE_SWIM_BACK));
+        data << float(unit->GetSpeed(MOVE_TURN_RATE));
+        // Send current movement informations
+        if (unit->m_movementInfo.moveFlags & MOVEFLAG_SPLINE_ENABLED)
+            Movement::PacketBuilder::WriteCreate(*(unit->movespline), data);
+    }
+    else
+        for (int i = 0; i < MAX_MOVE_TYPE; ++i)
+            data << float(1.0f);
+}
+
+// Must not be sent in a packet that has the transport flag set. The client goes through the blocks
+// twice in that case, and the first time it skips 8 bytes for the guid here even though it is packed.
+void Object::BuildMovementUpdateBlock(UpdateData& data) const
+{
+    Unit const* unit = ToUnit();
+    ASSERT(unit); // client does not check the object type
+
+    ByteBuffer& buf = data.AddUpdateBlockAndGetBuffer(false);
 
     buf << uint8(UPDATETYPE_MOVEMENT);
-    buf << GetObjectGuid();
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+    buf << GetPackGUID();
+#else
+    buf << GetGUID();
+#endif
 
-    BuildMovementUpdate(&buf, flags);
+    // Unlike in create blocks there are no update flags here.
+    WriteUnitMovement(unit, buf);
 }
 
 void Object::BuildCreateUpdateBlockForPlayer(UpdateData& data, Player* target) const
@@ -512,32 +563,7 @@ void Object::BuildMovementUpdate(ByteBuffer* data, uint8 updateFlags) const
     {
         Unit const* unit = ToUnit();
         ASSERT(unit);
-        WorldObject const* wobject = (WorldObject*)this;
-        MovementInfo m = wobject->m_movementInfo;
-        if (!m.ctime)
-        {
-            m.stime = WorldTimer::getMSTime() + 1000;
-            m.ChangePosition(wobject->GetPositionX(), wobject->GetPositionY(), wobject->GetPositionZ(), wobject->GetOrientation());
-        }
-        if (unit->ToCreature())
-            m.moveFlags = m.moveFlags & ~MOVEFLAG_ROOT;
-        *data << m;
-
-        if (unit)
-        {
-            *data << float(unit->GetSpeed(MOVE_WALK));
-            *data << float(unit->GetSpeed(MOVE_RUN));
-            *data << float(unit->GetSpeed(MOVE_RUN_BACK));
-            *data << float(unit->GetSpeed(MOVE_SWIM));
-            *data << float(unit->GetSpeed(MOVE_SWIM_BACK));
-            *data << float(unit->GetSpeed(MOVE_TURN_RATE));
-            // Send current movement informations
-            if (unit->m_movementInfo.moveFlags & MOVEFLAG_SPLINE_ENABLED)
-                Movement::PacketBuilder::WriteCreate(*(unit->movespline), *data);
-        }
-        else
-            for (int i = 0; i < MAX_MOVE_TYPE; ++i)
-                *data << float(1.0f);
+        WriteUnitMovement(unit, *data);
     }
     else
     {
@@ -597,38 +623,7 @@ void Object::BuildMovementUpdate(ByteBuffer* data, uint8 updateFlags) const
             *data << uint32(sWorld.GetCurrentMSTime());
     }
 #else
-    WorldObject const* wobject = ToWorldObject();
-    MovementInfo m = wobject ? wobject->m_movementInfo : MovementInfo();
-    if (!m.ctime)
-    {
-        m.stime = WorldTimer::getMSTime() + 1000;
-        if (updateFlags & UPDATEFLAG_TRANSPORT)
-        {
-            GameObject const* go = static_cast<GameObject const*>(wobject);
-            m.ChangePosition(go->GetStationaryX(), go->GetStationaryY(), go->GetStationaryZ(), go->GetStationaryO());
-        }
-        else if (wobject)
-            m.ChangePosition(wobject->GetPositionX(), wobject->GetPositionY(), wobject->GetPositionZ(), wobject->GetOrientation());
-    }
-    if (IsCreature())
-        m.moveFlags = m.moveFlags & ~MOVEFLAG_ROOT;
-    *data << m;
-
-    if (Unit const* unit = ToUnit())
-    {
-        *data << float(unit->GetSpeed(MOVE_WALK));
-        *data << float(unit->GetSpeed(MOVE_RUN));
-        *data << float(unit->GetSpeed(MOVE_RUN_BACK));
-        *data << float(unit->GetSpeed(MOVE_SWIM));
-        *data << float(unit->GetSpeed(MOVE_SWIM_BACK));
-        *data << float(unit->GetSpeed(MOVE_TURN_RATE));
-        // Send current movement informations
-        if (unit->m_movementInfo.moveFlags & MOVEFLAG_SPLINE_ENABLED)
-            Movement::PacketBuilder::WriteCreate(*(unit->movespline), *data);
-    }
-    else
-        for (int i = 0; i < MAX_MOVE_TYPE; ++i)
-            *data << float(1.0f);
+    WriteUnitMovement(this, *data);
 #endif
 }
 
@@ -1015,6 +1010,7 @@ void Object::ClearUpdateMask(bool remove)
         m_objectUpdated = false;
     }
     m_delayedActions &= ~OBJECT_DELAYED_MARK_CLIENT_UPDATE;
+    m_delayedActions &= ~OBJECT_DELAYED_MARK_MOVEMENT_UPDATE;
 }
 
 bool Object::LoadValues(char const* data)
@@ -1414,6 +1410,9 @@ void Object::BuildUpdateDataForPlayer(Player* pl, UpdateDataMapType& update_play
     }
 
     BuildValuesUpdateBlockForPlayer(iter->second, iter->first);
+
+    if ((m_delayedActions & OBJECT_DELAYED_MARK_MOVEMENT_UPDATE) && this != iter->first)
+        BuildMovementUpdateBlock(iter->second);
 }
 
 void Object::AddToClientUpdateList()
@@ -2311,24 +2310,21 @@ void WorldObject::SendObjectMessageToSet(WorldPacket* data, bool self, WorldObje
 
 void WorldObject::SendMovementMessageToSet(std::unique_ptr<ServerPacket const> packet, bool self, WorldObject const* except)
 {
-    WorldPacket binaryPacket;
-    packet->WritePacket(binaryPacket);
-    SendMovementMessageToSet(std::move(binaryPacket), self, except);
-}
-
-void WorldObject::SendMovementMessageToSet(WorldPacket data, bool self, WorldObject const* except)
-{
     if (self && !except && IsPlayer())
-        static_cast<Player*>(this)->GetCheatData()->LogMovementPacket(false, data);
+        static_cast<Player*>(this)->GetCheatData()->LogMovementPacket(*packet);
 
     if (!IsPlayer() || !sWorld.GetBroadcaster()->IsEnabled())
-        SendObjectMessageToSetImpl<ObjectViewersMovementDeliverer>(&data, true, except);
+    {
+        WorldPacket binaryPacket;
+        packet->WritePacket(binaryPacket);
+        SendObjectMessageToSetImpl<ObjectViewersMovementDeliverer>(&binaryPacket, true, except);
+    }
     else
     {
         auto player_broadcast = ToPlayer()->m_broadcaster;
 
         if (player_broadcast)
-            player_broadcast->QueuePacket(std::move(data), self, except ? except->GetObjectGuid() : ObjectGuid());
+            player_broadcast->QueuePacket(std::move(packet), self, except ? except->GetObjectGuid() : ObjectGuid());
     }
 }
 
@@ -2435,6 +2431,7 @@ void WorldObject::AddObjectToRemoveList()
 
 uint32 Map::GetSummonLimitForObject(uint64 guid) const
 {
+    std::lock_guard<std::mutex> lock(m_summonCountLock);
     const auto itr = m_mCreatureSummonLimit.find(guid);
     if (itr != m_mCreatureSummonLimit.end())
         return itr->second;
@@ -2451,6 +2448,7 @@ uint32 WorldObject::GetCreatureSummonLimit() const
 
 void Map::SetSummonLimitForObject(uint64 guid, uint32 limit)
 {
+    std::lock_guard<std::mutex> lock(m_summonCountLock);
     m_mCreatureSummonLimit[guid] = limit;
 }
 
@@ -2464,6 +2462,7 @@ void WorldObject::SetCreatureSummonLimit(uint32 limit)
 
 uint32 Map::GetSummonCountForObject(uint64 guid) const
 {
+    std::lock_guard<std::mutex> lock(m_summonCountLock);
     const auto itr = m_mCreatureSummonCount.find(guid);
     if (itr != m_mCreatureSummonCount.end())
         return itr->second;
@@ -2481,6 +2480,7 @@ uint32 WorldObject::GetCreatureSummonCount() const
 
 void Map::DecrementSummonCountForObject(uint64 guid)
 {
+    std::lock_guard<std::mutex> lock(m_summonCountLock);
     auto itr = m_mCreatureSummonCount.find(guid);
     if (itr != m_mCreatureSummonCount.end())
         if (itr->second != 0)
@@ -2503,6 +2503,7 @@ void WorldObject::DecrementSummonCounter()
 
 void Map::IncrementSummonCountForObject(uint64 guid)
 {
+    std::lock_guard<std::mutex> lock(m_summonCountLock);
     m_mCreatureSummonCount[guid]++;
 }
 
@@ -3694,8 +3695,21 @@ ReputationRank WorldObject::GetReactionTo(WorldObject const* target) const
             }
         }
     }
+
     // do checks dependant only on our faction
-    return GetFactionReactionTo(GetFactionTemplateEntry(), target);
+    ReputationRank rank = GetFactionReactionTo(GetFactionTemplateEntry(), target);
+
+    // persuasion check
+    // this is deprecated beta functionality for a priest spell (18523)
+    // but the reaction handling for it remains in the 1.12 client
+    if (IsUnit() && target->IsUnit() &&
+        GetGuidValue(UNIT_FIELD_PERSUADED) == target->GetObjectGuid() &&
+        HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PERSUADED) &&
+        rank >= REP_UNFRIENDLY && rank < REP_HONORED &&
+        GetFactionEntry() && GetFactionEntry()->CanHaveReputation())
+        return ReputationRank(rank + 1);
+
+    return rank;
 }
 
 ReputationRank WorldObject::GetFactionReactionTo(FactionTemplateEntry const* factionTemplateEntry, WorldObject const* target)

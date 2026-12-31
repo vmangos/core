@@ -63,7 +63,7 @@ void PetEventAI::MoveInLineOfSight(Unit* pWho)
 
 void PetEventAI::AttackStart(Unit* pWho)
 {
-    if (m_creature->IsPet() && !static_cast<Pet*>(m_creature)->IsEnabled())
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return;
 
     Unit* pOwner = m_creature->GetCharmerOrOwner();

@@ -952,7 +952,7 @@ void Spell::AddUnitTarget(Unit* pTarget, SpellEffectIndex effIndex)
 #endif
         {
             if (m_casterUnit && !m_spellInfo->HasAttribute(SPELL_ATTR_EX3_SUPPRESS_TARGET_PROCS))
-                m_casterUnit->ProcDamageAndSpell(ProcSystemArguments(pTarget, PROC_FLAG_NONE, PROC_FLAG_TAKE_HARMFUL_SPELL, PROC_EX_REFLECT, 1, 1, BASE_ATTACK, m_spellInfo, this));
+                m_casterUnit->ProcDamageAndSpell(ProcSystemArguments(pTarget, PROC_FLAG_NONE, PROC_FLAG_TAKE_HARMFUL_SPELL, PROC_EX_REFLECT, 1, 1, BASE_ATTACK, m_spellSchoolMask, m_spellInfo, this));
             targetInfo.reflectResult = SPELL_MISS_IMMUNE;
         }
         else
@@ -1353,6 +1353,7 @@ void Spell::DoAllEffectOnTarget(TargetInfo *target)
                 addhealth,
                 addhealth,
                 m_attackType,
+                m_spellSchoolMask,
                 spellInfo,
                 this));
         }
@@ -1448,6 +1449,7 @@ void Spell::DoAllEffectOnTarget(TargetInfo *target)
                 damageInfo.damage,
                 originalDamage,
                 m_attackType,
+                m_spellSchoolMask,
                 m_spellInfo,
                 this));
         }
@@ -1522,6 +1524,7 @@ void Spell::DoAllEffectOnTarget(TargetInfo *target)
             dmg,
             dmg,
             m_attackType,
+            m_spellSchoolMask,
             m_spellInfo,
             this));
     }
@@ -3117,13 +3120,6 @@ void Spell::SetTargetMap(SpellEffectIndex effIndex, uint32 targetMode, UnitList&
                     }
                     break;
                 case SPELL_EFFECT_SUMMON:
-                    /*[-ZERO]  if (m_spellInfo->EffectMiscValueB[effIndex] == SUMMON_TYPE_POSESSED ||
-                          m_spellInfo->EffectMiscValueB[effIndex] == SUMMON_TYPE_POSESSED2)
-                      {
-                          if (m_targets.getUnitTarget())
-                              targetUnitMap.push_back(m_targets.getUnitTarget());
-                      }
-                      else */
                     if (m_casterUnit)
                         targetUnitMap.push_back(m_casterUnit);
                     break;
@@ -3515,8 +3511,10 @@ SpellCastResult Spell::prepare(Aura* triggeredByAura, uint32 chance)
 
 void Spell::cancel()
 {
-    if (m_spellState == SPELL_STATE_FINISHED)
+    if (m_spellState == SPELL_STATE_FINISHED || m_isBeingCancelled)
         return;
+
+    m_isBeingCancelled = true;
 
     // channeled spells don't display interrupted message even if they are interrupted, possible other cases with no "Interrupted" message
     bool sendInterrupt = !(m_channeled && m_spellState != SPELL_STATE_PREPARING);
@@ -3591,6 +3589,8 @@ void Spell::cancel()
     m_caster->RemoveDynObject(m_spellInfo->Id);
     if (m_casterUnit)
         m_casterUnit->RemoveGameObject(m_spellInfo->Id, true);
+
+    m_isBeingCancelled = false;
 }
 
 void Spell::cast(bool skipCheck)
@@ -3737,11 +3737,11 @@ void Spell::cast(bool skipCheck)
         }
 
         // This will trigger only auras with PROC_EX_CAST_END.
-        m_casterUnit->ProcDamageAndSpell(ProcSystemArguments(pTarget, m_procAttacker, PROC_FLAG_NONE, procEx, 1, 1, m_attackType, m_spellInfo, this));
+        m_casterUnit->ProcDamageAndSpell(ProcSystemArguments(pTarget, m_procAttacker, PROC_FLAG_NONE, procEx, 1, 1, m_attackType, m_spellSchoolMask, m_spellInfo, this));
 
         // Trigger procs for spells with no unit targets at cast time.
         if (m_UniqueTargetInfo.empty())
-            m_casterUnit->ProcDamageAndSpell(ProcSystemArguments(nullptr, m_procAttacker, PROC_FLAG_NONE, PROC_EX_NORMAL_HIT, 1, 1, m_attackType, m_spellInfo, this));
+            m_casterUnit->ProcDamageAndSpell(ProcSystemArguments(nullptr, m_procAttacker, PROC_FLAG_NONE, PROC_EX_NORMAL_HIT, 1, 1, m_attackType, m_spellSchoolMask, m_spellInfo, this));
     }
 
     // Okay, everything is prepared. Now we need to distinguish between immediate and evented delayed spells
@@ -4439,10 +4439,10 @@ void Spell::SendCastResult(SpellCastResult result)
     if (result == SPELL_CAST_OK && m_IsTriggeredSpell)
         return;
 
-    SendCastResult((Player*)m_caster, m_originalSpellInfo ? m_originalSpellInfo : m_spellInfo, result);
+    SendCastResult((Player*)m_caster, m_originalSpellInfo ? m_originalSpellInfo : m_spellInfo, result, m_CastItem);
 }
 
-void Spell::SendCastResult(Player const* caster, SpellEntry const* spellInfo, SpellCastResult result)
+void Spell::SendCastResult(Player const* caster, SpellEntry const* spellInfo, SpellCastResult result, Item const* pCastItem)
 {
     auto packet = std::make_unique<WorldPackets::Spell::CastResult>();
     packet->spellId = spellInfo->Id;
@@ -4463,6 +4463,12 @@ void Spell::SendCastResult(Player const* caster, SpellEntry const* spellInfo, Sp
                 break;
             case SPELL_FAILED_REQUIRES_AREA:
                 packet->failureArg1 = sSpellMgr.GetRequiredAreaForSpell(spellInfo->Id);
+                break;
+            case SPELL_FAILED_REAGENTS:
+                packet->failureArg1 = spellInfo->GetFirstMissingReagent(caster, pCastItem);
+                break;
+            case SPELL_FAILED_TOTEMS:
+                packet->failureArg1 = spellInfo->GetFirstMissingTotem(caster);
                 break;
             case SPELL_FAILED_EQUIPPED_ITEM_CLASS:
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
@@ -4500,7 +4506,7 @@ void Spell::SendSpellStart()
     // Youfie <Nostalrius> : Sandtrap : no debuff in the combat log before the Sand trap appears
     // Only non Blizz-like thing: the player casts the spell instead of Kurinaxx; needs to be fixed in the Kurinaxx script when the core supports it
     if (m_spellInfo->Id == 25648)
-        castFlags = CAST_FLAG_HIDDEN_COMBATLOG;
+        castFlags = CAST_FLAG_TRIGGERED;
 
     auto packet = std::make_unique<WorldPackets::Spell::SpellStart>();
     
@@ -5310,10 +5316,9 @@ SpellCastResult Spell::CheckCast(bool strict)
         && !m_spellInfo->IsAutoRepeatRangedSpell() // auto shot managed by attack timer
         && !m_caster->IsSpellReady(m_spellInfo, m_CastItem ? m_CastItem->GetProto() : nullptr))
     {
-        if (m_triggeredByAuraSpell || m_spellInfo->Attributes & SPELL_ATTR_COOLDOWN_ON_EVENT)
+        if (m_triggeredByAuraSpell || m_spellInfo->HasAttribute(SPELL_ATTR_COOLDOWN_ON_EVENT))
             return SPELL_FAILED_DONT_REPORT;
-        // only SPELL_FAILED_NOT_READY lets the client release a cooldown it holds until an event
-        else if (m_CastItem && !m_spellInfo->HasAttribute(SPELL_ATTR_COOLDOWN_ON_EVENT))
+        else if (m_CastItem)
             return SPELL_FAILED_ITEM_NOT_READY;
         else
             return SPELL_FAILED_NOT_READY;
@@ -7101,25 +7106,27 @@ bool Spell::IgnoreItemRequirements() const
 
 SpellCastResult Spell::CheckItems()
 {
-    // Check creature casts again here, even though they are checked in CreatureAI
-    // Need to do this for some melee attacks which are channeled, and then triggered
-    // eg. 13736
-    if (Creature* creature = m_caster->ToCreature())
-    {
-        // If the unit is disarmed and the skill requires a weapon, it cannot be cast
-        if (creature->HasWeapon() && !creature->CanUseEquippedWeapon(BASE_ATTACK))
-        {
-            for (uint32 i : m_spellInfo->Effect)
-            {
-                if (i == SPELL_EFFECT_WEAPON_DAMAGE || i == SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL)
-                    return SPELL_FAILED_EQUIPPED_ITEM;
-            }
-        }
-    }
-
     Player* pCaster = m_caster->ToPlayer();
     if (!pCaster)
+    {
+        // Check creature casts again here, even though they are checked in CreatureAI
+        // Need to do this for some melee attacks which are channeled, and then triggered
+        // eg. 13736
+        if (Creature* creature = m_caster->ToCreature())
+        {
+            // If the unit is disarmed and the skill requires a weapon, it cannot be cast
+            if (creature->HasWeapon() && !creature->CanUseEquippedWeapon(BASE_ATTACK))
+            {
+                for (uint32 i : m_spellInfo->Effect)
+                {
+                    if (i == SPELL_EFFECT_WEAPON_DAMAGE || i == SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL)
+                        return SPELL_FAILED_EQUIPPED_ITEM;
+                }
+            }
+        }
+
         return SPELL_CAST_OK;
+    }
 
     // cast item checks
     if (m_CastItem)
@@ -7226,7 +7233,9 @@ SpellCastResult Spell::CheckItems()
         else if (m_attackType == OFF_ATTACK)
             ignore = pPlayer->GetWeaponForAttack(BASE_ATTACK);
 
-        if (!pPlayer->HasItemFitToSpellReqirements(m_spellInfo, ignore))
+        if (!pPlayer->HasItemFitToSpellReqirements(m_spellInfo, ignore) ||
+            m_spellInfo->HasAttribute(SPELL_ATTR_EX3_REQUIRES_MAIN_HAND_WEAPON) &&
+            pPlayer->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_DISARMED))
         {
             if (m_IsTriggeredSpell)
                 return SPELL_FAILED_DONT_REPORT;
@@ -7242,7 +7251,6 @@ SpellCastResult Spell::CheckItems()
 #endif
 
             return SPELL_FAILED_EQUIPPED_ITEM_CLASS;
-
         }
     }
 
@@ -7264,54 +7272,11 @@ SpellCastResult Spell::CheckItems()
     // check reagents (ignore triggered spells with reagents processed by original spell) and special reagent ignore case.
     if (!IgnoreItemRequirements())
     {
-        for (uint32 i = 0; i < MAX_SPELL_REAGENTS; ++i)
-        {
-            if (m_spellInfo->Reagent[i] <= 0)
-                continue;
+        if (m_spellInfo->GetFirstMissingReagent(pCaster, m_CastItem))
+            return SPELL_FAILED_REAGENTS;
 
-            uint32 itemid    = m_spellInfo->Reagent[i];
-            uint32 itemcount = m_spellInfo->ReagentCount[i];
-
-            // if CastItem is also spell reagent
-            if (m_CastItem && m_CastItem->GetEntry() == itemid)
-            {
-                ItemPrototype const* proto = m_CastItem->GetProto();
-                if (!proto)
-                    return SPELL_FAILED_ITEM_NOT_READY;
-                for (int s = 0; s < MAX_ITEM_PROTO_SPELLS; ++s)
-                {
-                    // CastItem will be used up and does not count as reagent
-                    int32 charges = m_CastItem->GetSpellCharges(s);
-                    if (proto->Spells[s].SpellCharges < 0 && abs(charges) < 2 && itemcount > 1)
-                    {
-                        ++itemcount;
-                        break;
-                    }
-                }
-            }
-
-            if (!pCaster->HasItemCount(itemid, itemcount))
-                return SPELL_FAILED_ITEM_NOT_READY;
-        }
-
-        // check totem-item requirements (items presence in inventory)
-        uint32 totems = MAX_SPELL_TOTEMS;
-        for (uint32 i : m_spellInfo->Totem)
-        {
-            if (i != 0)
-            {
-                if (pCaster->HasItemCount(i, 1))
-                {
-                    totems -= 1;
-                    continue;
-                }
-            }
-            else
-                totems -= 1;
-        }
-
-        if (totems != 0)
-            return SPELL_FAILED_ITEM_GONE;                      //[-ZERO] not sure of it
+        if (m_spellInfo->GetFirstMissingTotem(pCaster))
+            return SPELL_FAILED_TOTEMS;
     }
 
     for (uint8 i = 0; i < MAX_EFFECT_INDEX; ++i)
@@ -7360,7 +7325,7 @@ SpellCastResult Spell::CheckItems()
                     SpellItemEnchantmentEntry const* pEnchant = sSpellItemEnchantmentStore.LookupEntry(enchant_id);
                     if (!pEnchant)
                         return SPELL_FAILED_ERROR;
-                    if (pEnchant->slot & ENCHANTMENT_CAN_SOULBOUND)
+                    if (pEnchant->flags & ENCHANTMENT_CAN_SOULBOUND)
                         return SPELL_FAILED_NOT_TRADEABLE;
                 }
                 break;
@@ -7381,7 +7346,7 @@ SpellCastResult Spell::CheckItems()
                     SpellItemEnchantmentEntry const* pEnchant = sSpellItemEnchantmentStore.LookupEntry(enchant_id);
                     if (!pEnchant)
                         return SPELL_FAILED_ERROR;
-                    if (pEnchant->slot & ENCHANTMENT_CAN_SOULBOUND)
+                    if (pEnchant->flags & ENCHANTMENT_CAN_SOULBOUND)
                         return SPELL_FAILED_NOT_TRADEABLE;
                 }
                 break;

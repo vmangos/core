@@ -19,6 +19,8 @@
 #ifndef _SPELL_CLASS_MASK_H
 #define _SPELL_CLASS_MASK_H
 
+
+// The client reads these masks only to apply the SMSG_SET_FLAT/PCT_SPELL_MODIFIER cells of the set bits to spells of the player's own class.
 enum ClassFlag
 {
     // -- Mage (3)
@@ -40,7 +42,7 @@ enum ClassFlag
     CF_MAGE_MANA_SHIELD                     = 15,   // CM0 00008000
     CF_MAGE_BLINK                           = 16,   // CM0 00010000
     CF_MAGE_BLAST_WAVE1                     = 17,   // CM0 00020000
-    CF_MAGE_UNK18                           = 18,   // CM0 00040000 Sleep, Polymorph, Counterspell, Arcane Missiles, Arcane Explosion
+    CF_MAGE_OFFENSIVE_ARCANE                = 18,   // CM0 00040000 Sleep, Polymorph, Counterspell, Arcane Missiles, Arcane Explosion; talents Arcane Focus, Arcane Potency
     CF_MAGE_MISC_FROST                      = 19,   // CM0 00080000 Frost spells
     CF_MAGE_CHILLED                         = 20,   // CM0 00100000 Frost spells with SPELL_AURA_MOD_DECREASE_SPEED
     CF_MAGE_ARCANE_MISSILES                 = 21,   // CM0 00200000
@@ -51,7 +53,7 @@ enum ClassFlag
     CF_MAGE_EVOCATION                       = 26,   // CM0 04000000
     CF_MAGE_IGNITE                          = 27,   // CM0 08000000
     CF_MAGE_MAGE_ARMOR                      = 28,   // CM0 10000000
-    CF_MAGE_UNK29                           = 29,   // CM0 20000000
+    CF_MAGE_UNK29                           = 29,   // CM0 20000000 no 1.12 mage spell has it
     CF_MAGE_CONJURE                         = 30,   // CM0 40000000
     CF_MAGE_PORTALS                         = 31,   // CM0 80000000
 
@@ -233,7 +235,7 @@ enum ClassFlag
     CF_ROGUE_GHOSTLY_STRIKE                 = 26,   // CM0 04000000
     CF_ROGUE_FEINT                          = 27,   // CM0 08000000
     CF_ROGUE_WOUND_POISON                   = 28,   // CM0 10000000
-    CF_ROGUE_UNK29                          = 29,   // CM0 20000000
+    CF_ROGUE_UNK29                          = 29,   // CM0 20000000 no 1.12 rogue spell has it
     CF_ROGUE_MISC1                          = 30,   // CM0 40000000 Blade Furry, Cold Blood, Ghostly Strike, Premeditation, Revealed Flaw
     CF_ROGUE_MISC2                          = 31,   // CM0 80000000 Riposte, Pick Pocket, Disarm Trap, Blind
 
@@ -294,7 +296,7 @@ enum ClassFlag
     CF_PALADIN_JUDGEMENT_OF_WISDOM_LIGHT    = 19,   // CM0 00080000 Judgement of Wisdom & Judgement of Light
     CF_PALADIN_JUDGEMENT_OF_JUSTICE         = 20,   // CM0 00100000
     CF_PALADIN_HOLY_SHOCK                   = 21,   // CM0 00200000
-    CF_PALADIN_UNK22                        = 22,   // CM0 00400000
+    CF_PALADIN_UNK22                        = 22,   // CM0 00400000 no 1.12 paladin spell has it
     CF_PALADIN_JUDGEMENT                    = 23,   // CM0 00800000
     CF_PALADIN_BLESSING_OF_KINGS            = 24,   // CM0 01000000 Blessing of Kings & Greater Blessing of Kings
     CF_PALADIN_SEAL_OF_COMMAND              = 25,   // CM0 02000000
@@ -305,7 +307,7 @@ enum ClassFlag
     CF_PALADIN_FLASH_OF_LIGHT2              = 30,   // CM0 40000000
     CF_PALADIN_HOLY_LIGHT2                  = 31,   // CM0 80000000
 
-    CF_PALADIN_UNK32                        = 32,   // CM1 00000001
+    CF_PALADIN_UNK32                        = 32,   // CM1 00000001 no 1.12 paladin spell has it
     CF_PALADIN_PURIFY_CLEANSE               = 33,   // CM1 00000002 Purify & Cleanse
     CF_PALADIN_JUDGEMENT_OF_COMMAND         = 34,   // CM1 00000004
 
@@ -328,7 +330,7 @@ enum ClassFlag
     CF_SHAMAN_STONESKIN_WINDWALL            = 15,   // CM0 00008000 Stoneskin & Windwall
     CF_SHAMAN_STRENGTH_OF_EARTH             = 16,   // CM0 00010000
     CF_SHAMAN_GRACE_OF_AIR                  = 17,   // CM0 00020000
-    CF_SHAMAN_UNK18                         = 18,   // CM0 00040000
+    CF_SHAMAN_GROUNDING_TOTEM               = 18,   // CM0 00040000 Grounding Totem; talents Guardian Totems, Totemic Mastery
     CF_SHAMAN_HEALING_MANA_TOTEM            = 19,   // CM0 00080000 Healing Stream Totem & Mana Spring Totem
     CF_SHAMAN_EARTH_SHOCK                   = 20,   // CM0 00100000
     CF_SHAMAN_FLAMETONGUE_WEAPON            = 21,   // CM0 00200000
@@ -337,7 +339,7 @@ enum ClassFlag
     CF_SHAMAN_FROSTBRAND_ATTACK             = 24,   // CM0 01000000
     CF_SHAMAN_FLAMETONGUE_ATTACK            = 25,   // CM0 02000000
     CF_SHAMAN_TOTEM_EFFECTS                 = 26,   // CM0 04000000
-    CF_SHAMAN_UNK27                         = 27,   // CM0 08000000
+    CF_SHAMAN_FIRE_NOVA_TOTEM               = 27,   // CM0 08000000 Fire Nova Totem; talent Improved Fire Totems
     CF_SHAMAN_FLAME_SHOCK                   = 28,   // CM0 10000000
     CF_SHAMAN_TOTEMS                        = 29,   // CM0 20000000 Non-attacking totems
     CF_SHAMAN_FIRE_TOTEM_ATTACK             = 30,   // CM0 40000000

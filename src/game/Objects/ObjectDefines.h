@@ -22,6 +22,7 @@
 
 #define CONTACT_DISTANCE            0.5f
 #define INTERACTION_DISTANCE        5.0f
+#define TALK_DISTANCE               5.55556f           // from center to center, the client keeps NPC windows open up to it
 #define ATTACK_DISTANCE             5.0f
 #define INSPECT_DISTANCE            10.0f
 #define TRADE_DISTANCE              11.11f

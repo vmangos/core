@@ -2,9 +2,6 @@
 #define MANGOS_CLIENTPATCHCACHE_H
 
 #include <mutex>
-#include <shared_mutex>
-#include <array>
-#include <memory>
 #include <unordered_map>
 #include <chrono>
 

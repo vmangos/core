@@ -55,6 +55,13 @@ void WorldSession::HandleSplitItemOpcode(WorldPackets::Item::SplitItem const& pa
         return;
     }
 
+    if ((_player->IsBankPos(packet.srcbag, packet.srcslot) || _player->IsBankPos(packet.dstbag, packet.dstslot)) && !_player->CanUseBank())
+    {
+        _player->SendEquipError(EQUIP_ERR_TOO_FAR_AWAY_FROM_BANK, nullptr, nullptr);
+        ProcessAnticheatAction("ItemsCheck", "Attempt to cheat-bank items", CHEAT_ACTION_REPORT_GMS);
+        return;
+    }
+
     if (_player->IsCharmed())
     {
         _player->SendEquipError(EQUIP_ERR_CANT_DO_RIGHT_NOW, nullptr, nullptr);
@@ -104,6 +111,14 @@ void WorldSession::HandleAutoEquipItemSlotOpcode(WorldPackets::Item::AutoEquipIt
     Item* item = _player->GetItemByGuid(packet.itemGuid);
     uint16 dstpos = packet.dstslot | (INVENTORY_SLOT_BAG_0 << 8);
 
+    // GetItemByGuid also finds items in the bank
+    if (item && _player->IsBankPos(item->GetPos()) && !_player->CanUseBank())
+    {
+        _player->SendEquipError(EQUIP_ERR_TOO_FAR_AWAY_FROM_BANK, item, nullptr);
+        ProcessAnticheatAction("ItemsCheck", "Attempt to cheat-bank items", CHEAT_ACTION_REPORT_GMS);
+        return;
+    }
+
     if (!item || item->GetPos() == dstpos)
         return;
 
@@ -146,6 +161,14 @@ void WorldSession::HandleAutoEquipItemOpcode(WorldPackets::Item::AutoEquipItem c
     Item *pSrcItem  = _player->GetItemByPos(packet.srcbag, packet.srcslot);
     if (!pSrcItem)
         return;                                             // only at cheat
+
+    // The replaced item goes to the source slot, so this reaches into the bank both ways
+    if (_player->IsBankPos(packet.srcbag, packet.srcslot) && !_player->CanUseBank())
+    {
+        _player->SendEquipError(EQUIP_ERR_TOO_FAR_AWAY_FROM_BANK, pSrcItem, nullptr);
+        ProcessAnticheatAction("ItemsCheck", "Attempt to cheat-bank items", CHEAT_ACTION_REPORT_GMS);
+        return;
+    }
 
     uint16 dest;
     InventoryResult msg = _player->CanEquipItem(NULL_SLOT, dest, pSrcItem, !pSrcItem->IsBag());
@@ -281,149 +304,15 @@ void WorldSession::HandleDestroyItemOpcode(WorldPackets::Item::DestroyItem const
 void WorldSession::HandleItemQuerySingleOpcode(WorldPackets::Item::QueryItem const& packet)
 {
     ItemPrototype const* pProto = sObjectMgr.GetItemPrototype(packet.itemEntry);
-    if (!pProto || (!pProto->Discovered && GetSecurity() <= SEC_PLAYER))
+    auto response = std::make_unique<WorldPackets::Item::ItemQuerySingleResponse>();
+    if (pProto && (pProto->Discovered || GetSecurity() > SEC_PLAYER))
     {
-        WorldPacket data(SMSG_ITEM_QUERY_SINGLE_RESPONSE, 4);
-        data << uint32(packet.itemEntry | 0x80000000);
-        SendPacket(&data);
-        return;
+        response->sessionDbLocaleIndex = GetSessionDbLocaleIndex();
+        response->maybeItemPrototype = pProto;
     }
-
-    char const* name        = pProto->Name1;
-    char const* description = pProto->Description;
-
-    int loc_idx = GetSessionDbLocaleIndex();
-    if (loc_idx >= 0)
-    {
-        ItemLocale const* il = sObjectMgr.GetItemLocale(pProto->ItemId);
-        if (il)
-        {
-            if (il->Name.size() > size_t(loc_idx) && !il->Name[loc_idx].empty())
-                name = il->Name[loc_idx].c_str();
-            if (il->Description.size() > size_t(loc_idx) && !il->Description[loc_idx].empty())
-                description = il->Description[loc_idx].c_str();
-        }
-    }
-    // guess size
-    WorldPacket data(SMSG_ITEM_QUERY_SINGLE_RESPONSE, 600);
-    data << pProto->ItemId;
-    data << pProto->Class;
-    // client known only 0 subclass (and 1-2 obsolute subclasses)
-    data << (pProto->Class == ITEM_CLASS_CONSUMABLE ? uint32(0) : pProto->SubClass);
-    data << name;                                       // max length of any of 4 names: 256 bytes
-    data << "";                                         //pProto->Name2; // blizz not send name there, just empty string
-    data << "";                                         //pProto->Name3; // blizz not send name there, just empty string
-    data << "";                                         //pProto->Name4; // blizz not send name there, just empty string
-    data << pProto->DisplayInfoID;
-    data << pProto->Quality;
-    data << pProto->Flags;
-    data << pProto->BuyPrice;
-    data << pProto->SellPrice;
-    data << pProto->InventoryType;
-    data << pProto->AllowableClass;
-    data << pProto->AllowableRace;
-    data << pProto->ItemLevel;
-    data << pProto->RequiredLevel;
-    data << pProto->RequiredSkill;
-    data << pProto->RequiredSkillRank;
-    data << pProto->RequiredSpell;
-    data << pProto->RequiredHonorRank;
-    data << pProto->RequiredCityRank;
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
-    data << pProto->RequiredReputationFaction;
-    data << (pProto->RequiredReputationFaction > 0  ? pProto->RequiredReputationRank : 0);   // send value only if reputation faction id setted (needed for some items)
-#endif
-    data << pProto->MaxCount;
-    data << pProto->Stackable;
-    data << pProto->ContainerSlots;
-    for (const auto& i : pProto->ItemStat)
-    {
-        data << i.ItemStatType;
-        data << i.ItemStatValue;
-    }
-    for (const auto& i : pProto->Damage)
-    {
-        data << i.DamageMin;
-        data << i.DamageMax;
-        data << i.DamageType;
-    }
-
-    // resistances (7)
-    data << pProto->Armor;
-    data << pProto->HolyRes;
-    data << pProto->FireRes;
-    data << pProto->NatureRes;
-    data << pProto->FrostRes;
-    data << pProto->ShadowRes;
-    data << pProto->ArcaneRes;
-
-    data << pProto->Delay;
-    data << pProto->AmmoType;
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
-    data << (float)pProto->RangedModRange;
-#endif
-
-    for (const auto& itr : pProto->Spells)
-    {
-        // send DBC data for cooldowns in same way as it used in Spell::SendSpellCooldown
-        // use `item_template` or if not set then only use spell cooldowns
-        SpellEntry const* spell = sSpellMgr.GetSpellEntry(itr.SpellId);
-        if (spell)
-        {
-            bool db_data = itr.SpellCooldown >= 0 || itr.SpellCategoryCooldown >= 0;
-
-            data << itr.SpellId;
-            data << itr.SpellTrigger;
-
-            // let the database control the sign here.  negative means that the item should be consumed once the charges are consumed.
-            data << itr.SpellCharges;
-
-            if (db_data)
-            {
-                data << uint32(itr.SpellCooldown);
-                data << uint32(itr.SpellCategory);
-                data << uint32(itr.SpellCategoryCooldown);
-            }
-            else
-            {
-                data << uint32(spell->RecoveryTime);
-                data << uint32(spell->Category);
-                data << uint32(spell->CategoryRecoveryTime);
-            }
-        }
-        else
-        {
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(0);
-            data << uint32(-1);
-            data << uint32(0);
-            data << uint32(-1);
-        }
-    }
-    data << pProto->Bonding;
-    data << description;
-    data << pProto->PageText;
-    data << pProto->LanguageID;
-    data << pProto->PageMaterial;
-    data << pProto->StartQuest;
-    data << pProto->LockID;
-    data << pProto->Material;
-    data << pProto->Sheath;
-    data << pProto->RandomProperty;
-    data << pProto->Block;
-    data << pProto->ItemSet;
-    data << pProto->MaxDurability;
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
-    data << pProto->Area;
-#endif
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
-    data << pProto->Map;
-#endif
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << pProto->BagFamily;
-#endif
-    SendPacket(&data);
+    else
+        response->maybeItemPrototype = nonstd::make_unexpected(packet.itemEntry); // not found
+    SendPacket(std::move(response));
 }
 
 void WorldSession::HandleReadItemOpcode(WorldPackets::Item::ReadItem const& packet)
@@ -443,6 +332,7 @@ void WorldSession::HandleReadItemOpcode(WorldPackets::Item::ReadItem const& pack
         {
             auto readFailed = std::make_unique<WorldPackets::Item::ReadItemFailed>();
             readFailed->itemGuid = pItem->GetObjectGuid();
+            readFailed->reason = 2;
             SendPacket(std::move(readFailed));
             _player->SendEquipError(msg, pItem, nullptr);
         }
@@ -600,8 +490,9 @@ void WorldSession::HandleSellItemOpcode(WorldPackets::Item::SellItem const& pack
             return;
         }
 
-        pItem->SetCount(pItem->GetCount() - actualCount);
+        // before the stack is lowered: the quest check recounts the items and removes the sold ones itself
         _player->ItemRemovedQuestCheck(pItem->GetEntry(), actualCount);
+        pItem->SetCount(pItem->GetCount() - actualCount);
         if (_player->IsInWorld())
             pItem->SendCreateUpdateToPlayer(_player);
         pItem->SetState(ITEM_CHANGED, _player);
@@ -652,7 +543,7 @@ void WorldSession::HandleBuybackItem(WorldPackets::Item::BuybackItem const& pack
     uint32 price = _player->GetBuyBackItemPrice(slot);
     if (_player->GetMoney() < price)
     {
-        _player->SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, pCreature, pItem->GetEntry(), 0);
+        _player->SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, pCreature, 0, 0);
         return;
     }
 
@@ -738,26 +629,19 @@ void WorldSession::SendListInventory(ObjectGuid vendorguid, uint8 menu_type)
     VendorItemData const* vItems = menu_type & VENDOR_MENU_NORMAL ? pCreature->GetVendorItems() : nullptr;
     VendorItemData const* tItems = menu_type & VENDOR_MENU_TEMPLATE ? pCreature->GetVendorTemplateItems() : nullptr;
 
+    auto packet = std::make_unique<WorldPackets::Item::ListInventoryResponse>();
+    packet->vendorGuid = vendorguid;
+
     if (!vItems && !tItems)
     {
-        WorldPacket data(SMSG_LIST_INVENTORY, (8 + 1 + 1));
-        data << ObjectGuid(vendorguid);
-        data << uint8(0);                                   // count==0, next will be error code
-        data << uint8(0);                                   // "Vendor has no inventory"
-        SendPacket(&data);
+        SendPacket(std::move(packet));                      // "Vendor has no inventory"
         return;
     }
 
     uint8 customitems = vItems ? vItems->GetItemCount() : 0;
     uint8 numitems = customitems + (tItems ? tItems->GetItemCount() : 0);
 
-    uint8 count = 0;
-
-    WorldPacket data(SMSG_LIST_INVENTORY, (8 + 1 + numitems * 7 * 4));
-    data << ObjectGuid(vendorguid);
-
-    size_t count_pos = data.wpos();
-    data << uint8(count);
+    packet->items.reserve(numitems);
 
     float discountMod = _player->GetReputationPriceDiscount(pCreature);
 
@@ -772,34 +656,26 @@ void WorldSession::SendListInventory(ObjectGuid vendorguid, uint8 menu_type)
                 if (!_player->IsVendorItemVisible(pCreature, crItem, pProto))
                     continue;
 
-                ++count;
-
                 // reputation discount
                 uint32 price = uint32(pProto->BuyPrice * discountMod + 0.5f);
 
-                data << uint32(count);
-                data << uint32(crItem->item);
-                data << uint32(pProto->DisplayInfoID);
-                data << uint32(crItem->maxcount <= 0 ? 0xFFFFFFFF : pCreature->GetVendorItemCurrentCount(crItem));
-                data << uint32(price);
-                data << uint32(pProto->MaxDurability);
-                data << uint32(pProto->BuyCount);
+                WorldPackets::Item::ListInventoryItem item;
+                item.index = packet->items.size() + 1;
+                item.itemId = crItem->item;
+                item.displayId = pProto->DisplayInfoID;
+                item.currentStock = crItem->maxcount <= 0 ? 0xFFFFFFFF : pCreature->GetVendorItemCurrentCount(crItem);
+                item.price = price;
+                item.maxDurability = pProto->MaxDurability;
+                item.buyCount = pProto->BuyCount;
+                packet->items.push_back(item);
 
-                if (count >= MAX_VENDOR_ITEMS)
+                if (packet->items.size() >= MAX_VENDOR_ITEMS)
                     break;
             }
         }
     }
 
-    if (count == 0)
-    {
-        data << uint8(0);                                   // "Vendor has no inventory"
-        SendPacket(&data);
-        return;
-    }
-
-    data.put<uint8>(count_pos, count);
-    SendPacket(&data);
+    SendPacket(std::move(packet));
 }
 
 void WorldSession::HandleAutoStoreBagItemOpcode(WorldPackets::Item::AutoStoreBagItem const& packet)
@@ -907,7 +783,8 @@ void WorldSession::HandleBuyBankSlotOpcode(WorldPackets::Item::BuyBankSlot const
 
     BankBagSlotPricesEntry const* slotEntry = sBankBagSlotPricesStore.LookupEntry(slot);
 
-    if (!slotEntry)
+    // the DBC may have price rows beyond the bank bag slots that exist
+    if (!slotEntry || slot > BANK_SLOT_BAG_END - BANK_SLOT_BAG_START)
     {
         auto bankPacket = std::make_unique<WorldPackets::Item::BuyBankSlotResult>();
         bankPacket->result = ERR_BANKSLOT_FAILED_TOO_MANY;

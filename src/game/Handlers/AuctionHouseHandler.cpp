@@ -84,9 +84,12 @@ void WorldSession::SendAuctionCommandResult(AuctionEntry* auc, AuctionAction Act
             packet->inventoryError = invError;
             break;
         case AUCTION_ERR_HIGHER_BID:
-            packet->newBidderGuid = ObjectGuid(HIGHGUID_PLAYER, auc->bidder); // new bidder guid
-            packet->newBid = auc->bid;                       // new bid
-            packet->auctionOutBid = auc->GetAuctionOutBid(); // new AuctionOutBid?
+            if (auc)
+            {
+                packet->newBidderGuid = ObjectGuid(HIGHGUID_PLAYER, auc->bidder);
+                packet->newBid = auc->bid;
+                packet->auctionOutBid = auc->GetAuctionOutBid();
+            }
             break;
         default:
             break;
@@ -495,7 +498,9 @@ void WorldSession::HandleAuctionPlaceBid(WorldPackets::AuctionHouse::AuctionPlac
         return;
     }
 
-    if (packet.price > pl->GetMoney())
+    uint32 const price = (packet.price < auction->buyout || auction->buyout == 0) ? packet.price : auction->buyout;
+    uint32 const cost = pl->GetGUIDLow() == auction->bidder ? price - auction->bid : price;
+    if (cost > pl->GetMoney())
     {
         // you don't have enough money!, client tests!
         // SendAuctionCommandResult(auction->auctionId, AUCTION_ERR_INVENTORY, EQUIP_ERR_NOT_ENOUGH_MONEY);
@@ -660,43 +665,37 @@ public:
             if (!player || !player->IsInWorld())
                 return;
 
-            WorldPacket data(0, 12);
-            uint32 count = 0;
-            uint32 totalcount = 0;
-            size_t countPos = data.wpos();
-            data << uint32(count);
+            std::unique_ptr<WorldPackets::AuctionHouse::AuctionListResult> packet;
             switch (_queryType)
             {
                 case AUCTION_QUERY_LIST:
                 {
-                    data.SetOpcode(SMSG_AUCTION_LIST_RESULT);
-                    auctionHouse->BuildListAuctionItems(data, player, *this, count, totalcount);
-
+                    packet = std::make_unique<WorldPackets::AuctionHouse::AuctionListResult>(SMSG_AUCTION_LIST_RESULT);
+                    auctionHouse->BuildListAuctionItems(*packet, player, *this);
                     break;
                 }
                 case AUCTION_QUERY_LIST_BIDDER:
                 {
-                    data.SetOpcode(SMSG_AUCTION_BIDDER_LIST_RESULT);
+                    packet = std::make_unique<WorldPackets::AuctionHouse::AuctionListResult>(SMSG_AUCTION_BIDDER_LIST_RESULT);
                     for (const auto& outbiddedAuctionId : outbiddedAuctionIds)
                     {
                         AuctionEntry* auction = auctionHouse->GetAuction(outbiddedAuctionId);
                         if (auction)
                         {
-                            ++totalcount;
+                            ++packet->totalCount;
 
-                            if (count < 50 && totalcount > listfrom)
-                                if (auction->BuildAuctionInfo(data))
-                                    ++count;
+                            if (packet->auctions.size() < 50 && packet->totalCount > listfrom)
+                                auction->BuildAuctionInfo(*packet);
                         }
                     }
 
-                    auctionHouse->BuildListBidderItems(data, player, listfrom, count, totalcount);
+                    auctionHouse->BuildListBidderItems(*packet, player, listfrom);
                     break;
                 }
                 case AUCTION_QUERY_LIST_OWNER:
                 {
-                    data.SetOpcode(SMSG_AUCTION_OWNER_LIST_RESULT);
-                    auctionHouse->BuildListOwnerItems(data, player, listfrom, count, totalcount);
+                    packet = std::make_unique<WorldPackets::AuctionHouse::AuctionListResult>(SMSG_AUCTION_OWNER_LIST_RESULT);
+                    auctionHouse->BuildListOwnerItems(*packet, player, listfrom);
                     break;
                 }
                 default:
@@ -706,10 +705,7 @@ public:
                 }
             }
 
-            data.put<uint32>(countPos, count);
-            data << uint32(totalcount);
-
-            sess->SendPacket(&data);
+            sess->SendPacket(std::move(packet));
         }
     }
     AuctionHouseObject* auctionHouse;

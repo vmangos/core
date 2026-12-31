@@ -23,7 +23,7 @@
 #include "Player.h"
 #include "Opcodes.h"
 #include "ObjectMgr.h"
-#include "Packets/Misc.h"
+#include "Packets/MiscPackets.h"
 
 #include <numeric>
 

@@ -274,10 +274,10 @@ void Spell::EffectInstaKill(SpellEffectIndex /*effIdx*/)
         finish();
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
-    WorldPacket data(SMSG_SPELLINSTAKILLLOG, (8 + 4));
-    data << unitTarget->GetObjectGuid();                    // Victim GUID
-    data << uint32(m_spellInfo->Id);
-    m_caster->SendMessageToSet(&data, true);
+    auto packet = std::make_unique<WorldPackets::Spell::SpellInstakillLog>();
+    packet->victimGuid = unitTarget->GetObjectGuid();
+    packet->spellId = m_spellInfo->Id;
+    m_caster->SendMessageToSet(std::move(packet), true);
 #endif
 
     m_caster->DealDamage(unitTarget, unitTarget->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, m_spellInfo, false, this);
@@ -851,9 +851,9 @@ void Spell::EffectDummy(SpellEffectIndex effIdx)
 
                     if (caster && caster->GetTypeId() == TYPEID_PLAYER)
                     {
-                        WorldPacket data(SMSG_SPIRIT_HEALER_CONFIRM, 8);
-                        data << unitTarget->GetObjectGuid();
-                        ((Player*)caster)->GetSession()->SendPacket(&data);
+                        auto packet = std::make_unique<WorldPackets::Npc::SpiritHealerConfirm>();
+                        packet->spiritHealerGuid = unitTarget->GetObjectGuid();
+                        ((Player*)caster)->GetSession()->SendPacket(std::move(packet));
                     }
                     return;
                 }
@@ -2559,22 +2559,19 @@ void Spell::EffectDispel(SpellEffectIndex effIdx)
         // Send success log and really remove auras
         if (!successList.empty())
         {
-            int32 count = successList.size();
-            WorldPacket data(SMSG_SPELLDISPELLOG, 8 + 8 + 4 + count * 4);
+            auto packet = std::make_unique<WorldPackets::Spell::SpellDispelLog>();
+            packet->victimGuid = unitTarget->GetObjectGuid();
 #if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_12_1
-            data << unitTarget->GetPackGUID();              // Victim GUID
-            data << m_caster->GetPackGUID();                // Caster GUID
-#else
-            data << unitTarget->GetGUID();                  // Victim GUID
+            packet->casterGuid = m_caster->GetObjectGuid();
 #endif
-            data << uint32(count);
+            packet->dispelledSpellIds.reserve(successList.size());
             for (const auto& j : successList)
             {
                 SpellAuraHolder* dispelledHolder = j.first;
-                data << uint32(dispelledHolder->GetId());   // Spell Id
+                packet->dispelledSpellIds.push_back(dispelledHolder->GetId());
                 unitTarget->RemoveAuraHolderDueToSpellByDispel(dispelledHolder->GetId(), j.second, dispelledHolder->GetCasterGuid());
             }
-            m_caster->SendMessageToSet(&data, true);
+            m_caster->SendMessageToSet(std::move(packet), true);
 
             // On success dispel
             if (m_spellScript)
@@ -2585,12 +2582,11 @@ void Spell::EffectDispel(SpellEffectIndex effIdx)
         if (!failList.empty())
         {
             // Failed to dispel
-            WorldPacket data(SMSG_DISPEL_FAILED, 8 + 8 + 4 * failList.size());
-            data << m_caster->GetObjectGuid();              // Caster GUID
-            data << unitTarget->GetObjectGuid();            // Victim GUID
-            for (const auto& j : failList)
-                data << uint32(j);                         // Spell Id
-            m_caster->SendMessageToSet(&data, true);
+            auto packet = std::make_unique<WorldPackets::Spell::DispelFailed>();
+            packet->casterGuid = m_caster->GetObjectGuid();
+            packet->victimGuid = unitTarget->GetObjectGuid();
+            packet->failedSpellIds = std::move(failList);
+            m_caster->SendMessageToSet(std::move(packet), true);
         }
     }
 
@@ -2602,6 +2598,10 @@ void Spell::EffectLanguage(SpellEffectIndex effIdx)
     Player* pPlayer = ToPlayer(unitTarget);
     if (!pPlayer)
         return;
+    
+    if (LanguageDesc const* pLang = GetLanguageDescByID(m_spellInfo->EffectMiscValue[effIdx]))
+        if (pLang->skill_id && !pPlayer->HasSkill(pLang->skill_id))
+            pPlayer->SetSkill(pLang->skill_id, 300, 300);
 
     pPlayer->LearnLanguage(m_spellInfo->EffectMiscValue[effIdx]);
 }
@@ -2673,9 +2673,16 @@ void Spell::EffectAddFarsight(SpellEffectIndex effIdx)
 
 void Spell::EffectSummonWild(SpellEffectIndex effIdx)
 {
-    uint32 creature_entry = m_spellInfo->EffectMiscValue[effIdx];
-    if (!creature_entry)
+    uint32 creatureId = m_spellInfo->EffectMiscValue[effIdx];
+    if (!creatureId)
         return;
+
+    CreatureInfo const* cinfo = sObjectMgr.GetCreatureTemplate(creatureId);
+    if (!cinfo)
+    {
+        sLog.Out(LOG_DBERROR, LOG_LVL_MINIMAL, "Spell::EffectSummonWild: creature entry %u not found for spell %u.", creatureId, m_spellInfo->Id);
+        return;
+    }
 
     uint32 level = m_caster->GetLevel();
 
@@ -2698,7 +2705,14 @@ void Spell::EffectSummonWild(SpellEffectIndex effIdx)
 
     float radius = GetSpellRadius(sSpellRadiusStore.LookupEntry(m_spellInfo->EffectRadiusIndex[effIdx]));
     int32 duration = m_spellInfo->GetDuration();
-    TempSummonType summonType = (duration == 0) ? TEMPSUMMON_DEAD_DESPAWN : TEMPSUMMON_TIMED_DEATH_AND_DEAD_DESPAWN;
+
+    TempSummonType summonType;
+    if (duration == 0)
+        summonType = TEMPSUMMON_DEAD_DESPAWN;
+    else if (cinfo->static_flags1 & CREATURE_STATIC_FLAG_UNKILLABLE)
+        summonType = TEMPSUMMON_TIMED_COMBAT_OR_DEAD_DESPAWN;
+    else
+        summonType = TEMPSUMMON_TIMED_DEATH_AND_DEAD_DESPAWN;
 
     int32 amount = damage > 0 ? damage : 1;
 
@@ -2736,7 +2750,7 @@ void Spell::EffectSummonWild(SpellEffectIndex effIdx)
             }
         }
 
-        if (Creature* summon = m_caster->SummonCreature(creature_entry, px, py, pz, m_caster->GetOrientation(), summonType, duration))
+        if (Creature* summon = m_caster->SummonCreature(creatureId, px, py, pz, m_caster->GetOrientation(), summonType, duration))
         {
             summon->SetUInt32Value(UNIT_CREATED_BY_SPELL, m_spellInfo->Id);
 
@@ -4677,14 +4691,14 @@ void Spell::EffectDuel(SpellEffectIndex effIdx)
 
     // Players can only fight a duel with each other outside (=not inside dungeons and not in capital cities)
     const auto *casterAreaEntry = AreaEntry::GetById(caster->GetAreaId());
-    if (casterAreaEntry && !(casterAreaEntry->Flags & AREA_FLAG_DUEL))
+    if (casterAreaEntry && !(casterAreaEntry->Flags & AREA_FLAG_ALLOW_DUELING))
     {
         SendCastResult(SPELL_FAILED_NO_DUELING);            // Dueling isn't allowed here
         return;
     }
 
     const auto *targetAreaEntry = AreaEntry::GetById(target->GetAreaId());
-    if (targetAreaEntry && !(targetAreaEntry->Flags & AREA_FLAG_DUEL))
+    if (targetAreaEntry && !(targetAreaEntry->Flags & AREA_FLAG_ALLOW_DUELING))
     {
         SendCastResult(SPELL_FAILED_NO_DUELING);            // Dueling isn't allowed here
         return;
@@ -4718,11 +4732,13 @@ void Spell::EffectDuel(SpellEffectIndex effIdx)
     //END
 
     // Send request
-    WorldPacket data(SMSG_DUEL_REQUESTED, 8 + 8);
-    data << pGameObj->GetObjectGuid();
-    data << caster->GetObjectGuid();
-    caster->GetSession()->SendPacket(&data);
-    target->GetSession()->SendPacket(&data);
+    for (Player* receiver : { caster, target })
+    {
+        auto packet = std::make_unique<WorldPackets::Duel::DuelRequested>();
+        packet->flagGuid = pGameObj->GetObjectGuid();
+        packet->challengerGuid = caster->GetObjectGuid();
+        receiver->GetSession()->SendPacket(std::move(packet));
+    }
 
     // create duel-info
     DuelInfo* duel   = new DuelInfo;
@@ -5165,8 +5181,9 @@ void Spell::EffectSummonObject(SpellEffectIndex effIdx)
 
     if (ObjectGuid guid = m_casterUnit->m_ObjectSlotGuid[slot])
     {
-        if (GameObject* obj = m_casterUnit ? m_casterUnit->GetMap()->GetGameObject(guid) : nullptr)
-            obj->SetLootState(GO_JUST_DEACTIVATED);
+        if (GameObject* obj = m_casterUnit->GetMap()->GetGameObject(guid))
+            if (obj->GetOwnerGuid() == m_casterUnit->GetObjectGuid())
+                obj->SetLootState(GO_JUST_DEACTIVATED);
         m_casterUnit->m_ObjectSlotGuid[slot].Clear();
     }
 

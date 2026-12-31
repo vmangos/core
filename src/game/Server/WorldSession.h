@@ -36,33 +36,34 @@
 #include "PacketProcessing.h"
 #include "UpdateData.h"
 #include "LockedQueue.h"
-#include "Packets/AuctionHouse.h"
-#include "Packets/Battleground.h"
-#include "Packets/Channel.h"
-#include "Packets/Character.h"
-#include "Packets/Chat.h"
-#include "Packets/Combat.h"
-#include "Packets/Duel.h"
-#include "Packets/GmTicket.h"
-#include "Packets/Group.h"
-#include "Packets/Guild.h"
-#include "Packets/Instance.h"
-#include "Packets/Item.h"
-#include "Packets/Loot.h"
-#include "Packets/Mail.h"
-#include "Packets/Misc.h"
-#include "Packets/Movement.h"
-#include "Packets/Npc.h"
-#include "Packets/Pet.h"
-#include "Packets/Petition.h"
-#include "Packets/Query.h"
-#include "Packets/Quest.h"
-#include "Packets/Skill.h"
-#include "Packets/Social.h"
-#include "Packets/Spell.h"
-#include "Packets/Taxi.h"
-#include "Packets/Trade.h"
-#include "Packets/Warden.h"
+#include "Packets/AuctionHousePackets.h"
+#include "Packets/AuthPackets.h"
+#include "Packets/BattlegroundPackets.h"
+#include "Packets/ChannelPackets.h"
+#include "Packets/CharacterPackets.h"
+#include "Packets/ChatPackets.h"
+#include "Packets/CombatPackets.h"
+#include "Packets/DuelPackets.h"
+#include "Packets/GmTicketPackets.h"
+#include "Packets/GroupPackets.h"
+#include "Packets/GuildPackets.h"
+#include "Packets/InstancePackets.h"
+#include "Packets/ItemPackets.h"
+#include "Packets/LootPackets.h"
+#include "Packets/MailPackets.h"
+#include "Packets/MiscPackets.h"
+#include "Packets/MovementPackets.h"
+#include "Packets/NpcPackets.h"
+#include "Packets/PetPackets.h"
+#include "Packets/PetitionPackets.h"
+#include "Packets/QueryPackets.h"
+#include "Packets/QuestPackets.h"
+#include "Packets/SkillPackets.h"
+#include "Packets/SocialPackets.h"
+#include "Packets/SpellPackets.h"
+#include "Packets/TaxiPackets.h"
+#include "Packets/TradePackets.h"
+#include "Packets/WardenPackets.h"
 
 #include <memory>
 
@@ -469,8 +470,7 @@ class WorldSession
         void SendMeetingstoneSetqueue(uint32 areaid, uint8 status);
 
         // Group
-        void BuildPartyMemberStatsChangedPacket(Player* player, WorldPacket* data);
-        void BuildPartyMemberStatsPacket(Player* player, WorldPacket* data, uint32 updateMask, bool sendAllAuras);
+        std::unique_ptr<ServerPacket> BuildPartyMemberStatsChangedPacket(Player* player);
     public:                                                 // opcodes handlers
         template<typename TClientPacket>
         static std::unique_ptr<ClientPacket> Handle_GenericRead(WorldPacket& recvPacket)
@@ -554,10 +554,10 @@ class WorldSession
         void HandleStandStateChangeOpcode(WorldPackets::Misc::StandStateChange const& packet);
         void HandleEmoteOpcode(WorldPackets::Misc::Emote const& packet);
         void HandleFriendListOpcode(NullClientPacket const& packet);
-        void HandleAddFriendOpcode(WorldPackets::Misc::AddFriend const& packet);
-        void HandleDelFriendOpcode(WorldPackets::Misc::DelFriend const& packet);
-        void HandleAddIgnoreOpcode(WorldPackets::Misc::AddIgnore const& packet);
-        void HandleDelIgnoreOpcode(WorldPackets::Misc::DelIgnore const& packet);
+        void HandleAddFriendOpcode(WorldPackets::Social::AddFriend const& packet);
+        void HandleDelFriendOpcode(WorldPackets::Social::DelFriend const& packet);
+        void HandleAddIgnoreOpcode(WorldPackets::Social::AddIgnore const& packet);
+        void HandleDelIgnoreOpcode(WorldPackets::Social::DelIgnore const& packet);
         void HandleBugOpcode(WorldPackets::Misc::Bug const& packet);
         void HandleSetAmmoOpcode(WorldPackets::Item::SetAmmo const& packet);
         void HandleItemNameQueryOpcode(WorldPackets::Query::ItemNameQuery const& packet);

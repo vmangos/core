@@ -38,6 +38,7 @@
 #include <string>
 #include <map>
 #include <limits>
+#include "nonstd/shared_mutex.hpp"
 
 class Group;
 class Item;
@@ -398,11 +399,6 @@ enum SkillRangeType
 };
 
 SkillRangeType GetSkillRangeType(SkillLineEntry const* skill, SkillRaceClassInfoEntry const* rcEntry);
-
-#define MAX_PLAYER_NAME          12                         // max allowed by client name length
-#define MAX_INTERNAL_PLAYER_NAME 15                         // max server internal player name length ( > MAX_PLAYER_NAME for support declined names )
-#define MAX_PET_NAME             12                         // max allowed by client name length
-#define MAX_CHARTER_NAME         24                         // max allowed by client name length
 
 bool normalizePlayerName(std::string& name, size_t max_len = MAX_INTERNAL_PLAYER_NAME);
 
@@ -1203,7 +1199,7 @@ class ObjectMgr
             }
             return nullptr;
         }
-        std::shared_timed_mutex& GetCellLoadingObjectsMutex() // TODO: Mutex per cell?
+        nonstd::shared_mutex& GetCellLoadingObjectsMutex() // TODO: Mutex per cell?
         {
             return m_MapObjectGuids_lock;
         }
@@ -1598,7 +1594,7 @@ class ObjectMgr
         HalfNameMap m_PetHalfNameMap1;
 
         MapObjectGuids m_MapObjectGuids;
-        std::shared_timed_mutex m_MapObjectGuids_lock;
+        nonstd::shared_mutex m_MapObjectGuids_lock;
 
         AreaTriggerLocaleMap m_AreaTriggerLocaleMap;
         CreatureDataMap m_CreatureDataMap;

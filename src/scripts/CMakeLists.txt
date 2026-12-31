@@ -8,7 +8,6 @@ set (SCRIPTS_SRCS
     eastern_kingdoms/burning_steppes/blackrock_spire/blackrock_spire.h
     eastern_kingdoms/burning_steppes/blackwing_lair/blackwing_lair.h
     eastern_kingdoms/burning_steppes/molten_core/molten_core.h
-    eastern_kingdoms/dun_morogh/gnomeregan/gnomeregan.h
     eastern_kingdoms/eastern_plaguelands/naxxramas/naxxramas.h
     eastern_kingdoms/eastern_plaguelands/stratholme/stratholme.h
     eastern_kingdoms/stormwind_city/quest_stormwind_rendezvous.h
@@ -18,7 +17,6 @@ set (SCRIPTS_SRCS
     eastern_kingdoms/uldaman/uldaman.h
     eastern_kingdoms/western_plaguelands/scholomance/scholomance.h
     eastern_kingdoms/westfall/deadmines/deadmines.h
-    kalimdor/ashenvale/blackfathom_deeps/blackfathom_deeps.h
     kalimdor/desolace/maraudon/maraudon.h
     kalimdor/dustwallow_marsh/onyxias_lair/instance_onyxia_lair.h
     kalimdor/feralas/dire_maul/dire_maul.h
@@ -83,8 +81,6 @@ set (SCRIPTS_SRCS
     eastern_kingdoms/burning_steppes/molten_core/instance_molten_core.cpp
     eastern_kingdoms/burning_steppes/molten_core/molten_core.cpp
     eastern_kingdoms/dun_morogh/dun_morogh.cpp
-    eastern_kingdoms/dun_morogh/gnomeregan/boss_thermaplugg.cpp
-    eastern_kingdoms/dun_morogh/gnomeregan/gnomeregan.cpp
     eastern_kingdoms/dun_morogh/gnomeregan/instance_gnomeregan.cpp
     eastern_kingdoms/duskwood/duskwood.cpp
     eastern_kingdoms/eastern_plaguelands/eastern_plaguelands.cpp

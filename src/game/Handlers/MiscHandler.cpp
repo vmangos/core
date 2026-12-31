@@ -38,7 +38,6 @@
 #include "Object.h"
 #include "BattleGround.h"
 #include "BattleGroundMgr.h"
-#include "SocialMgr.h"
 #include "Spell.h"
 #include "ZoneScript.h"
 #include "Conditions.h"
@@ -84,7 +83,6 @@ public:
         if (!sess->GetPlayer() || !sess->GetPlayer()->IsInWorld())
             return;
 
-        uint32 clientCount = 0;
         Team const team = sess->GetPlayer()->GetTeam();
         AccountTypes const security = sess->GetSecurity();
         bool const allowTwoSideWhoList = sWorld.getConfig(CONFIG_BOOL_ALLOW_TWO_SIDE_WHO_LIST);
@@ -93,9 +91,7 @@ public:
         uint32 const zone = sess->GetPlayer()->GetCachedZoneId();
         bool const notInBattleground = !((zone == 2597) || (zone == 3277) || (zone == 3358));
 
-        WorldPacket data(SMSG_WHO, 50);                         // guess size
-        data << uint32(clientCount);                            // clientCount place holder, listed count
-        data << uint32(clientCount);                            // clientCount place holder, online count
+        auto packet = std::make_unique<WorldPackets::Misc::WhoResponse>();
 
         // TODO: Guard Player map
         HashMapHolder<Player>::MapType& m = sObjectAccessor.GetPlayers();
@@ -202,26 +198,27 @@ public:
             if (!sShow)
                 continue;
 
-            data << pname;                                      // player name
-            data << gname;                                      // guild name
-            data << uint32(lvl);                                // player level
-            data << uint32(classId);                            // player class
-            data << uint32(raceId);                             // player race
-            data << uint32(pzoneId);                            // player zone id
-
+            WorldPackets::Misc::WhoListEntry entry;
+            entry.playerName = pname;
+            entry.guildName = gname;
+            entry.level = lvl;
+            entry.classId = classId;
+            entry.raceId = raceId;
+            entry.zoneId = pzoneId;
 #if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
-            data << uint32(pPlayer->GetWhoListPartyStatus());   // not actually displayed anywhere
+            entry.partyStatus = pPlayer->GetWhoListPartyStatus();
 #endif
+            packet->players.push_back(std::move(entry));
+
             // 50 is maximum player count sent to client
-            if ((++clientCount) == 49)
+            if (packet->players.size() == 49)
                 break;
         }
 
         uint32 count = m.size();
-        data.put(0, clientCount);                               // insert right count, listed count
-        data.put(4, count > 49 ? count : clientCount);          // insert right count, online count
+        packet->onlineCount = count > 49 ? count : packet->players.size();
 
-        sess->SendPacket(&data);
+        sess->SendPacket(std::move(packet));
     }
 };
 
@@ -230,8 +227,11 @@ void WorldSession::HandleWhoOpcode(WorldPackets::Misc::Who const& packet)
     if (ReceivedWhoRequest())
         return;
 
-    if (packet.zoneIds.size() > 10 || packet.searchTerms.size() > 4) // client limits: 10 zones, 4 search strings
-        return;                                                // can't be received from real client or broken packet
+    // client limits: 10 zones, 4 search strings
+    // can't be received from real client or broken packet
+    if (packet.zoneIds.size() > WorldPackets::Misc::Who::MaxZones ||
+        packet.searchTerms.size() > WorldPackets::Misc::Who::MaxStrings)
+        return;
 
     WhoListClientQueryTask task;
     task.accountId = GetAccountId();
@@ -276,9 +276,7 @@ void WorldSession::HandleWhoOpcode(WorldPackets::Misc::Who const& packet)
 
 void WorldSession::HandleLFGOpcode(NullClientPacket const& /*packet*/)
 {
-    WorldPacket data(MSG_LOOKING_FOR_GROUP, 4);
-    data << uint32(0);
-    SendPacket(&data);
+    SendPacket(std::make_unique<WorldPackets::Misc::LookingForGroupResult>());
 }
 
 void WorldSession::HandleLogoutRequestOpcode(NullClientPacket const& /*packet*/)
@@ -460,114 +458,6 @@ void WorldSession::HandleStandStateChangeOpcode(WorldPackets::Misc::StandStateCh
     _player->InterruptSpellsWithChannelFlags(AURA_INTERRUPT_ANIM_CANCELS);
     _player->RemoveAurasWithInterruptFlags(AURA_INTERRUPT_ANIM_CANCELS);
     _player->SetStandState(packet.animState);
-}
-
-void WorldSession::HandleFriendListOpcode(NullClientPacket const& /*packet*/)
-{
-    ASSERT(GetMasterPlayer());
-    GetMasterPlayer()->GetSocial()->SendFriendList();
-}
-
-void WorldSession::HandleAddFriendOpcode(WorldPackets::Misc::AddFriend const& packet)
-{
-    ASSERT(GetMasterPlayer());
-
-    if (!normalizePlayerName(const_cast<std::string&>(packet.friendName)))
-        return;
-
-    sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: %s asked to add friend : '%s'",
-              GetMasterPlayer()->GetName(), packet.friendName.c_str());
-
-    PlayerCacheData const* pData = sObjectMgr.GetPlayerDataByName(packet.friendName);
-    if (!pData)
-        return;
-
-    uint32 friendLowGuid = pData->uiGuid;
-    ObjectGuid friendGuid = ObjectGuid(HIGHGUID_PLAYER, friendLowGuid);
-
-    uint32 team = Player::TeamForRace(pData->uiRace);
-
-    FriendsResult friendResult = FRIEND_NOT_FOUND;
-    if (friendGuid)
-    {
-        if (friendGuid == GetMasterPlayer()->GetObjectGuid())
-            friendResult = FRIEND_SELF;
-        else if (GetMasterPlayer()->GetTeam() != team && !sWorld.getConfig(CONFIG_BOOL_ALLOW_TWO_SIDE_ADD_FRIEND) && GetSecurity() < SEC_MODERATOR)
-            friendResult = FRIEND_ENEMY;
-        else if (GetMasterPlayer()->GetSocial()->HasFriend(friendGuid))
-            friendResult = FRIEND_ALREADY;
-        else
-        {
-            MasterPlayer* pFriend = ObjectAccessor::FindMasterPlayer(friendGuid);
-            if (pFriend && pFriend->IsVisibleGloballyFor(GetMasterPlayer()))
-                friendResult = FRIEND_ADDED_ONLINE;
-            else
-                friendResult = FRIEND_ADDED_OFFLINE;
-
-            if (!GetMasterPlayer()->GetSocial()->AddToSocialList(friendGuid, false))
-            {
-                friendResult = FRIEND_LIST_FULL;
-                sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: %s's friend list is full.", GetMasterPlayer()->GetName());
-            }
-        }
-    }
-
-    sSocialMgr.SendFriendStatus(GetMasterPlayer(), friendResult, friendGuid, false);
-}
-
-void WorldSession::HandleDelFriendOpcode(WorldPackets::Misc::DelFriend const& packet)
-{
-    ASSERT(GetMasterPlayer());
-
-    GetMasterPlayer()->GetSocial()->RemoveFromSocialList(packet.friendGuid, false);
-
-    sSocialMgr.SendFriendStatus(GetMasterPlayer(), FRIEND_REMOVED, packet.friendGuid, false);
-}
-
-void WorldSession::HandleAddIgnoreOpcode(WorldPackets::Misc::AddIgnore const& packet)
-{
-    ASSERT(GetMasterPlayer());
-
-    if (!normalizePlayerName(const_cast<std::string&>(packet.ignoreName)))
-        return;
-
-    sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: %s asked to Ignore: '%s'",
-              GetMasterPlayer()->GetName(), packet.ignoreName.c_str());
-
-    PlayerCacheData const* pData = sObjectMgr.GetPlayerDataByName(packet.ignoreName);
-    if (!pData)
-        return;
-
-    uint32 ignoreLowGuid = pData->uiGuid;
-    ObjectGuid ignoreGuid = ObjectGuid(HIGHGUID_PLAYER, ignoreLowGuid);
-
-    FriendsResult ignoreResult = FRIEND_IGNORE_NOT_FOUND;
-    if (ignoreGuid)
-    {
-        if (ignoreGuid == GetMasterPlayer()->GetObjectGuid())
-            ignoreResult = FRIEND_IGNORE_SELF;
-        else if (GetMasterPlayer()->GetSocial()->HasIgnore(ignoreGuid))
-            ignoreResult = FRIEND_IGNORE_ALREADY;
-        else
-        {
-            ignoreResult = FRIEND_IGNORE_ADDED;
-
-            // ignore list full
-            if (!GetMasterPlayer()->GetSocial()->AddToSocialList(ignoreGuid, true))
-                ignoreResult = FRIEND_IGNORE_FULL;
-        }
-    }
-
-    sSocialMgr.SendFriendStatus(GetMasterPlayer(), ignoreResult, ignoreGuid, false);
-}
-
-void WorldSession::HandleDelIgnoreOpcode(WorldPackets::Misc::DelIgnore const& packet)
-{
-    ASSERT(GetMasterPlayer());
-
-    GetMasterPlayer()->GetSocial()->RemoveFromSocialList(packet.ignoreGuid, true);
-
-    sSocialMgr.SendFriendStatus(GetMasterPlayer(), FRIEND_IGNORE_REMOVED, packet.ignoreGuid, false);
 }
 
 void WorldSession::HandleBugOpcode(WorldPackets::Misc::Bug const& packet)

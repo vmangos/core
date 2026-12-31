@@ -42,6 +42,13 @@ void WorldSession::HandleUseItemOpcode(WorldPackets::Spell::UseItem const& packe
         return;
     }
 
+    // prevent using items in bank slots, GetItemByPos reaches them
+    if (_player->IsBankPos(pItem->GetPos()))
+    {
+        _player->SendEquipError(EQUIP_ERR_ITEM_NOT_FOUND, pItem, nullptr);
+        return;
+    }
+
     ItemPrototype const* proto = pItem->GetProto();
     if (!proto)
     {
@@ -149,6 +156,13 @@ void WorldSession::HandleOpenItemOpcode(WorldPackets::Spell::OpenItem const& pac
         return;
     }
 
+    // prevent opening items in bank slots, GetItemByPos reaches them
+    if (_player->IsBankPos(pItem->GetPos()))
+    {
+        _player->SendEquipError(EQUIP_ERR_ITEM_NOT_FOUND, pItem, nullptr);
+        return;
+    }
+
     if (_player->IsTaxiFlying() || _player->IsCharmed())
     {
         _player->SendEquipError(EQUIP_ERR_CANT_DO_RIGHT_NOW, pItem, nullptr);
@@ -158,6 +172,12 @@ void WorldSession::HandleOpenItemOpcode(WorldPackets::Spell::OpenItem const& pac
     if (!_player->IsAlive())
     {
         _player->SendEquipError(EQUIP_ERR_YOU_ARE_DEAD, pItem, nullptr);
+        return;
+    }
+
+    if (_player->GetLevel() < proto->RequiredLevel)
+    {
+        _player->SendEquipError(EQUIP_ERR_CANT_EQUIP_LEVEL_I, pItem, nullptr);
         return;
     }
 

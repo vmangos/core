@@ -21,13 +21,13 @@
 #include "Platform/Define.h"
 #include "Policies/SingletonImp.h"
 #include "Policies/ThreadingModel.h"
-#include <shared_mutex>
+#include "nonstd/shared_mutex.hpp"
 #include <unordered_map>
 
 class Config
 {
  public:
-    using Lock = MaNGOS::ClassLevelLockable<Config, std::shared_timed_mutex>;
+    using Lock = MaNGOS::ClassLevelLockable<Config, nonstd::shared_mutex>;
 
     bool LoadFromFile(std::string const& filename);
     bool Reload();
@@ -50,7 +50,7 @@ class Config
     std::string m_fileName;
     std::unordered_map<std::string, std::string> m_configMap;
 
-    using LockType = std::shared_timed_mutex;
+    using LockType = nonstd::shared_mutex;
     mutable LockType m_configLock;
 };
 

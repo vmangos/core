@@ -55,46 +55,40 @@ void WorldSession::SendUpdateTrade(bool trader_state /*= true*/)
 {
     TradeData* view_trade = trader_state ? _player->GetTradeData()->GetTraderData() : _player->GetTradeData();
 
-    WorldPacket data(SMSG_TRADE_STATUS_EXTENDED, (100));    // guess size
-    data << uint8(trader_state ? 1 : 0);                    // send trader or own trade windows state (last need for proper show spell apply to non-trade slot)
-    data << uint32(TRADE_SLOT_COUNT);                       // trade slots count/number?, = next field in most cases
-    data << uint32(TRADE_SLOT_COUNT);                       // trade slots count/number?, = prev field in most cases
-    data << uint32(view_trade->GetMoney());                 // trader gold
-    data << uint32(view_trade->GetSpell());                 // spell casted on lowest slot item
+    auto packet = std::make_unique<WorldPackets::Trade::TradeStatusExtended>();
+    packet->isTraderData = trader_state;                    // send trader or own trade windows state (last need for proper show spell apply to non-trade slot)
+    packet->ownOfferCounter = view_trade->GetClientStateIndex();
+    packet->stateIndex = view_trade->GetServerStateIndex();
+    packet->money = view_trade->GetMoney();
+    packet->spellId = view_trade->GetSpell();
 
+    packet->items.reserve(TRADE_SLOT_COUNT);
     for (uint8 i = 0; i < TRADE_SLOT_COUNT; ++i)
     {
-        data << uint8(i);                                   // trade slot number, if not specified, then end of packet
+        WorldPackets::Trade::TradeWindowItem tradeItem;
+        tradeItem.slot = i;
 
         if (Item* item = view_trade->GetItem(TradeSlots(i)))
         {
-            data << uint32(item->GetProto()->ItemId);       // entry
-            data << uint32(item->GetProto()->DisplayInfoID);// display id
-            data << uint32(item->GetCount());               // stack count
-
-            // wrapped: hide stats but show giftcreator name
-            data << uint32(item->HasFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_WRAPPED) ? 1 : 0);
-            data << item->GetGuidValue(ITEM_FIELD_GIFTCREATOR);
-
-            data << uint32(item->GetEnchantmentId(PERM_ENCHANTMENT_SLOT));
-            data << item->GetGuidValue(ITEM_FIELD_CREATOR);
-            data << uint32(item->GetSpellCharges());        // charges
-            data << uint32(item->GetItemSuffixFactor());    // SuffixFactor
-            data << uint32(item->GetItemRandomPropertyId());// random properties id
-            data << uint32(item->GetProto()->LockID);       // lock id
-            // max durability
-            data << uint32(item->GetUInt32Value(ITEM_FIELD_MAXDURABILITY));
-            // durability
-            data << uint32(item->GetUInt32Value(ITEM_FIELD_DURABILITY));
+            tradeItem.itemId = item->GetProto()->ItemId;
+            tradeItem.displayId = item->GetProto()->DisplayInfoID;
+            tradeItem.stackCount = item->GetCount();
+            tradeItem.isWrapped = item->HasFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_WRAPPED) ? 1 : 0;
+            tradeItem.giftCreatorGuid = item->GetGuidValue(ITEM_FIELD_GIFTCREATOR);
+            tradeItem.enchantmentId = item->GetEnchantmentId(PERM_ENCHANTMENT_SLOT);
+            tradeItem.creatorGuid = item->GetGuidValue(ITEM_FIELD_CREATOR);
+            tradeItem.spellCharges = item->GetSpellCharges();
+            tradeItem.suffixFactor = item->GetItemSuffixFactor();
+            tradeItem.randomPropertyId = item->GetItemRandomPropertyId();
+            tradeItem.lockId = item->GetProto()->LockID;
+            tradeItem.maxDurability = item->GetUInt32Value(ITEM_FIELD_MAXDURABILITY);
+            tradeItem.durability = item->GetUInt32Value(ITEM_FIELD_DURABILITY);
         }
-        else
-        {
-            for (uint8 j = 0; j < 15; ++j)
-                data << uint32(0);
-        }
+
+        packet->items.push_back(tradeItem);
     }
 
-    SendPacket(&data);
+    SendPacket(std::move(packet));
 }
 
 //==============================================================
@@ -242,7 +236,7 @@ static void clearAcceptTradeMode(Item **myItems, Item **hisItems)
     }
 }
 
-void WorldSession::HandleAcceptTradeOpcode(WorldPackets::Trade::AcceptTrade const& /*packet*/)
+void WorldSession::HandleAcceptTradeOpcode(WorldPackets::Trade::AcceptTrade const& packet)
 {
     TradeData* my_trade = _player->m_trade;
     if (!my_trade)
@@ -262,6 +256,13 @@ void WorldSession::HandleAcceptTradeOpcode(WorldPackets::Trade::AcceptTrade cons
     TradeData* his_trade = trader->m_trade;
     if (!his_trade)
         return;
+
+    // the partner changed the offer after the state this accept was given for
+    if (packet.stateIndex != his_trade->GetServerStateIndex())
+    {
+        SendTradeStatus(TRADE_STATUS_BACK_TO_TRADE);
+        return;
+    }
 
     Item *myItems[TRADE_SLOT_TRADED_COUNT]  = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
     Item *hisItems[TRADE_SLOT_TRADED_COUNT] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
@@ -674,6 +675,7 @@ void WorldSession::HandleSetTradeGoldOpcode(WorldPackets::Trade::SetTradeGold co
     TradeData* my_trade = _player->GetTradeData();
     if (!my_trade || !my_trade->GetTrader())
         return;
+    my_trade->UpdateClientStateIndex();
     TradeData* his_trade = my_trade->GetTrader()->m_trade;
     if (!his_trade)
         return;
@@ -692,6 +694,7 @@ void WorldSession::HandleSetTradeItemOpcode(WorldPackets::Trade::SetTradeItem co
     TradeData* my_trade = _player->GetTradeData();
     if (!my_trade || !my_trade->GetTrader())
         return;
+    my_trade->UpdateClientStateIndex();
     TradeData* his_trade = my_trade->GetTrader()->m_trade;
     if (!his_trade)
         return;
@@ -737,6 +740,7 @@ void WorldSession::HandleClearTradeItemOpcode(WorldPackets::Trade::ClearTradeIte
     TradeData* my_trade = _player->GetTradeData();
     if (!my_trade || !my_trade->GetTrader())
         return;
+    my_trade->UpdateClientStateIndex();
     TradeData* his_trade = my_trade->GetTrader()->m_trade;
     if (!his_trade)
         return;

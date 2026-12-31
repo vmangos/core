@@ -71,13 +71,14 @@ enum GameobjectTypes
 
 enum GameObjectFlags
 {
-    GO_FLAG_IN_USE          = 0x00000001,                   //disables interaction while animated
-    GO_FLAG_LOCKED          = 0x00000002,                   //require key, spell, event, etc to be opened. Makes "Locked" appear in tooltip
-    GO_FLAG_INTERACT_COND   = 0x00000004,                   //cannot interact (condition to interact)
-    GO_FLAG_TRANSPORT       = 0x00000008,                   //any kind of transport? Object can transport (elevator, boat, car)
-    GO_FLAG_NO_INTERACT     = 0x00000010,                   //players cannot interact with this go (often need to remove flag in event)
-    GO_FLAG_NODESPAWN       = 0x00000020,                   //never despawn, typically for doors, they just change state
-    GO_FLAG_TRIGGERED       = 0x00000040                    //typically, summoned objects. Triggered by spell or other events
+    GO_FLAG_IN_USE           = 0x00000001, // disables interaction while animated
+    GO_FLAG_LOCKED           = 0x00000002, // require key, spell, event, etc to be opened. Makes "Locked" appear in tooltip
+    GO_FLAG_INTERACT_COND    = 0x00000004, // cannot interact (condition to interact)
+    GO_FLAG_TRANSPORT        = 0x00000008, // a transport GUID in a movement status or monster move is taken only for an object with this flag
+    GO_FLAG_NO_INTERACT      = 0x00000010, // players cannot interact with this go (often need to remove flag in event)
+    GO_FLAG_NODESPAWN        = 0x00000020, // never despawn, typically for doors, they just change state
+    GO_FLAG_TRIGGERED        = 0x00000040, // typically, summoned objects. Triggered by spell or other events
+    GO_FLAG_FREEZE_ANIMATION = 0x00000080, // pauses the open and close animations (states 2, 4, 5, 7) while set
 };
 
 inline char const* GameObjectFlagToString(uint32 flag)

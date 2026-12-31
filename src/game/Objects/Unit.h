@@ -245,6 +245,10 @@ struct CharmInfo
 
     CharmSpellEntry* GetCharmSpell(uint8 index) { return &(m_charmSpells[index]); }
 
+    // World of Warcraft Client Patch 1.6.0 (2005-07-12)
+    // - Pets will now enter passive/follow mode when their masters mount.
+    void SetEnabled(bool val, bool sendToClient = true);
+    bool IsEnabled() const;
     void SetIsCommandAttack(bool val);
     bool IsCommandAttack();
     void SetIsCommandFollow(bool val);
@@ -268,6 +272,7 @@ private:
     ReactStates     m_reactState;
     uint32          m_petNumber;
 
+    bool m_isEnabled;
     bool m_isCommandAttack;
     bool m_isCommandFollow;
     bool m_isAtStay;
@@ -834,7 +839,7 @@ class Unit : public SpellCaster
         void HandleTriggers(Unit* pVictim, uint32 procExtra, uint32 amount, uint32 originalAmount, SpellEntry const* procSpell, ProcTriggeredList const& procTriggered);
         void TriggerDamageShields(Unit* pVictim);
 
-        SpellProcEventTriggerCheck IsTriggeredAtSpellProcEvent(Unit* pVictim, SpellAuraHolder* holder, SpellEntry const* procSpell, uint32 procFlag, uint32 procExtra, WeaponAttackType attType, bool isVictim, SpellProcEventEntry const*& spellProcEvent, bool isSpellTriggeredByAuraOrItem) const;
+        SpellProcEventTriggerCheck IsTriggeredAtSpellProcEvent(Unit* pVictim, SpellAuraHolder* holder, SpellEntry const* procSpell, uint32 procFlag, uint32 procExtra, WeaponAttackType attType, SpellSchoolMask schoolMask, bool isVictim, SpellProcEventEntry const*& spellProcEvent, bool isSpellTriggeredByAuraOrItem) const;
         // only to be used in proc handlers - basepoints is expected to be a MAX_EFFECT_INDEX sized array
         SpellAuraProcResult TriggerProccedSpell(Unit* target, int32* basepoints, uint32 triggeredSpellId, Item* castItem, Aura* triggeredByAura, uint32 cooldown, ObjectGuid originalCaster = ObjectGuid(), SpellEntry const* triggeredByParent = nullptr);
         SpellAuraProcResult TriggerProccedSpell(Unit* target, int32* basepoints, SpellEntry const* spellInfo, Item* castItem, Aura* triggeredByAura, uint32 cooldown, ObjectGuid originalCaster = ObjectGuid(), SpellEntry const* triggeredByParent = nullptr);
@@ -1209,6 +1214,7 @@ class Unit : public SpellCaster
         void SendPetCastFail(uint32 spellId, SpellCastResult msg);
         void SendPetActionFeedback(uint8 msg);
         void SendPetTalk(uint32 pettalk);
+        void SendPetDismissSound();
         void SendPetAIReaction();
 
         void AddGuardian(Pet* pet);
@@ -1216,7 +1222,7 @@ class Unit : public SpellCaster
         void RemoveGuardians();
         void RemoveGuardiansWithEntry(uint32 entry);
         Pet* FindGuardianWithEntry(uint32 entry);
-        uint32 GetGuardianCountWithEntry(uint32 entry);
+        uint32 GetGuardianCountWithEntry(uint32 entry, uint32 createdBySpell = 0);
         uint32 GetGuardiansCount() const;
 
         ObjectGuid const& GetTotemGuid(TotemSlot slot) const { return m_totemSlot[slot]; }
@@ -1338,9 +1344,14 @@ class Unit : public SpellCaster
         void PushPendingMovementChange(PlayerMovementPendingChange newChange);
         bool HasPendingMovementChange() const { return !m_pendingMovementChanges.empty(); }
         bool HasPendingMovementChange(MovementChangeType changeType) const;
+        bool IsRootedAfterPendingChanges() const;
         void ResolvePendingMovementChanges(bool sendToClient, bool includingTeleport);
         void ResolvePendingMovementChange(PlayerMovementPendingChange& change, bool sendToClient);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
         bool FindPendingMovementFlagChange(uint32 movementCounter, bool applyReceived, MovementChangeType changeTypeReceived);
+#else
+        bool FindPendingMovementFlagChange(bool& applyReceived, MovementChangeType changeTypeReceived);
+#endif
         bool FindPendingMovementRootChange(uint32 movementCounter, bool applyReceived);
         bool FindPendingMovementTeleportChange(uint32 movementCounter);
         bool FindPendingMovementKnockbackChange(MovementInfo& movementInfo, uint32 movementCounter);
@@ -1404,6 +1415,7 @@ class Unit : public SpellCaster
         bool IsStopped() const { return !(HasUnitState(UNIT_STATE_MOVING)); }
         void StopMoving(bool force = false);
         void DisableSpline();
+        void MarkForMovementUpdate();
 
         // Caster movement
         float GetMinChaseDistance() const { return m_casterChaseDistance; }

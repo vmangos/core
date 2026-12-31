@@ -31,6 +31,7 @@
 #include "Player.h"
 #include "MoveSplineInitArgs.h"
 
+#include "nonstd/optional.hpp"
 #include <vector>
 #include <set>
 
@@ -122,6 +123,7 @@ class WaypointMovementGenerator<Creature>
         bool m_repeating;
         bool m_isWandering;
         uint32 m_lastReachedWaypoint;
+        nonstd::optional<G3D::Vector3> m_interruptPosition;
         int32 m_pathDuration;
         float m_creatureSpeed;
         std::list<int32> m_nodeIndexes;

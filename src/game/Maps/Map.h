@@ -44,7 +44,7 @@
 #include <list>
 #include <set>
 #include <mutex>
-#include <shared_mutex>
+#include "nonstd/shared_mutex.hpp"
 
 using Movement::Vector3;
 
@@ -456,6 +456,7 @@ class Map : public GridRefManager<NGridType>
         void SendMonsterTextToMap(int32 textId, Language language, ChatMsg chatMsg, uint32 creatureId, WorldObject const* pSource = nullptr, Unit const* pTarget = nullptr);
 
         // Send a Packet to all players in a zone
+        bool SendToPlayersInZone(std::unique_ptr<ServerPacket const> packet, uint32 zoneId) const; // return false if no player found
         bool SendToPlayersInZone(WorldPacket const* data, uint32 zoneId) const; // return false if no player found
         void PlayDirectSoundToMap(uint32 soundId, uint32 zoneId = 0) const;
 
@@ -521,17 +522,17 @@ class Map : public GridRefManager<NGridType>
 
         template <typename T> void InsertObject(ObjectGuid const& guid, T* ptr)
         {
-            std::lock_guard<std::shared_timed_mutex> lock(m_objectsStore_lock);
+            std::lock_guard<nonstd::shared_mutex> lock(m_objectsStore_lock);
             m_objectsStore.insert<T>(guid, ptr);
         }
         template <typename T> void EraseObject(ObjectGuid const& guid)
         {
-            std::lock_guard<std::shared_timed_mutex> lock(m_objectsStore_lock);
+            std::lock_guard<nonstd::shared_mutex> lock(m_objectsStore_lock);
             m_objectsStore.erase<T>(guid, (T*)nullptr);
         }
         template <typename T> T* GetObject(ObjectGuid const& guid)
         {
-            std::shared_lock<std::shared_timed_mutex> lock(m_objectsStore_lock);
+            std::shared_lock<nonstd::shared_mutex> lock(m_objectsStore_lock);
             return m_objectsStore.find<T>(guid, (T*)nullptr);
         }
         void AddUpdateObject(Object *obj);
@@ -682,7 +683,7 @@ class Map : public GridRefManager<NGridType>
         float m_visibilityDistance;
         float m_gridActivationDistance;
 
-        mutable std::shared_timed_mutex   m_dynamicTreeLock;
+        mutable nonstd::shared_mutex   m_dynamicTreeLock;
         DynamicMapTree m_dynamicTree;
 
         MapPersistentState* m_persistentState = nullptr;
@@ -695,7 +696,7 @@ class Map : public GridRefManager<NGridType>
         ActiveNonPlayers::iterator m_activeNonPlayersIter;
 
         typedef TypeUnorderedMapContainer<AllMapStoredObjectTypes, ObjectGuid> MapStoredObjectTypesContainer;
-        mutable std::shared_timed_mutex m_objectsStore_lock;
+        mutable nonstd::shared_mutex m_objectsStore_lock;
         MapStoredObjectTypesContainer m_objectsStore;
 
         // Objects that must update even in inactive grids without activating them
@@ -764,6 +765,9 @@ class Map : public GridRefManager<NGridType>
         WeatherSystem* m_weatherSystem;
 
         // Creature summon limit
+        // Continent cells are updated in parallel (UpdateActiveCellsAsynch), so summons on
+        // different cell threads hit these map-wide containers concurrently.
+        mutable std::mutex m_summonCountLock;
         std::unordered_map<uint64, uint32> m_mCreatureSummonLimit;
         std::unordered_map<uint64, uint32> m_mCreatureSummonCount;
 

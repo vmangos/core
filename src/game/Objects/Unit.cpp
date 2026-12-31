@@ -516,14 +516,10 @@ void Unit::SendHeartBeat(bool includingSelf)
 void Unit::SendMovementPacket(uint16 opcode, bool includingSelf)
 {
     m_movementInfo.SetAsServerSide();
-    WorldPacket data(opcode);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << GetPackGUID();
-#else
-    data << GetGUID();
-#endif
-    data << m_movementInfo;
-    SendMovementMessageToSet(std::move(data), includingSelf);
+    auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(opcode);
+    packet->moverGuid = GetObjectGuid();
+    packet->movementInfo = m_movementInfo;
+    SendMovementMessageToSet(std::move(packet), includingSelf);
 }
 
 void Unit::ResetAttackTimer(WeaponAttackType type)
@@ -1809,7 +1805,7 @@ void Unit::TriggerDamageShields(Unit* pVictim)
             // ...or immuned
             if (IsImmuneToDamage(pSpellProto->GetSpellSchoolMask()))
             {
-                pVictim->SendSpellOrDamageImmune(this, pSpellProto->Id);
+                pVictim->SendSpellOrDamageImmune(this, pSpellProto->Id, false);
                 continue;
             }
 
@@ -2268,7 +2264,7 @@ void Unit::AttackerStateUpdate(Unit* pVictim, WeaponAttackType attType, bool ext
     CalcDamageInfo damageInfo;
     CalculateMeleeDamage(pVictim, 0, &damageInfo, attType);
 
-    ProcDamageAndSpell(ProcSystemArguments(damageInfo.target, damageInfo.procAttacker, damageInfo.procVictim, damageInfo.procEx, damageInfo.totalDamage, damageInfo.totalDamage + damageInfo.totalAbsorb + damageInfo.totalResist, damageInfo.attackType));
+    ProcDamageAndSpell(ProcSystemArguments(damageInfo.target, damageInfo.procAttacker, damageInfo.procVictim, damageInfo.procEx, damageInfo.totalDamage, damageInfo.totalDamage + damageInfo.totalAbsorb + damageInfo.totalResist, damageInfo.attackType, damageInfo.GetTotalSchoolMask()));
 
     // Daze cast happens before SMSG_ATTACKERSTATEUPDATE in sniffs.
     RollDazeOutcome(&damageInfo);
@@ -4198,6 +4194,10 @@ void Unit::RemoveAllGameObjects()
         pGo->Delete();
     }
     m_spellGameObjects.clear();
+
+    // the slots name objects of this map, other maps give the same guids to other objects
+    for (ObjectGuid& guid : m_ObjectSlotGuid)
+        guid.Clear();
 }
 
 void Unit::SendPeriodicAuraLog(SpellPeriodicAuraLogInfo const* pInfo, AuraType auraTypeOverride) const
@@ -4206,48 +4206,43 @@ void Unit::SendPeriodicAuraLog(SpellPeriodicAuraLogInfo const* pInfo, AuraType a
     Modifier* mod = aura->GetModifier();
     AuraType auraType = auraTypeOverride ? auraTypeOverride : mod->m_auraname;
 
-    WorldPacket data(SMSG_PERIODICAURALOG, 30);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << aura->GetTarget()->GetPackGUID();
-    data << aura->GetRealCasterGuid().WriteAsPacked();
-#else
-    data << aura->GetTarget()->GetGUID();
-    data << aura->GetCasterGuid().GetRawValue();
-#endif
-    data << uint32(aura->GetId());                          // spellId
-    data << uint32(1);                                      // count
-    data << uint32(auraType);                               // auraId
+    WorldPackets::Spell::PeriodicAuraLogEffect effect;
+    effect.auraType = auraType;
+    effect.amount = pInfo->damage;
     switch (auraType)
     {
         case SPELL_AURA_PERIODIC_DAMAGE:
         case SPELL_AURA_PERIODIC_DAMAGE_PERCENT:
-            data << uint32(pInfo->damage);                  // damage
-            data << uint32(aura->GetSpellProto()->School);
-            data << uint32(pInfo->absorb);                  // absorb
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
-            data << int32(pInfo->resist);                   // resist
-#endif
+            effect.school = aura->GetSpellProto()->School;
+            effect.absorb = pInfo->absorb;
+            effect.resist = pInfo->resist;
             break;
         case SPELL_AURA_PERIODIC_HEAL:
         case SPELL_AURA_OBS_MOD_HEALTH:
-            data << uint32(pInfo->damage);                  // damage
             break;
         case SPELL_AURA_OBS_MOD_MANA:
         case SPELL_AURA_PERIODIC_ENERGIZE:
-            data << uint32(mod->m_miscvalue);               // power type
-            data << uint32(pInfo->damage);                  // damage
+            effect.powerType = mod->m_miscvalue;
             break;
         case SPELL_AURA_PERIODIC_MANA_LEECH:
-            data << uint32(mod->m_miscvalue);               // power type
-            data << uint32(pInfo->damage);                  // amount
-            data << float(pInfo->multiplier);               // gain multiplier
+            effect.powerType = mod->m_miscvalue;
+            effect.multiplier = pInfo->multiplier;
             break;
         default:
             sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Unit::SendPeriodicAuraLog: unknown aura %u", uint32(auraType));
             return;
     }
 
-    aura->GetTarget()->SendObjectMessageToSet(&data, true);
+    auto packet = std::make_unique<WorldPackets::Spell::PeriodicAuraLog>();
+    packet->targetGuid = aura->GetTarget()->GetObjectGuid();
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+    packet->casterGuid = aura->GetRealCasterGuid();
+#else
+    packet->casterGuid = aura->GetCasterGuid();
+#endif
+    packet->spellId = aura->GetId();
+    packet->effects.push_back(effect);
+    aura->GetTarget()->SendObjectMessageToSet(std::move(packet), true);
 }
 
 class RemovedSpellData
@@ -5078,12 +5073,13 @@ Pet* Unit::FindGuardianWithEntry(uint32 entry)
     return nullptr;
 }
 
-uint32 Unit::GetGuardianCountWithEntry(uint32 entry)
+uint32 Unit::GetGuardianCountWithEntry(uint32 entry, uint32 createdBySpell)
 {
     uint32 result = 0;
     for (const auto& itr : m_guardianPets)
         if (Pet* pet = GetMap()->GetPet(itr))
-            if (pet->GetEntry() == entry && pet->IsAlive())
+            if (pet->GetEntry() == entry && pet->IsAlive() &&
+               (!createdBySpell || createdBySpell == pet->GetUInt32Value(UNIT_CREATED_BY_SPELL)))
                 result++;
 
     return result;
@@ -5190,7 +5186,8 @@ void Unit::SendEnvironmentalDamageLog(uint8 type, uint32 damage, uint32 absorb, 
 
 uint32 Unit::GetSpellRank(SpellEntry const* spellInfo) const
 {
-    uint32 spellRank = GetLevel();
+    // A skill value like the one of players, the callers divide it by 5
+    uint32 spellRank = GetLevel() * 5;
     if (spellInfo->maxLevel > 0 && spellRank >= spellInfo->maxLevel * 5)
         spellRank = spellInfo->maxLevel * 5;
     return spellRank;
@@ -6732,6 +6729,19 @@ bool Unit::HasPendingMovementChange(MovementChangeType changeType) const
     }) != m_pendingMovementChanges.end();
 }
 
+// MOVEFLAG_ROOT only changes with the client's ack. A packet sent now reaches the client after the pending
+// changes, so the last of them decides.
+bool Unit::IsRootedAfterPendingChanges() const
+{
+    auto const lastRootChange = std::find_if(m_pendingMovementChanges.rbegin(), m_pendingMovementChanges.rend(),
+        [](PlayerMovementPendingChange const& pendingChange)
+    {
+        return pendingChange.movementChangeType == ROOT;
+    });
+
+    return lastRootChange != m_pendingMovementChanges.rend() ? lastRootChange->apply : IsRooted();
+}
+
 void Unit::ResolvePendingMovementChanges(bool sendToClient, bool includingTeleport)
 {
     while (!m_pendingMovementChanges.empty())
@@ -6814,6 +6824,7 @@ void Unit::ResolvePendingMovementChange(PlayerMovementPendingChange& change, boo
     }
 }
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
 bool Unit::FindPendingMovementFlagChange(uint32 movementCounter, bool applyReceived, MovementChangeType changeTypeReceived)
 {
     for (auto pendingChange = m_pendingMovementChanges.begin(); pendingChange != m_pendingMovementChanges.end(); pendingChange++)
@@ -6832,6 +6843,22 @@ bool Unit::FindPendingMovementFlagChange(uint32 movementCounter, bool applyRecei
 
     return false;
 }
+#else
+bool Unit::FindPendingMovementFlagChange(bool& applyReceived, MovementChangeType changeTypeReceived)
+{
+    for (auto pendingChange = m_pendingMovementChanges.begin(); pendingChange != m_pendingMovementChanges.end(); pendingChange++)
+    {
+        if (pendingChange->movementChangeType != changeTypeReceived)
+            continue;
+
+        applyReceived = pendingChange->apply;
+        m_pendingMovementChanges.erase(pendingChange);
+        return true;
+    }
+
+    return false;
+}
+#endif
 
 bool Unit::FindPendingMovementRootChange(uint32 movementCounter, bool applyReceived)
 {
@@ -7741,12 +7768,13 @@ bool Unit::IsVisibleForDead() const
 
 uint32 Unit::GetCreatureType() const
 {
+    SpellShapeshiftFormEntry const* ssEntry = sSpellShapeshiftFormStore.LookupEntry(GetShapeshiftForm());
+    if (ssEntry && ssEntry->creatureType > 0)
+        return ssEntry->creatureType;
+
     if (IsPlayer())
     {
-        SpellShapeshiftFormEntry const* ssEntry = sSpellShapeshiftFormStore.LookupEntry(GetShapeshiftForm());
-        if (ssEntry && ssEntry->creatureType > 0)
-            return ssEntry->creatureType;
-        else if (ChrRacesEntry const* raceEntry = sChrRacesStore.LookupEntry(GetRace()))
+        if (ChrRacesEntry const* raceEntry = sChrRacesStore.LookupEntry(GetRace()))
             return raceEntry->creatureType;
         else
             return CREATURE_TYPE_HUMANOID;
@@ -8357,7 +8385,7 @@ void Unit::ClearCharmInfo()
 
 CharmInfo::CharmInfo(Unit* unit)
     : m_unit(unit), m_originalFactionTemplate(nullptr), m_commandState(COMMAND_FOLLOW), m_reactState(REACT_PASSIVE), m_petNumber(0),
-      m_isCommandAttack(false), m_isCommandFollow(false), m_isAtStay(false), m_isFollowing(false), m_isReturning(false),
+      m_isEnabled(true), m_isCommandAttack(false), m_isCommandFollow(false), m_isAtStay(false), m_isFollowing(false), m_isReturning(false),
       m_stayX(0.0f), m_stayY(0.0f), m_stayZ(0.0f)
 {
     for (auto& itr : m_charmSpells)
@@ -8589,6 +8617,31 @@ void CharmInfo::SetSpellAutocast(uint32 spellId, bool state)
     }
 }
 
+void CharmInfo::SetEnabled(bool on, bool sendToClient)
+{
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
+    m_isEnabled = on;
+    if (sendToClient)
+    {
+        Player* owner = m_unit->GetCharmerOrOwnerPlayer();
+        if (!owner)
+            return;
+
+        auto packet = std::make_unique<WorldPackets::Pet::PetMode>();
+        packet->petGuid = m_unit->GetObjectGuid();
+        packet->reactState = GetReactState();
+        packet->commandState = GetCommandState();
+        packet->enabledFlags = m_isEnabled ? 0x0 : 0x8;
+        owner->GetSession()->SendPacket(std::move(packet));
+    }
+#endif
+}
+
+bool CharmInfo::IsEnabled() const
+{
+    return m_isEnabled;
+}
+
 void CharmInfo::SetIsCommandAttack(bool val)
 {
     m_isCommandAttack = val;
@@ -8777,6 +8830,9 @@ void Unit::HandlePetCommand(CommandStates command, Unit* pTarget)
         }
         case COMMAND_DISMISS:                       // pet dismiss (summoned pet)
         {
+            if (IsCreature())
+                SendPetDismissSound();
+
             if (Pet* pPet = ToPet())
             {
                 // Hunter pets are dismissed with a spell with a cast time
@@ -9006,9 +9062,9 @@ void Unit::ProcDamageAndSpellFor(bool isVictim, Unit* pTarget, ProcSystemArgumen
         // "abilities such as Sinister Strike, Hamstring, Auto-shot, Aimed shot,"
         // "etc will generate a charge if you're sitting."
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
-        auto result = IsTriggeredAtSpellProcEvent(pTarget, itr.second, data.procSpell, procFlag, isVictim && !data.procSpell && !data.pVictim->IsStandingUp() ? data.procExtra & ~PROC_EX_CRITICAL_HIT : data.procExtra, data.attType, isVictim, spellProcEvent, data.isSpellTriggeredByAuraOrItem);
+        auto result = IsTriggeredAtSpellProcEvent(pTarget, itr.second, data.procSpell, procFlag, isVictim && !data.procSpell && !data.pVictim->IsStandingUp() ? data.procExtra & ~PROC_EX_CRITICAL_HIT : data.procExtra, data.attType, data.schoolMask, isVictim, spellProcEvent, data.isSpellTriggeredByAuraOrItem);
 #else
-        auto result = IsTriggeredAtSpellProcEvent(pTarget, itr.second, data.procSpell, procFlag, data.procExtra, data.attType, isVictim, spellProcEvent, data.isSpellTriggeredByAuraOrItem);
+        auto result = IsTriggeredAtSpellProcEvent(pTarget, itr.second, data.procSpell, procFlag, data.procExtra, data.attType, data.schoolMask, isVictim, spellProcEvent, data.isSpellTriggeredByAuraOrItem);
 #endif
         if (result != SPELL_PROC_TRIGGER_OK)
         {
@@ -9071,6 +9127,33 @@ void Unit::SendPetActionFeedback(uint8 msg)
 void Unit::SendPetTalk(uint32 pettalk)
 {
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+    CreatureDisplayInfoEntry const* pDisplayInfo = sCreatureDisplayInfoStore.LookupEntry(GetDisplayId());
+    if (!pDisplayInfo)
+        return;
+
+    CreatureModelDataEntry const* pModelData = sCreatureModelDataStore.LookupEntry(pDisplayInfo->ModelId);
+    if (!pModelData)
+        return;
+
+    if (!pModelData->creatureSoundId)
+        return;
+
+    CreatureSoundDataEntry const* pSoundData = sCreatureSoundDataStore.LookupEntry(pModelData->creatureSoundId);
+    if (!pSoundData)
+        return;
+
+    switch (pettalk)
+    {
+        case PET_TALK_SPECIAL_SPELL:
+            if (!pSoundData->soundPetOrderID)
+                return;
+            break;
+        case PET_TALK_ATTACK:
+            if (!pSoundData->soundPetAttackID)
+                return;
+            break;
+    }
+
     if (Player* pOwner = GetOwnerPlayer())
     {
         auto packet = std::make_unique<WorldPackets::Pet::PetActionSound>();
@@ -9078,6 +9161,44 @@ void Unit::SendPetTalk(uint32 pettalk)
         packet->soundId = pettalk;
         pOwner->GetSession()->SendPacket(std::move(packet));
     }
+#endif
+}
+
+void Unit::SendPetDismissSound()
+{
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+    CreatureDisplayInfoEntry const* pDisplayInfo = sCreatureDisplayInfoStore.LookupEntry(GetDisplayId());
+    if (!pDisplayInfo)
+        return;
+
+    uint32 modelId;
+
+    // Imp special case
+    if (GetUInt32Value(UNIT_CREATED_BY_SPELL) == 688)
+        modelId = 11;
+    else
+        modelId = pDisplayInfo->ModelId;
+
+    CreatureModelDataEntry const* pModelData = sCreatureModelDataStore.LookupEntry(modelId);
+    if (!pModelData)
+        return;
+
+    if (!pModelData->creatureSoundId)
+        return;
+
+    CreatureSoundDataEntry const* pSoundData = sCreatureSoundDataStore.LookupEntry(pModelData->creatureSoundId);
+    if (!pSoundData)
+        return;
+    
+    if (!pSoundData->soundPetDismissID)
+        return;
+    
+    auto packet = std::make_unique<WorldPackets::Pet::PetDismissSound>();
+    packet->modelId = modelId;
+    packet->position.x = GetPositionX();
+    packet->position.y = GetPositionY();
+    packet->position.z = GetPositionZ();
+    SendObjectMessageToSet(std::move(packet), false);
 #endif
 }
 
@@ -9850,14 +9971,10 @@ void Unit::NearLandTo(float x, float y, float z, float orientation)
     m_movementInfo.ChangePosition(x, y, z, orientation);
     m_movementInfo.SetAsServerSide();
 
-    WorldPacket data(MSG_MOVE_FALL_LAND, 41);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << GetPackGUID();
-#else
-    data << GetGUID();
-#endif
-    data << m_movementInfo;
-    SendMovementMessageToSet(std::move(data), true);
+    auto packet = std::make_unique<WorldPackets::Movement::MoveUpdate>(MSG_MOVE_FALL_LAND);
+    packet->moverGuid = GetObjectGuid();
+    packet->movementInfo = m_movementInfo;
+    SendMovementMessageToSet(std::move(packet), true);
     TeleportPositionRelocation(x, y, z, orientation);
     DisableSpline();
 }
@@ -9966,6 +10083,10 @@ void Unit::KnockBackFrom(WorldObject const* target, float horizontalSpeed, float
 void Unit::KnockBack(float angle, float horizontalSpeed, float verticalSpeed)
 {
     if (HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_ROOT) || !movespline->Finalized())
+        return;
+
+    // Rooted without a unit state (logout timer): the client drops the knockback and never acks it
+    if (IsMovedByPlayer() && IsRootedAfterPendingChanges())
         return;
 
     InterruptNonMeleeSpells(false);
@@ -10372,8 +10493,9 @@ bool Unit::GetRandomAttackPoint(Unit const* attacker, float &x, float &y, float 
             nav |= NAV_MAGMA | NAV_SLIME;
 
         // Try mmaps. On fail, use target position (but should not fail)
-        if (GetMap()->GetWalkHitPosition(GetTransport(), initialPos.x, initialPos.y, initialPos.z, x, y, z, nav))
-            return true;
+        if (!GetMap()->GetWalkHitPosition(GetTransport(), initialPos.x, initialPos.y, initialPos.z, x, y, z, nav))
+            GetPosition(x, y, z);
+        return true;
     }
 
     GetPosition(x, y, z);
@@ -10656,6 +10778,8 @@ void Unit::UpdateSplineMovement(uint32 t_diff)
 
     movespline->updateState(t_diff);
     bool arrived = movespline->Finalized();
+    // The client replaces its path with the one of the packet, so a follow-up starts at the current segment
+    int32 const nextPoint = movespline->_currentSplineIdx() - movespline->_Spline().first() + 1;
 
     if (arrived)
     {
@@ -10664,16 +10788,17 @@ void Unit::UpdateSplineMovement(uint32 t_diff)
         if (HasPendingSplineDone() && !IsPlayer() && !GetPossessorGuid().IsPlayer())
             SetSplineDonePending(false);
     }
-    else if (!movespline->isCyclic() && movespline->getLastPointSent() >= 0 && movespline->getLastPointSent() < (movespline->currentPathIdx() + 3))
+    else if (!movespline->isCyclic() && movespline->getLastPointSent() >= 0 && movespline->getLastPointSent() < nextPoint + 2 &&
+        Movement::PacketBuilder::GetLastPointInPacket(*movespline, nextPoint) > movespline->getLastPointSent())
     {
-        WorldPacket data(SMSG_MONSTER_MOVE, 64);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-        data << GetPackGUID();
-#else
-        data << GetGUID();
-#endif
-        movespline->setLastPointSent(Movement::PacketBuilder::WriteMonsterMove(*movespline, data, movespline->getLastPointSent() + 1));
-        SendMovementMessageToSet(std::move(data), true);
+        // The points are relative to the transport, without it the client takes the unit off
+        GenericTransport* transport = GetTransport();
+        auto packet = std::make_unique<WorldPackets::Movement::MonsterMove>(transport ? SMSG_MONSTER_MOVE_TRANSPORT : SMSG_MONSTER_MOVE);
+        packet->moverGuid = GetObjectGuid();
+        if (transport)
+            packet->transportGuid = transport->GetObjectGuid();
+        movespline->setLastPointSent(Movement::PacketBuilder::FillMonsterMove(*movespline, *packet, nextPoint));
+        SendMovementMessageToSet(std::move(packet), true);
     }
 
     Movement::Location loc = movespline->ComputePosition();
@@ -10730,30 +10855,25 @@ void Unit::DisableSpline()
     movespline->_Interrupt();
 }
 
+void Unit::MarkForMovementUpdate()
+{
+    if (!IsInWorld())
+        return;
+
+    AddDelayedAction(OBJECT_DELAYED_MARK_CLIENT_UPDATE);
+    AddDelayedAction(OBJECT_DELAYED_MARK_MOVEMENT_UPDATE);
+}
 
 void Unit::SendSpellGo(Unit* target, uint32 spellId) const
 {
-    SpellCastTargets targets;
-    targets.setUnitTarget(target);
-
-    WorldPacket data(SMSG_SPELL_GO, 53);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
-    data << GetPackGUID();
-    data << GetPackGUID();
-#else
-    data << GetGUID();
-    data << GetGUID();
-#endif
-    data << uint32(spellId);
-    data << uint16(CAST_FLAG_UNKNOWN9);
-
-    //WriteSpellGoTargets(&data);
-    data << uint8(1);
-    data << target->GetObjectGuid();
-    data << uint8(0);
-
-    data << targets;
-    SendMessageToSet(&data, true);
+    auto packet = std::make_unique<WorldPackets::Spell::SpellGo>();
+    packet->casterGuid = GetObjectGuid();
+    packet->unitCasterGuid = GetObjectGuid();
+    packet->spellId = spellId;
+    packet->castFlags = CAST_FLAG_UNKNOWN9;
+    packet->hitTargets.push_back(target->GetObjectGuid());
+    packet->targets.setUnitTarget(target);
+    SendMessageToSet(std::move(packet), true);
 }
 
 void Unit::SendPlaySpellVisualKit(uint32 id) const

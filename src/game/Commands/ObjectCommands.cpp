@@ -512,7 +512,7 @@ bool ChatHandler::HandleGameObjectNearCommand(char* args)
     if (!ExtractOptFloat(&args, distance, 10.0f))
         return false;
 
-    uint32 count = 0;
+    std::set<uint32> dbGuids;
 
     Player* pl = m_session->GetPlayer();
     std::unique_ptr<QueryResult> result = WorldDatabase.PQuery("SELECT guid, id, position_x, position_y, position_z, map, "
@@ -538,12 +538,36 @@ bool ChatHandler::HandleGameObjectNearCommand(char* args)
             if (!gInfo)
                 continue;
 
+            if (dbGuids.empty())
+                SendSysMessage("Found database spawns:");
+
             PSendSysMessage(LANG_GO_MIXED_LIST_CHAT, guid, PrepareStringNpcOrGoSpawnInformation<GameObject>(guid).c_str(), entry, guid, gInfo->name.c_str(), x, y, z, mapid);
 
-            ++count;
+            dbGuids.insert(guid);
         }
         while (result->NextRow());
     }
+
+    uint32 count = 0;
+    MaNGOS::AllWorldObjectsInRange check(pl, distance);
+    std::list<GameObject*> gameObjects;
+    MaNGOS::GameObjectListSearcher<MaNGOS::AllWorldObjectsInRange> searcher(gameObjects, check);
+    Cell::VisitGridObjects(pl, searcher, distance);
+
+    for (const auto& go : gameObjects)
+    {
+        if (dbGuids.find(go->GetGUIDLow()) != dbGuids.end())
+            continue;
+
+        if (!count)
+            SendSysMessage("Found temporary spawns:");
+
+        PSendSysMessage(LANG_GO_MIXED_LIST_CHAT, go->GetGUIDLow(), PrepareStringNpcOrGoSpawnInformation<GameObject>(go->GetGUIDLow()).c_str(), go->GetEntry(), go->GetGUIDLow()
+            , go->GetName(), go->GetPositionX(), go->GetPositionY(), go->GetPositionZ(), go->GetMapId());
+        ++count;
+    }
+
+    count += uint32(dbGuids.size());
 
     PSendSysMessage(LANG_COMMAND_NEAROBJMESSAGE, distance, count);
     return true;

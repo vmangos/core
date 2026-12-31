@@ -78,7 +78,7 @@ void VisibleNotifier::Notify()
 
     // generate outOfRange for not iterate objects
     i_data.AddOutOfRangeGUID(i_clientGUIDs);
-    std::unique_lock<std::shared_timed_mutex> lock(player.m_visibleGUIDs_lock);
+    std::unique_lock<nonstd::shared_mutex> lock(player.m_visibleGUIDs_lock);
     for (ObjectGuidSet::iterator itr = i_clientGUIDs.begin(); itr != i_clientGUIDs.end(); ++itr)
     {
         if ((*itr).IsPlayer())
@@ -95,21 +95,22 @@ void VisibleNotifier::Notify()
     }
     lock.unlock();
 
+    // VisibleChangesNotifier only reaches observers within `player`'s visibility range,
+    // so one that fell out of it in a single step re-evaluates `player` from its own view.
+    // Send() consumes the out-of-range set, so this has to run first.
+    for (ObjectGuid const& guid : i_data.GetOutOfRangeGUIDs())
+    {
+        if (!guid.IsPlayer())
+            continue;
+
+        if (Player* other = player.GetMap()->GetPlayer(guid))
+            other->UpdateVisibilityOf(other->GetCamera().GetBody(), &player);
+    }
+
     if (i_data.HasData())
     {
         // send create/outofrange packet to player (except player create updates that already sent using SendUpdateToPlayer)
         i_data.Send(player.GetSession());
-
-        // send out of range to other players if need
-        ObjectGuidSet const& oor = i_data.GetOutOfRangeGUIDs();
-        for (const auto& iter : oor)
-        {
-            if (!iter.IsPlayer())
-                continue;
-
-            if (Player* plr = ObjectAccessor::FindPlayer(iter))
-                plr->UpdateVisibilityOf(plr->GetCamera().GetBody(), &player);
-        }
     }
 }
 

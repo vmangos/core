@@ -144,7 +144,7 @@ struct HunterFrostTrapAuraScript : public AuraScript
             return;
 
         // Talent 'Entrapment' for example (chance to root)
-        caster->ProcDamageAndSpell(ProcSystemArguments(target, PROC_FLAG_ON_TRAP_ACTIVATION, PROC_FLAG_NONE, PROC_EX_NORMAL_HIT, 1, 1, BASE_ATTACK, aura->GetSpellProto()));
+        caster->ProcDamageAndSpell(ProcSystemArguments(target, PROC_FLAG_ON_TRAP_ACTIVATION, PROC_FLAG_NONE, PROC_EX_NORMAL_HIT, 1, 1, BASE_ATTACK, aura->GetSpellProto()->GetSpellSchoolMask(), aura->GetSpellProto()));
     }
 };
 

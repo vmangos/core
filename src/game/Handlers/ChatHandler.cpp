@@ -156,6 +156,14 @@ void WorldSession::HandleChatMessageOpcode(WorldPackets::Chat::ChatMessage const
         return;
     }
 
+    size_t const maxBytes = packet.lang == LANG_ADDON || packet.type == CHAT_MSG_AFK
+        ? ChatHandler::MAX_CLIENT_ADDON_BYTES : ChatHandler::MAX_CLIENT_CHAT_BYTES;
+    if (packet.message.size() > maxBytes)
+    {
+        ProcessAnticheatAction("PassiveAnticheat", "Attempt to send a chat message longer than client limit.", CHEAT_ACTION_LOG);
+        return;
+    }
+
     if (!IsLanguageAllowedForChatType(packet.lang, packet.type))
     {
         sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "CHAT: Wrong language %u received for chat type %u.", packet.lang, packet.type);
@@ -244,8 +252,8 @@ void WorldSession::HandleChatMessageOpcode(WorldPackets::Chat::ChatMessage const
     /** Enable various spam chat detections */
     if (packet.lang != LANG_ADDON)
     {
-        if (AntispamInterface *a = sAnticheatMgr->GetAntispam())
-            if (a->isMuted(GetAccountId(), true, packet.type))
+        if (Antispam*a = sAnticheatMgr->GetAntispam())
+            if (a->IsMuted(GetAccountId(), true, packet.type))
                 return;
     }
 
@@ -288,9 +296,9 @@ void WorldSession::HandleChatMessageOpcode(WorldPackets::Chat::ChatMessage const
                         if (sWorld.getConfig(CONFIG_BOOL_STRICT_LATIN_IN_GENERAL_CHANNELS))
                         {
                             // remove color, punct, ctrl, space
-                            if (AntispamInterface *a = sAnticheatMgr->GetAntispam())
+                            if (Antispam* a = sAnticheatMgr->GetAntispam())
                             {
-                                std::string normMsg = a->normalizeMessage(packet.message, 0x1D);
+                                std::string normMsg = a->NormalizeMessage(packet.message, 0x1D);
                                 std::wstring w_normMsg;
                                 if (Utf8toWStr(normMsg, w_normMsg))
                                 {
@@ -314,8 +322,8 @@ void WorldSession::HandleChatMessageOpcode(WorldPackets::Chat::ChatMessage const
                     SetLastPubChanMsgTime(time(nullptr));
 
                     if (packet.lang != LANG_ADDON && chn->HasFlag(Channel::ChannelFlags::CHANNEL_FLAG_GENERAL))
-                        if (AntispamInterface *a = sAnticheatMgr->GetAntispam())
-                            a->addMessage(packet.message, packet.type, GetPlayerPointer(), nullptr);
+                        if (Antispam* a = sAnticheatMgr->GetAntispam())
+                            a->AddMessage(packet.message, packet.type, GetPlayerPointer(), nullptr);
                 }
             }
 
@@ -344,8 +352,8 @@ void WorldSession::HandleChatMessageOpcode(WorldPackets::Chat::ChatMessage const
             {
                 sWorld.LogChat(this, "Say", packet.message.c_str());
 
-                if (AntispamInterface *a = sAnticheatMgr->GetAntispam())
-                    a->addMessage(packet.message, packet.type, GetPlayerPointer(), nullptr);
+                if (Antispam* a = sAnticheatMgr->GetAntispam())
+                    a->AddMessage(packet.message, packet.type, GetPlayerPointer(), nullptr);
             }
 
             break;
@@ -366,8 +374,8 @@ void WorldSession::HandleChatMessageOpcode(WorldPackets::Chat::ChatMessage const
             {
                 sWorld.LogChat(this, "Emote", packet.message.c_str());
 
-                if (AntispamInterface *a = sAnticheatMgr->GetAntispam())
-                    a->addMessage(packet.message, packet.type, GetPlayerPointer(), nullptr);
+                if (Antispam* a = sAnticheatMgr->GetAntispam())
+                    a->AddMessage(packet.message, packet.type, GetPlayerPointer(), nullptr);
             }
 
             break;
@@ -389,8 +397,8 @@ void WorldSession::HandleChatMessageOpcode(WorldPackets::Chat::ChatMessage const
             {
                 sWorld.LogChat(this, "Yell", packet.message.c_str());
 
-                if (AntispamInterface *a = sAnticheatMgr->GetAntispam())
-                    a->addMessage(packet.message, packet.type, GetPlayerPointer(), nullptr);
+                if (Antispam* a = sAnticheatMgr->GetAntispam())
+                    a->AddMessage(packet.message, packet.type, GetPlayerPointer(), nullptr);
             }
         }
         break;
@@ -462,8 +470,8 @@ void WorldSession::HandleChatMessageOpcode(WorldPackets::Chat::ChatMessage const
                     sWorld.LogChat(this, "Whisp", packet.message.c_str(), PlayerPointer(new PlayerWrapper<MasterPlayer>(player)));
 
                     if (!allowIgnoreAntispam)
-                        if (AntispamInterface *a = sAnticheatMgr->GetAntispam())
-                            a->addMessage(packet.message, packet.type, GetPlayerPointer(), PlayerPointer(new PlayerWrapper<MasterPlayer>(player)));
+                        if (Antispam* a = sAnticheatMgr->GetAntispam())
+                            a->AddMessage(packet.message, packet.type, GetPlayerPointer(), PlayerPointer(new PlayerWrapper<MasterPlayer>(player)));
                 }
             }
         }
@@ -687,17 +695,14 @@ public:
     void operator()(WorldPacket& data, int32 loc_idx)
     {
         char const* nam = i_target ? i_target->GetNameForLocaleIdx(loc_idx) : nullptr;
-        uint32 namlen = (nam ? strlen(nam) : 0) + 1;
 
-        data.Initialize(SMSG_TEXT_EMOTE, (20 + namlen));
-        data << ObjectGuid(i_player.GetObjectGuid());
-        data << uint32(i_text_emote);
-        data << uint32(i_emote_num);
-        data << uint32(namlen);
-        if (namlen > 1)
-            data.append(nam, namlen);
-        else
-            data << uint8(0x00);
+        WorldPackets::Misc::TextEmoteNotify packet;
+        packet.sourceGuid = i_player.GetObjectGuid();
+        packet.textEmote = i_text_emote;
+        packet.emoteNum = i_emote_num;
+        if (nam)
+            packet.targetName = nam;
+        packet.WritePacket(data);
     }
 
 private:

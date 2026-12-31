@@ -39,8 +39,7 @@ public:
     // CHAT SYSTEM
     void UpdateSpeakTime();
     void Whisper(char const* text, uint32 language, MasterPlayer* receiver);
-    void ToggleDND();
-    void ToggleAFK();
+    void SetChatTag(uint8 tag) { m_chatTag = tag; }
     void JoinedChannel(Channel *c);
     void LeftChannel(Channel *c);
     void CleanupChannels();

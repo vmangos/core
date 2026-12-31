@@ -82,7 +82,7 @@ void WSG_AtAllianceFlag(BattleBotAI* pAI)
         {
             if (pAI->me->GetTeam() == HORDE)
             {
-                if (pAI->me->IsWithinDistInMap(pFlag, INTERACTION_DISTANCE))
+                if (pAI->me->IsWithinDistInMap(pFlag, pFlag->GetGOInfo()->GetInteractionDistance(), true, SizeFactor::None))
                 {
                     pAI->ClearPath();
                     WorldPackets::Misc::GameObjectUse packet;
@@ -117,7 +117,7 @@ void WSG_AtHordeFlag(BattleBotAI* pAI)
         {
             if (pAI->me->GetTeam() == ALLIANCE)
             {
-                if (pAI->me->IsWithinDistInMap(pFlag, INTERACTION_DISTANCE))
+                if (pAI->me->IsWithinDistInMap(pFlag, pFlag->GetGOInfo()->GetInteractionDistance(), true, SizeFactor::None))
                 {
                     pAI->ClearPath();
                     WorldPackets::Misc::GameObjectUse packet;

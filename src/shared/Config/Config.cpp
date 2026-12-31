@@ -18,7 +18,7 @@
 #include "Policies/SingletonImp.h"
 
 INSTANTIATE_SINGLETON_2(Config, Config::Lock);
-INSTANTIATE_CLASS_MUTEX(Config, std::shared_timed_mutex);
+INSTANTIATE_CLASS_MUTEX(Config, nonstd::shared_mutex);
 
 static bool IsLineEndChar(char chr)
 {
@@ -45,7 +45,7 @@ bool Config::Reload()
     if (!pFile)
         return false;
 
-    std::lock_guard<std::shared_timed_mutex> guard(m_configLock);
+    std::lock_guard<nonstd::shared_mutex> guard(m_configLock);
     m_configMap.clear();
 
     char buffer[1024];
@@ -161,7 +161,7 @@ std::string Config::GetFilename() const
 
 bool Config::GetValueHelper(char const* name, std::string &result) const
 {
-    std::shared_lock<std::shared_timed_mutex> guard(m_configLock);
+    std::shared_lock<nonstd::shared_mutex> guard(m_configLock);
 
     auto itr = m_configMap.find(name);
     if (itr == m_configMap.end())

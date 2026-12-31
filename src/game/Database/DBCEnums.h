@@ -52,16 +52,16 @@ enum AreaTeams
 
 enum AreaFlags
 {
-    AREA_FLAG_SNOW                  = 0x00000001,           // Has Breath Particles (only Dun Morogh, Naxxramas, Razorfen Downs and Winterspring)
-    AREA_FLAG_UNK1                  = 0x00000002,           // Override Parent Breath Particles (only Naxxramas and Razorfen Downs)
-    AREA_FLAG_UNK2                  = 0x00000004,           // Only used on development map
-    AREA_FLAG_SLAVE_CAPITAL         = 0x00000008,           // Allow trade channel
-    AREA_FLAG_UNK3                  = 0x00000010,           // Enemies PvP flagged
-    AREA_FLAG_SLAVE_CAPITAL2        = 0x00000020,           // Allow resting
-    AREA_FLAG_DUEL                  = 0x00000040,           // Zones where duels allowed
-    AREA_FLAG_ARENA                 = 0x00000080,           // Arena, both instanced and world arenas
-    AREA_FLAG_CAPITAL               = 0x00000100,           // Main capital city flag
-    AREA_FLAG_CITY                  = 0x00000200,           // Highest areaid with this flag will be name used on chat channels (e.g. Trade - City)
+    AREA_FLAG_EMIT_BREATH_PARTICLES            = 0x00000001, // Used for cold areas. (only Dun Morogh, Naxxramas, Razorfen Downs and Winterspring)
+    AREA_FLAG_BREATH_PARTICLES_OVERRIDE_PARENT = 0x00000002, // With it the area's own flags decide if breath particles are shown, instead of parent zone. (only Naxxramas and Razorfen Downs)
+    AREA_FLAG_ON_MAP_DUNGEON                   = 0x00000004, // Only used on development map.
+    AREA_FLAG_ALLOW_TRADE_CHANNEL              = 0x00000008, // Used for capital cities.
+    AREA_FLAG_ENEMIES_PVP_FLAGGED              = 0x00000010, // On a normal realm GetZonePVPInfo() reports friendly/hostile/contested only for a zone with this flag, on a PvP realm for every zone.
+    AREA_FLAG_ALLOW_RESTING                    = 0x00000020, // Used for capital cities and pvp vendor rooms.
+    AREA_FLAG_ALLOW_DUELING                    = 0x00000040, // Zones where duels are allowed.
+    AREA_FLAG_FFA_PVP                          = 0x00000080, // Arena, both instanced and world arenas.
+    AREA_FLAG_LINKED_CHAT                      = 0x00000100, // Used for capital cities, makes channels shared between cities.
+    AREA_FLAG_LINKED_CHAT_SPECIAL_AREA         = 0x00000200, // Highest areaid with this flag will be name used on chat channels. (e.g. Trade - City)
 };
 
 enum FactionTemplateFlags

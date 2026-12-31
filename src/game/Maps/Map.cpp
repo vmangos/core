@@ -384,8 +384,6 @@ bool Map::EnsureGridLoaded(Cell const& cell)
         ObjectGridLoader loader(*grid, this, cell);
         loader.LoadN();
 
-        // Add resurrectable corpses to world object list in grid
-        sObjectAccessor.AddCorpsesToGrid(GridPair(cell.GridX(), cell.GridY()), (*grid)(cell.CellX(), cell.CellY()), this);
         //Balance();
         return true;
     }
@@ -1218,8 +1216,11 @@ void Map::Remove(Player* player, bool remove)
     if (m_data)
         m_data->OnPlayerLeave(player);
 
-    m_mCreatureSummonCount.erase(player->GetGUID());
-    m_mCreatureSummonLimit.erase(player->GetGUID());
+    {
+        std::lock_guard<std::mutex> lock(m_summonCountLock);
+        m_mCreatureSummonCount.erase(player->GetGUID());
+        m_mCreatureSummonLimit.erase(player->GetGUID());
+    }
 
     if (remove)
         player->CleanupsBeforeDelete();
@@ -1301,8 +1302,11 @@ Map::Remove(T* obj, bool remove)
     NGridType* grid = getNGrid(cell.GridX(), cell.GridY());
     MANGOS_ASSERT(grid != nullptr);
 
-    m_mCreatureSummonCount.erase(obj->GetGUID());
-    m_mCreatureSummonLimit.erase(obj->GetGUID());
+    {
+        std::lock_guard<std::mutex> lock(m_summonCountLock);
+        m_mCreatureSummonCount.erase(obj->GetGUID());
+        m_mCreatureSummonLimit.erase(obj->GetGUID());
+    }
 
     if (obj->IsActiveObject())
         RemoveFromActive(obj);
@@ -1836,6 +1840,14 @@ void Map::SendToPlayers(WorldPacket const* data, Team team) const
     }
 }
 
+bool Map::SendToPlayersInZone(std::unique_ptr<ServerPacket const> packet, uint32 zoneId) const
+{
+    // TODO Use broadcaster which does the binary conversion automatically
+    WorldPacket data;
+    packet->WritePacket(data);
+    return SendToPlayersInZone(&data, zoneId);
+}
+
 bool Map::SendToPlayersInZone(WorldPacket const* data, uint32 zoneId) const
 {
     bool foundPlayer = false;
@@ -1858,12 +1870,10 @@ void Map::SendDefenseMessage(int32 textId, uint32 zoneId) const
         Player* pPlayer = itr.getSource();
         char const* text = textId > 0 ? sObjectMgr.GetBroadcastText(textId, pPlayer->GetSession()->GetSessionDbLocaleIndex(), pPlayer->GetGender()) : sObjectMgr.GetMangosString(textId, pPlayer->GetSession()->GetSessionDbLocaleIndex());
 
-        WorldPacket data(SMSG_DEFENSE_MESSAGE);
-        data << uint32(zoneId);
-        data << uint32(strlen(text) + 1);
-        data << text;
-
-        pPlayer->GetSession()->SendPacket(&data);
+        auto packet = std::make_unique<WorldPackets::Misc::DefenseMessage>();
+        packet->zoneId = zoneId;
+        packet->message = text;
+        pPlayer->GetSession()->SendPacket(std::move(packet));
     }
 #endif
 }
@@ -2270,9 +2280,9 @@ void DungeonMap::BindPlayerOrGroupOnEnter(Player* player)
                 // players also become permanently bound when they enter
                 if (groupBind->perm)
                 {
-                    WorldPacket data(SMSG_INSTANCE_SAVE_CREATED, 4);
-                    data << uint32(0);
-                    player->GetSession()->SendPacket(&data);
+                    std::unique_ptr<WorldPackets::Instance::InstanceSaveCreated> packet = std::make_unique<WorldPackets::Instance::InstanceSaveCreated>();
+                    packet->debugLock = player->IsGameMaster();
+                    player->GetSession()->SendPacket(std::move(packet));
                     player->BindToInstance(GetPersistanceState(), true);
                 }
             }
@@ -2370,9 +2380,9 @@ void DungeonMap::PermBindAllPlayers(Player* player)
         if (!bind || !bind->perm)
         {
             plr->BindToInstance(GetPersistanceState(), true);
-            WorldPacket data(SMSG_INSTANCE_SAVE_CREATED, 4);
-            data << uint32(0);
-            plr->GetSession()->SendPacket(&data);
+            std::unique_ptr<WorldPackets::Instance::InstanceSaveCreated> packet = std::make_unique<WorldPackets::Instance::InstanceSaveCreated>();
+            packet->debugLock = plr->IsGameMaster();
+            plr->GetSession()->SendPacket(std::move(packet));
         }
 
         // if the leader is not in the instance the group will not get a perm bind
@@ -3108,13 +3118,13 @@ void Map::SendMonsterTextToMap(int32 textId, Language language, ChatMsg chatMsg,
 */
 void Map::PlayDirectSoundToMap(uint32 soundId, uint32 zoneId /*=0*/) const
 {
-    WorldPacket data(SMSG_PLAY_SOUND, 4);
-    data << uint32(soundId);
+    auto packet = std::make_unique<WorldPackets::Misc::PlaySound>();
+    packet->soundId = soundId;
 
-    Map::PlayerList const& pList = GetPlayers();
-    for (const auto& itr : pList)
-        if (!zoneId || itr.getSource()->GetZoneId() == zoneId)
-            itr.getSource()->SendDirectMessage(&data);
+    if (zoneId)
+        SendToPlayersInZone(std::move(packet), zoneId);
+    else
+        SendToPlayers(std::move(packet));
 }
 
 bool Map::isInLineOfSight(float x1, float y1, float z1, float x2, float y2, float z2, bool checkDynLos, bool ignoreM2Model) const
@@ -3410,7 +3420,7 @@ GameObjectModel const* Map::FindDynamicObjectCollisionModel(float x1, float y1, 
     GameObjectModel const* result = nullptr;
     if (pos1 != pos2)
     {
-        std::shared_lock<std::shared_timed_mutex> lock(m_dynamicTreeLock);
+        std::shared_lock<nonstd::shared_mutex> lock(m_dynamicTreeLock);
         result = m_dynamicTree.getObjectHit(pos1, pos2);
     }
     return result;
@@ -3418,39 +3428,39 @@ GameObjectModel const* Map::FindDynamicObjectCollisionModel(float x1, float y1, 
 
 void Map::RemoveGameObjectModel(const GameObjectModel &model)
 {
-    std::lock_guard<std::shared_timed_mutex> lock(m_dynamicTreeLock);
+    std::lock_guard<nonstd::shared_mutex> lock(m_dynamicTreeLock);
     m_dynamicTree.remove(model);
     m_dynamicTree.balance();
 }
 
 void Map::InsertGameObjectModel(const GameObjectModel &model)
 {
-    std::lock_guard<std::shared_timed_mutex> lock(m_dynamicTreeLock);
+    std::lock_guard<nonstd::shared_mutex> lock(m_dynamicTreeLock);
     m_dynamicTree.insert(model);
     m_dynamicTree.balance();
 }
 
 bool Map::ContainsGameObjectModel(const GameObjectModel &model) const
 {
-    std::shared_lock<std::shared_timed_mutex> lock(m_dynamicTreeLock);
+    std::shared_lock<nonstd::shared_mutex> lock(m_dynamicTreeLock);
     return m_dynamicTree.contains(model);
 }
 
 bool Map::GetDynamicObjectHitPos(Movement::Vector3 start, Movement::Vector3 end, Movement::Vector3 &out, float finalDistMod) const
 {
-    std::shared_lock<std::shared_timed_mutex> lock(m_dynamicTreeLock);
+    std::shared_lock<nonstd::shared_mutex> lock(m_dynamicTreeLock);
     return m_dynamicTree.getObjectHitPos(start, end, out, finalDistMod);
 }
 
 float Map::GetDynamicTreeHeight(float x, float y, float z, float maxSearchDist) const
 {
-    std::shared_lock<std::shared_timed_mutex> lock(m_dynamicTreeLock);
+    std::shared_lock<nonstd::shared_mutex> lock(m_dynamicTreeLock);
     return m_dynamicTree.getHeight(x, y, z, maxSearchDist);
 }
 
 bool Map::CheckDynamicTreeLoS(float x1, float y1, float z1, float x2, float y2, float z2, bool ignoreM2Model) const
 {
-    std::shared_lock<std::shared_timed_mutex> lock(m_dynamicTreeLock);
+    std::shared_lock<nonstd::shared_mutex> lock(m_dynamicTreeLock);
     return m_dynamicTree.isInLineOfSight(x1, y1, z1, x2, y2, z2, ignoreM2Model);
 }
 
@@ -3614,9 +3624,7 @@ void Map::RemoveCorpses(bool unload)
                 if (looterGuid)
                 {
                     // Notify the client that the corpse is gone
-                    WorldPacket cdata(MSG_CORPSE_QUERY, 1);
-                    cdata << uint8(0);
-                    owner->GetSession()->SendPacket(&cdata);
+                    owner->GetSession()->SendPacket(std::make_unique<WorldPackets::Query::CorpseQueryResponse>());
                 }
             }
 

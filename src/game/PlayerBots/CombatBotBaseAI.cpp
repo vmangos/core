@@ -2,6 +2,7 @@
 #include "CombatBotBaseAI.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include "TradeData.h"
 #include "Group.h"
 #include "PlayerBotMgr.h"
 #include "Opcodes.h"
@@ -3368,7 +3369,13 @@ void CombatBotBaseAI::OnPacketReceived(WorldPacket const* packet)
             }
             else if (status == TRADE_STATUS_TRADE_ACCEPT)
             {
+                TradeData* trade = me->GetTradeData();
+                TradeData* traderTrade = trade ? trade->GetTraderData() : nullptr;
+                if (!traderTrade)
+                    return;
+
                 auto data = std::make_unique<WorldPackets::Trade::AcceptTrade>();
+                data->stateIndex = traderTrade->GetServerStateIndex();
                 me->GetSession()->QueuePacket(std::move(data));
             }
             else if (status == TRADE_STATUS_TRADE_COMPLETE)

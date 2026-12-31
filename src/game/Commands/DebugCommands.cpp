@@ -104,7 +104,7 @@ bool ChatHandler::HandleSpellEffectsCommand(char *args)
             SpellItemEnchantmentEntry const* pEnchant = sSpellItemEnchantmentStore.LookupEntry(pSpell->EffectMiscValue[i]);
             if (pEnchant)
             {
-                PSendSysMessage("* Enchantement id %u [Aura`%u`:Slot`%u]`", pSpell->EffectMiscValue[i], pEnchant->aura_id, pEnchant->slot);
+                PSendSysMessage("* Enchantement id %u [Aura`%u`:Flags`%u`]", pSpell->EffectMiscValue[i], pEnchant->aura_id, pEnchant->flags);
                 for (uint32 type_idx = 0; type_idx < 3; ++type_idx)
                     PSendSysMessage("** %u [type`%u`|amount`%u`|spellid`%u`]", type_idx, pEnchant->type[type_idx], pEnchant->amount[type_idx], pEnchant->spellid[type_idx]);
             }
@@ -2195,98 +2195,17 @@ bool ChatHandler::HandleDebugMonsterChatCommand(char* args)
     std::ostringstream oss;
     oss << "Chat" << int(chatType);
     std::string rightText = oss.str();
-    WorldPacket data(SMSG_MESSAGECHAT, 200);
-    data << (uint8)chatType;
-    data << (uint32)LANG_UNIVERSAL;
 
-    if (!chatType
-        || chatType == 11
-        || chatType == 5
-        || chatType == 12
-        || chatType == 1)
-    {
-        data << pSender->GetObjectGuid();
-    }
-
-    // 1.12.1 client
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
-    if (chatType == 11 || chatType == 12 || chatType == 90 || chatType == 13 || chatType == 26)
-    {
-        data << uint32(strlen(pSender->GetName()) + 1);
-        data << pSender->GetName();
-        data << pTarget->GetObjectGuid();
-        data << uint32(strlen(rightText.c_str()) + 1);
-        data << rightText.c_str();
-        data << uint8(0);
-        pTarget->SendMessageToSet(&data, true);
-        return true;
-    }
-
-    if (chatType != 89)
-    {
-        if (chatType != 82 && chatType != 83 && chatType != 84)
-        {
-            if (chatType == 14)
-            {
-                data << "Channel";
-            }
-            data << pTarget->GetObjectGuid();
-            data << uint32(strlen(rightText.c_str()) + 1);
-            data << rightText.c_str();
-            data << uint8(0);
-            pTarget->SendMessageToSet(&data, true);
-            return true;
-        }
-        data << pTarget->GetObjectGuid();
-        data << uint32(strlen(rightText.c_str()) + 1);
-        data << rightText.c_str();
-        data << uint8(0);
-        pTarget->SendMessageToSet(&data, true);
-        return true;
-    }
-
-    data << uint32(strlen(pSender->GetName()) + 1);
-    data << pSender->GetName();
-    data << pTarget->GetObjectGuid();
-    data << uint32(strlen(rightText.c_str()) + 1);
-    data << rightText.c_str();
-    data << uint8(0);
-    pTarget->SendMessageToSet(&data, true);
-#else // 1.11.2 client
-
-    if (chatType == 11 || chatType == 12 || chatType == 89 || chatType == 13 || chatType == 26)
-    {
-        data << uint32(strlen(pSender->GetName()) + 1);
-        data << pSender->GetName();
-        data << pTarget->GetObjectGuid();
-        data << uint32(strlen(rightText.c_str()) + 1);
-        data << rightText.c_str();
-        data << uint8(0);
-        pTarget->SendMessageToSet(&data, true);
-        return true;
-    }
-
-    if (chatType == 82 || chatType == 83 || chatType == 84)
-    {
-        data << pTarget->GetObjectGuid();
-        data << uint32(strlen(rightText.c_str()) + 1);
-        data << rightText.c_str();
-        data << uint8(0);
-        pTarget->SendMessageToSet(&data, true);
-        return true;
-    }
-
-    if (chatType == 14)
-    {
-        data << "Channel";
-    }
-
-    data << pTarget->GetObjectGuid();
-    data << uint32(strlen(rightText.c_str()) + 1);
-    data << rightText.c_str();
-    data << uint8(0);
-    pTarget->SendMessageToSet(&data, true);
-#endif
+    auto packet = std::make_unique<WorldPackets::Chat::ChatMessageNotification>();
+    packet->type = uint8(chatType);
+    packet->language = LANG_UNIVERSAL;
+    packet->message = rightText;
+    packet->speechBubbleGuid = pSender->GetObjectGuid();
+    packet->senderGuid = pTarget->GetObjectGuid();
+    packet->senderName = pSender->GetName();
+    packet->targetGuid = pTarget->GetObjectGuid();
+    packet->channelName = "Channel";
+    pTarget->SendMessageToSet(std::move(packet), true);
 
     return true;
 }

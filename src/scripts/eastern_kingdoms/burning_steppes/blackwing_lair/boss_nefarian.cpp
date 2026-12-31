@@ -638,27 +638,28 @@ struct NefarianClassCallRogueScript : SpellScript
         if (effIdx != EFFECT_INDEX_0)
             return true;
 
+        Player* target = ToPlayer(spell->GetUnitTarget());
+        if (!target)
+            return true;
+
         Unit* caster = spell->m_casterUnit;
-        Unit* target = spell->GetUnitTarget();
-        if (!caster || !target)
+        if (InstanceData* instance = target->GetInstanceData())
+            caster = target->GetMap()->GetCreature(instance->GetData64(DATA_NEFARIAN_GUID));
+        if (!caster)
             return true;
 
         // Teleport player to a random position near caster (Nefarian)
         // Use GetFirstCollisionPosition to avoid teleporting into walls/obstacles
-        if (Player* player = target->ToPlayer())
-        {
-            // Get a random angle around Nefarian
-            float angle = frand(0, M_PI_F * 2);
-            Position pos;
-            caster->GetFirstCollisionPosition(pos, 5.0f, angle);
-            WorldLocation loc;
-            loc.x = pos.x;
-            loc.y = pos.y;
-            loc.z = pos.z;
-            loc.o = angle - M_PI_F;
-            loc.mapId = caster->GetMapId();
-            player->TeleportTo(loc);
-        }
+        float angle = frand(0, M_PI_F * 2);
+        Position pos;
+        caster->GetFirstCollisionPosition(pos, 5.0f, angle);
+        WorldLocation loc;
+        loc.x = pos.x;
+        loc.y = pos.y;
+        loc.z = pos.z;
+        loc.o = angle - M_PI_F;
+        loc.mapId = caster->GetMapId();
+        target->TeleportTo(loc);
         return true;
     }
 };

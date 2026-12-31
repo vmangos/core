@@ -971,20 +971,20 @@ void BattleBotAI::UpdateBattleGroundAI()
         case BATTLEGROUND_WS:
         {
             // Pick up dropped flags.
-            if (GameObject* pGo = me->FindNearestGameObject(GO_WSG_DROPPED_SILVERWING_FLAG, INTERACTION_DISTANCE))
+            if (GameObject* pGo = me->FindNearestGameObject(GO_WSG_DROPPED_SILVERWING_FLAG, TALK_DISTANCE))
                 pGo->Use(me);
-            if (GameObject* pGo = me->FindNearestGameObject(GO_WSG_DROPPED_WARSONG_FLAG, INTERACTION_DISTANCE))
+            if (GameObject* pGo = me->FindNearestGameObject(GO_WSG_DROPPED_WARSONG_FLAG, TALK_DISTANCE))
                 pGo->Use(me);
 
             // Pick up stationary flags from bases.
             if (me->GetTeam() == HORDE)
             {
-                if (GameObject* pGo = me->FindNearestGameObject(GO_WSG_SILVERWING_FLAG, INTERACTION_DISTANCE))
+                if (GameObject* pGo = me->FindNearestGameObject(GO_WSG_SILVERWING_FLAG, TALK_DISTANCE))
                     pGo->Use(me);
             }
             else
             {
-                if (GameObject* pGo = me->FindNearestGameObject(GO_WSG_WARSONG_FLAG, INTERACTION_DISTANCE))
+                if (GameObject* pGo = me->FindNearestGameObject(GO_WSG_WARSONG_FLAG, TALK_DISTANCE))
                     pGo->Use(me);
             }
             break;

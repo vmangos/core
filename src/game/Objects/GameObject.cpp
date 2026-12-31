@@ -160,17 +160,9 @@ void GameObject::RemoveFromWorld()
 
         RemoveAllDynObjects();
 
-        // Remove GO from owner
-        if (ObjectGuid owner_guid = GetOwnerGuid())
-        {
-            if (Unit* owner = ObjectAccessor::GetUnit(*this, owner_guid))
-                owner->RemoveGameObject(this, false);
-            else
-            {
-                sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Delete %s with SpellId %u LinkedGO %u that lost references to owner %s GO list. Crash possible later.",
-                              GetGuidStr().c_str(), m_spellId, GetGOInfo()->GetLinkedGameObjectEntry(), owner_guid.GetString().c_str());
-            }
-        }
+        // Remove GO from owner, an owner that left the map has already dropped its objects
+        if (Unit* owner = GetOwner())
+            owner->RemoveGameObject(this, false);
 
         if (m_model && GetMap()->ContainsGameObjectModel(*m_model))
             GetMap()->RemoveGameObjectModel(*m_model);
@@ -417,8 +409,7 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
                             {
                                 caster->FinishSpell(CURRENT_CHANNELED_SPELL);
 
-                                WorldPacket data(SMSG_FISH_NOT_HOOKED, 0);
-                                caster->GetSession()->SendPacket(&data);
+                                caster->GetSession()->SendPacket(std::make_unique<WorldPackets::Misc::FishNotHooked>());
                             }
                             // can be deleted
                             m_lootState = GO_JUST_DEACTIVATED;
@@ -472,9 +463,8 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
                     Unit* ok = nullptr;                        // pointer to appropriate target if found any
 
                     bool IsBattleGroundTrap = false;
-                    //FIXME: this is activation radius (in different casting radius that must be selected from spell data)
-                    //TODO: move activated state code (cast itself) to GO_ACTIVATED, in this place only check activating and set state
                     float radius = float(goInfo->trap.radius);
+
                     if (!radius)
                     {
                         if (goInfo->trap.cooldown != 3)     // cast in other case (at some triggering/linked go/etc explicit call)
@@ -489,7 +479,8 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
                             IsBattleGroundTrap = true;
                         }
                     }
-                    // Rayon float et non entier (impose par la DB) pour certains pieges chassoux :
+
+                    // Some hunter traps have non-integer range so it can't be stored in db.
                     switch (goInfo->id)
                     {
                         case 2561:
@@ -508,10 +499,11 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
                             break;
                     }
 
-                    // Note: this hack with search required until GO casting not implemented
-                    // search unfriendly creature
+                    SpellEntry const* pTrapSpell = sSpellMgr.GetSpellEntry(goInfo->trap.spellId);
+
                     if (owner && goInfo->trap.charges > 0)  // hunter trap
                     {
+                        // search unfriendly unit
                         HunterTrapTargetSelectorCheck u_check(this, owner, radius);
                         MaNGOS::UnitLastSearcher<HunterTrapTargetSelectorCheck> checker(ok, u_check);
                         Cell::VisitWorldObjects(this, checker, radius); // players
@@ -519,22 +511,48 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
                     }
                     else                                    // environmental trap
                     {
-                        // environmental damage spells already have around enemies targeting but this not help in case nonexistent GO casting support
+                        // make sure AoE effect traps only activate with player in range
+                        // it's possible we should use raw distance in all cases but who knows
+                        SizeFactor sizeFactor = SizeFactor::BoundingRadius;
+                        if (pTrapSpell && pTrapSpell->rangeIndex == SPELL_RANGE_IDX_SELF_ONLY)
+                        {
+                            float maxRadius = 0.0f;
+                            for (uint32 i = 0; i < MAX_EFFECT_INDEX; ++i)
+                            {
+                                if (pTrapSpell->EffectImplicitTargetA[i] == TARGET_ENUM_UNITS_ENEMY_AOE_AT_SRC_LOC  ||
+                                    pTrapSpell->EffectImplicitTargetB[i] == TARGET_ENUM_UNITS_ENEMY_AOE_AT_SRC_LOC  ||
+                                    pTrapSpell->EffectImplicitTargetA[i] == TARGET_ENUM_UNITS_FRIEND_AOE_AT_SRC_LOC ||
+                                    pTrapSpell->EffectImplicitTargetB[i] == TARGET_ENUM_UNITS_FRIEND_AOE_AT_SRC_LOC)
+                                {
+                                    float spellRadius = Spells::GetSpellRadius(sSpellRadiusStore.LookupEntry(pTrapSpell->EffectRadiusIndex[i]));
+                                    if (spellRadius > maxRadius)
+                                        maxRadius = spellRadius;
+
+                                    sizeFactor = SizeFactor::None;
+                                }
+                            }
+
+                            if (maxRadius > 0.0f && maxRadius < radius)
+                                radius = maxRadius;
+                        }
 
                         // affect only players
-                        Player* p_ok = nullptr;
-                        MaNGOS::AnyPlayerInObjectRangeCheck p_check(this, radius);
-                        MaNGOS::PlayerSearcher<MaNGOS::AnyPlayerInObjectRangeCheck>  checker(p_ok, p_check);
+                        Player* player = nullptr;
+                        MaNGOS::AnyPlayerInObjectRangeCheck p_check(this, radius, true, sizeFactor);
+                        MaNGOS::PlayerSearcher<MaNGOS::AnyPlayerInObjectRangeCheck>  checker(player, p_check);
                         Cell::VisitWorldObjects(this, checker, radius);
-                        ok = p_ok;
+                        ok = player;
                     }
 
                     if (ok && (!AI() || !AI()->OnUse(ok)))
                     {
-                        if (owner)
-                            owner->CastSpell(ok, goInfo->trap.spellId, true, nullptr, nullptr, GetObjectGuid());
-                        else
-                            CastSpell(ok, goInfo->trap.spellId, true, nullptr, nullptr, GetObjectGuid());
+                        if (pTrapSpell)
+                        {
+                            if (owner)
+                                owner->CastSpell(ok, pTrapSpell, true, nullptr, nullptr, GetObjectGuid());
+                            else
+                                CastSpell(ok, pTrapSpell, true, nullptr, nullptr, GetObjectGuid());
+                        }
 
                         // use template cooldown if provided
                         m_cooldownTime = time(nullptr) + (goInfo->trap.cooldown ? goInfo->trap.cooldown : uint32(4));
@@ -545,7 +563,7 @@ void GameObject::Update(uint32 update_diff, uint32 /*p_time*/)
 
                         if (IsBattleGroundTrap && ok->GetTypeId() == TYPEID_PLAYER)
                         {
-                            //BattleGround gameobjects case
+                            // BattleGround gameobjects case
                             if (((Player*)ok)->InBattleGround())
                                 if (BattleGround* bg = ((Player*)ok)->GetBattleGround())
                                     bg->HandleTriggerBuff(this);
@@ -738,7 +756,7 @@ void GameObject::Refresh()
 
 void GameObject::AddUniqueUse(Player* player)
 {
-    std::unique_lock<std::shared_timed_mutex> guard(m_UniqueUsers_lock);
+    std::unique_lock<nonstd::shared_mutex> guard(m_UniqueUsers_lock);
 
     AddUse();
 
@@ -773,7 +791,7 @@ void GameObject::AddUniqueUse(Player* player)
 
 void GameObject::RemoveUniqueUse(Player const* player)
 {
-    const std::lock_guard<std::shared_timed_mutex> guard(m_UniqueUsers_lock);
+    const std::lock_guard<nonstd::shared_mutex> guard(m_UniqueUsers_lock);
 
     auto itr = m_UniqueUsers.find(player->GetObjectGuid());
     if (itr == m_UniqueUsers.end())
@@ -802,7 +820,7 @@ void GameObject::RemoveUniqueUse(Player const* player)
 
 void GameObject::FinishRitual()
 {
-    std::unique_lock<std::shared_timed_mutex> guard(m_UniqueUsers_lock);
+    std::unique_lock<nonstd::shared_mutex> guard(m_UniqueUsers_lock);
 
     if (GameObjectInfo const* info = GetGOInfo())
     {
@@ -832,13 +850,13 @@ void GameObject::FinishRitual()
 
 bool GameObject::HasUniqueUser(Player const* player)
 {
-    const std::shared_lock<std::shared_timed_mutex> guard(m_UniqueUsers_lock);
+    std::shared_lock<nonstd::shared_mutex> const guard(m_UniqueUsers_lock);
     return m_UniqueUsers.find(player->GetObjectGuid()) != m_UniqueUsers.end();
 }
 
 uint32 GameObject::GetUniqueUseCount()
 {
-    const std::shared_lock<std::shared_timed_mutex> guard(m_UniqueUsers_lock);
+    std::shared_lock<nonstd::shared_mutex> const guard(m_UniqueUsers_lock);
     return m_UniqueUsers.size();
 }
 
@@ -1099,9 +1117,10 @@ bool GameObject::IsMoTransport() const
 
 Unit* GameObject::GetOwner() const
 {
-    if (ObjectGuid ownerid = GetOwnerGuid())
-        return ObjectAccessor::GetUnit(*this, ownerid);
-    return nullptr;
+    if (!IsInWorld() || !GetOwnerGuid())
+        return nullptr;
+
+    return GetMap()->GetUnit(GetOwnerGuid());
 }
 
 Player* GameObject::GetAffectingPlayer() const
@@ -1467,6 +1486,8 @@ void GameObject::Use(Unit* user)
                 player->SendPreparedGossip(this);
             }
 
+            // activate script
+            GetMap()->ScriptsStart(sGameObjectScripts, GetGUIDLow(), user->GetObjectGuid(), GetObjectGuid());
             return;
         }
         case GAMEOBJECT_TYPE_CHEST:                         // 3
@@ -1548,9 +1569,9 @@ void GameObject::Use(Unit* user)
 
                 if (info->goober.pageId)                    // show page...
                 {
-                    WorldPacket data(SMSG_GAMEOBJECT_PAGETEXT, 8);
-                    data << ObjectGuid(GetObjectGuid());
-                    player->GetSession()->SendPacket(&data);
+                    auto packet = std::make_unique<WorldPackets::Misc::GameObjectPageText>();
+                    packet->gameObjectGuid = GetObjectGuid();
+                    player->GetSession()->SendPacket(std::move(packet));
                 }
                 else if (info->goober.gossipID)             // ...or gossip, if page does not exist
                 {
@@ -1710,8 +1731,7 @@ void GameObject::Use(Unit* user)
                         // fish escaped, can be deleted now
                         SetLootState(GO_JUST_DEACTIVATED);
 
-                        WorldPacket data(SMSG_FISH_ESCAPED, 0);
-                        player->GetSession()->SendPacket(&data);
+                        player->GetSession()->SendPacket(std::make_unique<WorldPackets::Misc::FishEscaped>());
                     }
                     break;
                 }
@@ -1721,8 +1741,7 @@ void GameObject::Use(Unit* user)
                 {
                     SetLootState(GO_JUST_DEACTIVATED);
 
-                    WorldPacket data(SMSG_FISH_NOT_HOOKED, 0);
-                    player->GetSession()->SendPacket(&data);
+                    player->GetSession()->SendPacket(std::make_unique<WorldPackets::Misc::FishNotHooked>());
                     break;
                 }
             }
@@ -2451,17 +2470,17 @@ bool GameObject::HasCustomAnim() const
 
 void GameObject::SendGameObjectCustomAnim(uint32 animId /*= 0*/)
 {
-    WorldPacket data(SMSG_GAMEOBJECT_CUSTOM_ANIM, 8 + 4);
-    data << GetObjectGuid();
-    data << uint32(animId);
-    SendMessageToSet(&data, true);
+    auto packet = std::make_unique<WorldPackets::Misc::GameObjectCustomAnim>();
+    packet->gameObjectGuid = GetObjectGuid();
+    packet->animId = animId;
+    SendMessageToSet(std::move(packet), true);
 }
 
 void GameObject::SendGameObjectReset()
 {
-    WorldPacket data(SMSG_GAMEOBJECT_RESET_STATE, 8);
-    data << GetObjectGuid();
-    SendMessageToSet(&data, true);
+    auto packet = std::make_unique<WorldPackets::Misc::GameObjectResetState>();
+    packet->gameObjectGuid = GetObjectGuid();
+    SendMessageToSet(std::move(packet), true);
 }
 
 void GameObject::Despawn()
@@ -2623,17 +2642,14 @@ SpellEntry const* GameObject::GetSpellForLock(Player const* player) const
 
     for (uint8 i = 0; i < MAX_LOCK_CASE; ++i)
     {
-        if (!lock->Type[i])
-            continue;
-
         if (lock->Type[i] != LOCK_KEY_SKILL)
-            break;
+            continue;
 
         for (auto&& playerSpell : player->GetSpellMap())
             if (SpellEntry const* spellInfo = sSpellMgr.GetSpellEntry(playerSpell.first))
-                for (uint8 i = 0; i < MAX_EFFECT_INDEX; ++i)
-                    if (spellInfo->Effect[i] == SPELL_EFFECT_OPEN_LOCK && ((uint32)spellInfo->EffectMiscValue[i]) == lock->Index[i])
-                        if (player->CalculateSpellEffectValue(nullptr, spellInfo, SpellEffectIndex(i), nullptr) >= int32(lock->Skill[i]))
+                for (uint8 j = 0; j < MAX_EFFECT_INDEX; ++j)
+                    if (spellInfo->Effect[j] == SPELL_EFFECT_OPEN_LOCK && ((uint32)spellInfo->EffectMiscValue[j]) == lock->Index[i])
+                        if (player->CalculateSpellEffectValue(nullptr, spellInfo, SpellEffectIndex(j), nullptr) >= int32(lock->Skill[i]))
                             return spellInfo;
     }
 

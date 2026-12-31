@@ -23,6 +23,9 @@
 #ifndef MANGOS_GAME_SERVER_WORLDSOCKET_H
 #define MANGOS_GAME_SERVER_WORLDSOCKET_H
 
+#include <atomic>
+#include <cstdint>
+#include <mutex>
 #include "IO/Networking/AsyncSocket.h"
 #include "Auth/AuthCrypt.h"
 #include "WorldPacket.h"
@@ -67,8 +70,10 @@ private:
     /// Class used for managing encryption of the headers
     AuthCrypt m_Crypt; // TODO: Rename me to m_crypt
 
-    /// Session to which received packets are routed
+    /// Session to which received packets are routed. The world thread detaches it at any time
+    /// (FinalizeSession) and deletes it right after, so it is only used under m_sessionLock.
     WorldSession* m_Session; // TODO: Rename me to m_session
+    std::mutex m_sessionLock;
 
     /// Random seed used in SMSG_AUTH_CHALLENGE and CMSG_AUTH_SESSION
     uint32 const m_authSeed;
@@ -103,6 +108,7 @@ private:
     std::atomic_flag m_sendQueueIsRunning;
 
     IO::Networking::AsyncSocket m_socket;
+    std::shared_ptr<std::atomic<uint32_t>> m_connectionCount;
     std::string m_remoteIpAddressStringAfterProxy; // might differ from `m_socket.m_descriptor` if behind proxy
 
 public:
@@ -115,9 +121,11 @@ public:
     WorldSocket& operator=(WorldSocket&&) = delete;
 
     void SendPacket(WorldPacket packet);
+    void SendPacket(std::unique_ptr<ServerPacket const> packet);
 
     void FinalizeSession()
     {
+        std::lock_guard<std::mutex> guard(m_sessionLock);
         m_Session = nullptr;
     }
 

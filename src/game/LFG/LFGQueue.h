@@ -71,6 +71,11 @@ class LFGQueue
 
         void AddGroup(LFGGroupQueueInfo const& groupInfo, uint32 groupId);
         void AddPlayer(LFGPlayerQueueInfo const& playerInfo, ObjectGuid playerGuid);
+
+        // Take back a match that the world thread could not carry out. Nobody is told, they never left the queue.
+        void ReturnPlayer(LFGPlayerQueueInfo const& playerInfo, ObjectGuid playerGuid);
+        void ReturnGroup(LFGGroupQueueInfo const& groupInfo, uint32 groupId);
+        void UndoGroupMatch(uint32 groupId, LfgRoles role);
     private:
         void FindInArea(std::vector<ObjectGuid>& players, uint32 area, uint32 team, ObjectGuid const& exclude);
         bool FindRoleToGroup(ObjectGuid playerGuid, uint32 groupId, LfgRoles role);

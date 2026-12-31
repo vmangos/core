@@ -1198,8 +1198,8 @@ void Player::Update(uint32 update_diff, uint32 p_time)
             time_t timeInn = now - GetTimeInnEnter();
             if (timeInn >= 10)
             {
-                SetRestBonus(GetRestBonus() + ComputeRest(timeInn));
-                UpdateInnerTime(now);
+                SetRestBonus(GetRestBonus() + ComputeRest(timeInn, false, true));
+                UpdateInnTime(now);
             }
         }
     }
@@ -1629,7 +1629,7 @@ void Player::AutoReSummonPet()
 }
 
 
-bool Player::BuildEnumData(const std::unique_ptr<QueryResult>& result, WorldPacket* pData)
+bool Player::BuildEnumData(const std::unique_ptr<QueryResult>& result, WorldPackets::Character::CharEnumData& character)
 {
     //                0                1                2                3                 4                  5                6                7                      8                      9                       10
     //    "SELECT characters.guid, characters.name, characters.race, characters.class, characters.gender, characters.skin, characters.face, characters.hair_style, characters.hair_color, characters.facial_hair, characters.level, "
@@ -1651,69 +1651,46 @@ bool Player::BuildEnumData(const std::unique_ptr<QueryResult>& result, WorldPack
         return false;
     }
 
-    *pData << ObjectGuid(HIGHGUID_PLAYER, guid);
-    *pData << fields[1].GetString();                       // name
-    *pData << uint8(pRace);                                // race
-    *pData << uint8(pClass);                               // class
-    *pData << uint8(fields[4].GetUInt8());                 // gender
-
-    uint8 skin = fields[5].GetUInt8();
-    uint8 face = fields[6].GetUInt8();
-    uint8 hairStyle = fields[7].GetUInt8();
-    uint8 hairColor = fields[8].GetUInt8();
-    *pData << uint8(skin);                                 // skin
-    *pData << uint8(face);                                 // face
-    *pData << uint8(hairStyle);                            // hair style
-    *pData << uint8(hairColor);                            // hair color
-
-    uint8 facialHair = fields[9].GetUInt8();
-    *pData << uint8(facialHair);                           // facial hair
+    character.guid = ObjectGuid(HIGHGUID_PLAYER, guid);
+    character.name = fields[1].GetCppString();
+    character.race = pRace;
+    character.class_ = pClass;
+    character.gender = fields[4].GetUInt8();
+    character.skin = fields[5].GetUInt8();
+    character.face = fields[6].GetUInt8();
+    character.hairStyle = fields[7].GetUInt8();
+    character.hairColor = fields[8].GetUInt8();
+    character.facialHair = fields[9].GetUInt8();
 
     uint32 totalPlayedTime = fields[18].GetUInt32();
 
     // a character that has never entered the world is sent at level 0, which shows as level 1;
     // one created above level 1 keeps its level
     uint8 level = fields[10].GetUInt8();
-    *pData << uint8(totalPlayedTime == 0 && level == 1 ? 0 : level); // level
-    *pData << uint32(fields[11].GetUInt32());              // zone
-    *pData << uint32(fields[12].GetUInt32());              // map
+    character.level = totalPlayedTime == 0 && level == 1 ? 0 : level;
+    character.zone = fields[11].GetUInt32();
+    character.map = fields[12].GetUInt32();
+    character.x = fields[13].GetFloat();
+    character.y = fields[14].GetFloat();
+    character.z = fields[15].GetFloat();
+    character.guildId = fields[16].GetUInt32();
+    character.charFlags = fields[17].GetUInt32();
+    character.firstLogin = totalPlayedTime != 0 ? 0 : 1;
 
-    *pData << fields[13].GetFloat();                       // x
-    *pData << fields[14].GetFloat();                       // y
-    *pData << fields[15].GetFloat();                       // z
-
-    *pData << uint32(fields[16].GetUInt32());              // guild id
-
-    uint32 charFlags = fields[17].GetUInt32();
-    *pData << uint32(charFlags);                           // character flags
-
-    // First login
-    *pData << uint8(totalPlayedTime != 0 ? 0 : 1);
-
-    // Pets info
+    // show pet at selection character in character list only for non-ghost character
+    if (!(character.charFlags & CHARACTER_FLAG_GHOST) && (pClass == CLASS_WARLOCK || pClass == CLASS_HUNTER))
     {
-        uint32 petDisplayId = 0;
-        uint32 petLevel = 0;
-        uint32 petFamily = 0;
-
-        // show pet at selection character in character list only for non-ghost character
-        if (result && !(charFlags & CHARACTER_FLAG_GHOST) && (pClass == CLASS_WARLOCK || pClass == CLASS_HUNTER))
+        uint32 entry = fields[19].GetUInt32();
+        CreatureInfo const* cInfo = sObjectMgr.GetCreatureTemplate(entry);
+        if (cInfo)
         {
-            uint32 entry = fields[19].GetUInt32();
-            CreatureInfo const* cInfo = sObjectMgr.GetCreatureTemplate(entry);
-            if (cInfo)
-            {
-                petDisplayId = fields[20].GetUInt32();
-                petLevel = fields[21].GetUInt32();
-                petFamily = cInfo->pet_family;
-            }
+            character.petDisplayId = fields[20].GetUInt32();
+            character.petLevel = fields[21].GetUInt32();
+            character.petFamily = cInfo->pet_family;
         }
-
-        *pData << uint32(petDisplayId);
-        *pData << uint32(petLevel);
-        *pData << uint32(petFamily);
     }
 
+    static_assert(WorldPackets::Character::CHAR_ENUM_EQUIPMENT_SLOTS == INVENTORY_SLOT_BAG_START + 1, "wrong number of slots");
 
     Tokens data = StrSplit(fields[22].GetCppString(), " ");
     for (uint8 slot = 0; slot < INVENTORY_SLOT_BAG_START + 1; slot++)
@@ -1722,14 +1699,10 @@ bool Player::BuildEnumData(const std::unique_ptr<QueryResult>& result, WorldPack
         uint32 itemId = GetUInt32ValueFromArray(data, visualbase);
         ItemPrototype const* proto = sObjectMgr.GetItemPrototype(itemId);
         if (!proto)
-        {
-            *pData << uint32(0);
-            *pData << uint8(0);
             continue;
-        }
 
-        *pData << uint32(proto->DisplayInfoID);
-        *pData << uint8(proto->InventoryType);
+        character.equipment[slot].displayInfoId = proto->DisplayInfoID;
+        character.equipment[slot].inventoryType = proto->InventoryType;
     }
 
     return true;
@@ -1744,6 +1717,9 @@ bool Player::ToggleAFK()
 
     bool state = IsAFK();
 
+    if (MasterPlayer* masterPlr = GetSession()->GetMasterPlayer())
+        masterPlr->SetChatTag(GetChatTag());
+
     // afk player not allowed in battleground
     if (state && InBattleGround())
         LeaveBattleground();
@@ -1757,6 +1733,9 @@ bool Player::ToggleDND()
 
     if (GetGroup())
         SetGroupUpdateFlag(GROUP_UPDATE_FLAG_STATUS);
+
+    if (MasterPlayer* masterPlr = GetSession()->GetMasterPlayer())
+        masterPlr->SetChatTag(GetChatTag());
 
     return HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_DND);
 }
@@ -2452,7 +2431,7 @@ Creature* Player::FindNearestInteractableNpcWithFlag(uint32 npcFlags) const
     MaNGOS::NearestInteractableNpcWithFlag u_check(this, npcFlags);
     MaNGOS::CreatureLastSearcher<MaNGOS::NearestInteractableNpcWithFlag> searcher(pCreature, u_check);
 
-    Cell::VisitGridObjects(this, searcher, INTERACTION_DISTANCE);
+    Cell::VisitGridObjects(this, searcher, TALK_DISTANCE);
 
     return pCreature;
 }
@@ -2518,14 +2497,11 @@ bool Player::CanInteractWithNPC(Creature const* pCreature, uint32 npcFlagMask) c
         return false;
 
     // not unfriendly
-    if (FactionTemplateEntry const* factionTemplate = sObjectMgr.GetFactionTemplateEntry(pCreature->GetFactionTemplateId()))
-        if (factionTemplate->faction)
-            if (FactionEntry const* faction = sObjectMgr.GetFactionEntry(factionTemplate->faction))
-                if (faction->reputationListID >= 0 && GetReputationMgr().GetRank(faction) <= REP_UNFRIENDLY)
-                    return false;
+    if (pCreature->GetReactionTo(this) <= REP_UNFRIENDLY)
+        return false;
 
     // not too far
-    if (!pCreature->IsWithinDistInMap(this, INTERACTION_DISTANCE))
+    if (!pCreature->IsWithinDistInMap(this, TALK_DISTANCE, true, SizeFactor::None))
         return false;
 
     return true;
@@ -2995,7 +2971,7 @@ uint32 Player::GetWhoListPartyStatus() const
 }
 #endif
 
-void Player::SendLogXPGain(uint32 givenXP, Unit const* victim, uint32 restXP) const
+void Player::SendLogXPGain(uint32 givenXP, Unit const* victim, int32 restXP) const
 {
     auto packet = std::make_unique<WorldPackets::Misc::LogXpGain>();
     packet->victimGuid = victim ? victim->GetObjectGuid() : ObjectGuid();
@@ -3038,7 +3014,7 @@ void Player::GiveXP(uint32 xp, Unit const* victim)
         return;
 
     // XP resting bonus for kill
-    uint32 restedBonusXP = victim ? GetXPRestBonus(xp) : 0;
+    int32 restedBonusXP = victim ? GetXPRestBonus(xp) : 0;
 
     SendLogXPGain(xp, victim, restedBonusXP);
 
@@ -3498,12 +3474,10 @@ bool Player::AddSpell(uint32 spellId, bool active, bool learning, bool dependent
     bool cannotSupercede = false;
 
     // fixes Nature's Grasp displaying as not learned on talent interface after learning next rank
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_7_1
     if (uint32 firstRank = sSpellMgr.GetFirstSpellInChain(spellId))
         if (uint32 nextRank = sSpellMgr.GetSpellBookSuccessorSpellId(firstRank))
             if (GetTalentSpellPos(firstRank) && !GetTalentSpellPos(nextRank))
                 cannotSupercede = true;
-#endif
 
     PlayerSpellMap::iterator itr = m_spells.find(spellId);
     if (itr != m_spells.end())
@@ -4357,6 +4331,7 @@ void Player::DeleteFromDB(ObjectGuid playerGuid, uint32 accountId, bool updateRe
     // remove signs from petitions (also remove petitions if owner);
     RemovePetitionsAndSigns(playerGuid);
     sObjectMgr.DeletePlayerFromCache(lowGuid);
+    sSocialMgr.RemoveFromAllLists(playerGuid);
 
     switch (charDelete_method)
     {
@@ -4893,6 +4868,7 @@ void Player::DurabilityPointsLoss(Item* item, int32 points)
             _ApplyItemMods(item, item->GetSlot(), false);
 
         item->SetUInt32Value(ITEM_FIELD_DURABILITY, pNewDurability);
+        item->ApplyModFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_BROKEN, item->IsBroken());
 
         // modify item stats _after_ restore durability to pass _ApplyItemMods internal check
         if (pNewDurability > 0 && pOldDurability == 0 && item->IsEquipped())
@@ -4961,9 +4937,10 @@ uint32 Player::DurabilityRepair(uint16 pos, bool cost, float discountMod)
             }
 
             uint32 dmultiplier = dcost->multiplier[ItemSubClassToDurabilityMultiplierId(ditemProto->Class, ditemProto->SubClass)];
-            uint32 costs = uint32(LostDurability * dmultiplier * dQualitymodEntry->quality_mod);
+            uint32 costs = uint32(LostDurability * dmultiplier * dQualitymodEntry->quality_mod + 0.5f);
 
-            costs = uint32(costs * discountMod + 0.5f);
+            // client rounds a half to the even number after the discount
+            costs = uint32(std::lrint(costs * discountMod));
 
             if (costs == 0)                                 //fix for ITEM_QUALITY_ARTIFACT
                 costs = 1;
@@ -4979,6 +4956,7 @@ uint32 Player::DurabilityRepair(uint16 pos, bool cost, float discountMod)
     }
 
     pItem->SetUInt32Value(ITEM_FIELD_DURABILITY, maxDurability);
+    pItem->ApplyModFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_BROKEN, pItem->IsBroken());
     pItem->SetState(ITEM_CHANGED, this);
 
     // reapply mods for totally broken and repaired item if equipped
@@ -5784,6 +5762,12 @@ void Player::UpdateSpellTrainedSkills(uint32 spellId, bool apply)
     {
         if (apply)
         {
+            if (!sSkillLineStore.LookupEntry(skillLearnInfo->skill))
+                return;
+
+            if (!GetSkillRaceClassInfo(skillLearnInfo->skill, GetRace(), GetClass()))
+                return;
+
             uint16 value = std::max(skillLearnInfo->value, GetSkillValuePure(skillLearnInfo->skill));
             uint16 max = std::max((!skillLearnInfo->maxvalue ? GetSkillMaxForLevel() : skillLearnInfo->maxvalue), GetSkillMaxPure(skillLearnInfo->skill));
             SetSkill(skillLearnInfo->skill, value, max, skillLearnInfo->step);
@@ -5986,7 +5970,7 @@ bool Player::SetPosition(float x, float y, float z, float orientation, bool tele
                     SetGroupUpdateFlag(GROUP_UPDATE_FLAG_POSITION);
 
                 if (Player* pTrader = GetTrader())
-                    if (!IsWithinDistInMap(pTrader, INTERACTION_DISTANCE))
+                    if (!IsWithinDistInMap(pTrader, TRADE_DISTANCE, true, SizeFactor::None))
                         TradeCancel(true, TRADE_STATUS_TRADE_CANCELED);   // will close both side trade windows
 
                 if (uint32 const timerMax = sWorld.getConfig(CONFIG_UINT32_RELOCATION_VMAP_CHECK_TIMER))
@@ -6582,7 +6566,7 @@ void Player::UpdateArea(uint32 newArea)
 
     // FFA_PVP flags are area and not zone id dependent
     // so apply them accordingly
-    if (areaEntry && (areaEntry->Flags & AREA_FLAG_ARENA))
+    if (areaEntry && (areaEntry->Flags & AREA_FLAG_FFA_PVP))
     {
         if (!IsGameMaster())
             SetFFAPvP(true);
@@ -6630,10 +6614,10 @@ void Player::UpdateZone(uint32 newZone, uint32 newArea)
     switch (zoneEntry->Team)
     {
         case AREATEAM_ALLY:
-            pvpInfo.inPvPEnforcedArea = GetTeam() != ALLIANCE && (sWorld.IsPvPRealm() || zoneEntry->Flags & AREA_FLAG_CAPITAL);
+            pvpInfo.inPvPEnforcedArea = GetTeam() != ALLIANCE && (sWorld.IsPvPRealm() || zoneEntry->Flags & AREA_FLAG_LINKED_CHAT);
             break;
         case AREATEAM_HORDE:
-            pvpInfo.inPvPEnforcedArea = GetTeam() != HORDE && (sWorld.IsPvPRealm() || zoneEntry->Flags & AREA_FLAG_CAPITAL);
+            pvpInfo.inPvPEnforcedArea = GetTeam() != HORDE && (sWorld.IsPvPRealm() || zoneEntry->Flags & AREA_FLAG_LINKED_CHAT);
             break;
         case AREATEAM_NONE:
             // overwrite for battlegrounds, maybe batter some zone flags but current known not 100% fit to this
@@ -6651,7 +6635,7 @@ void Player::UpdateZone(uint32 newZone, uint32 newArea)
     if (sWorld.IsFFAPvPRealm())
         SetFFAPvP(IsPvP() && !IsGameMaster() && !HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_RESTING));
 
-    if ((zoneEntry->Flags & AREA_FLAG_CAPITAL) && !pvpInfo.inPvPEnforcedArea) // in capital city
+    if ((zoneEntry->Flags & AREA_FLAG_LINKED_CHAT) && !pvpInfo.inPvPEnforcedArea) // in capital city
         SetRestType(REST_TYPE_IN_CITY);
     else if (HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_RESTING) && GetRestType() != REST_TYPE_IN_TAVERN)
         // resting and not in tavern (leave city then); tavern leave handled in CheckAreaExploreAndOutdoor
@@ -7328,6 +7312,9 @@ void Player::CastItemCombatSpell(Unit* Target, WeaponAttackType attType)
             uint32 procSpellId = pEnchant->spellid[s];
 
             if (pEnchant->type[s] != ITEM_ENCHANTMENT_TYPE_COMBAT_SPELL)
+                continue;
+
+            if ((pEnchant->flags & ENCHANTMENT_MAINHAND_ONLY) && attType != BASE_ATTACK)
                 continue;
 
             SpellEntry const* spellInfo = sSpellMgr.GetSpellEntry(procSpellId);
@@ -8224,37 +8211,60 @@ void Player::SendInitWorldStates(uint32 zoneid) const
     GetSession()->SendPacket(std::move(packet));
 }
 
-uint32 Player::GetXPRestBonus(uint32 xp)
+int32 Player::GetXPRestBonus(uint32 xp)
 {
-    uint32 rested_bonus = (uint32)GetRestBonus();           // xp for each rested bonus
+    if (ExhaustionEntry const* pExhaustionEntry = sExhaustionStore.LookupEntry(GetRestState()))
+    {
+        float const factor = pExhaustionEntry->factor;
 
-    if (rested_bonus > xp)                                  // max rested_bonus == xp or (r+x) = 200% xp
-        rested_bonus = xp;
+        if (factor > 1.0f)
+        {
+            uint32 const restedBonus = std::min(
+                static_cast<uint32>(xp * (factor - 1.0f)),
+                static_cast<uint32>(GetRestBonus())
+            );
 
-    SetRestBonus(GetRestBonus() - rested_bonus);
+            SetRestBonus(GetRestBonus() - restedBonus);
 
-    sLog.Out(LOG_BASIC, LOG_LVL_DETAIL, "Player gain %u xp (+ %u Rested Bonus). Rested points=%f", xp + rested_bonus, rested_bonus, GetRestBonus());
-    return rested_bonus;
+            sLog.Out(LOG_BASIC, LOG_LVL_DETAIL,
+                "Player gain %u xp (+ %u Rested Bonus). Rested points=%f",
+                xp + restedBonus, restedBonus, GetRestBonus());
+
+            return restedBonus;
+        }
+
+        if (factor < 1.0f)
+            return -static_cast<int32>(xp * (1.0f - factor));
+    }
+
+    return 0;
 }
 
-float Player::ComputeRest(time_t timePassed, bool offline /*= false*/, bool inRestPlace /*= false*/)
+float Player::ComputeRest(time_t timePassed, bool offline, bool inRestPlace)
 {
-    // Every 8h in resting zone we gain a bubble
-    // A bubble is 5% of the total xp so there is 20 bubbles
-    // So we gain (total XP/20 every 8h) (8h = 288800 sec)
-    // (TotalXP/20)/28800; simplified to (TotalXP/576000) per second
-    // Client automatically double the value sent so we have to divide it by 2
-    // So final formula (TotalXP/1152000)
-    float bonus = timePassed * (GetUInt32Value(PLAYER_NEXT_LEVEL_XP) / 1152000.0f); // Get the gained rest xp for given second
-    if (!offline)
-        bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_INGAME);                   // Apply the custom setting
-    else
+    // Every 8 hours in resting zone we gain a bubble
+    // A bubble is 5% of the total XP, so there are 20 bubbles
+    // The client shows the rest pool times the factor of the rested row, so we divide by it
+    // Final formula: TotalXP / (20 * hours * 3600 * factor)
+
+    float bonus = 0.0f;
+    ExhaustionEntry const* pExhaustionEntry = sExhaustionStore.LookupEntry(REST_STATE_RESTED);
+    if (pExhaustionEntry)
     {
-        if (inRestPlace)
-            bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_OFFLINE_IN_TAVERN_OR_CITY);
+        if (pExhaustionEntry->innHours > 0.0f && pExhaustionEntry->factor > 0.0f)
+            bonus = timePassed * (GetUInt32Value(PLAYER_NEXT_LEVEL_XP) / (20.0f * pExhaustionEntry->innHours * float(HOUR) * pExhaustionEntry->factor));
+
+        if (!offline)
+            bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_INGAME);
         else
-            bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_OFFLINE_IN_WILDERNESS) / 4.0f; // bonus is reduced by 4 when not in rest place
+        {
+            if (inRestPlace)
+                bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_OFFLINE_IN_TAVERN_OR_CITY);
+            else
+                bonus *= sWorld.getConfig(CONFIG_FLOAT_RATE_REST_OFFLINE_IN_WILDERNESS) / 4.0f;
+        }
     }
+
     return bonus;
 }
 
@@ -8399,16 +8409,10 @@ InventoryResult Player::CanUnequipItems(uint32 item, uint32 count) const
     return res;
 }
 
-uint32 Player::GetItemCount(uint32 item, bool inBankAlso, Item const* skipItem) const
+uint32 Player::GetItemCount(uint32 item, bool inBankAlso, Item const* skipItem, bool skipNonEmptyBag) const
 {
     uint32 count = 0;
-    for (int i = EQUIPMENT_SLOT_START; i < INVENTORY_SLOT_ITEM_END; ++i)
-    {
-        Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i);
-        if (pItem && pItem != skipItem &&  pItem->GetEntry() == item)
-            count += pItem->GetCount();
-    }
-    for (int i = KEYRING_SLOT_START; i < KEYRING_SLOT_END; ++i)
+    for (int i = EQUIPMENT_SLOT_START; i < EQUIPMENT_SLOT_END; ++i)
     {
         Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i);
         if (pItem && pItem != skipItem && pItem->GetEntry() == item)
@@ -8418,12 +8422,21 @@ uint32 Player::GetItemCount(uint32 item, bool inBankAlso, Item const* skipItem) 
     {
         Bag* pBag = (Bag*)GetItemByPos(INVENTORY_SLOT_BAG_0, i);
         if (pBag)
+        {
+            if (pBag != skipItem && pBag->GetEntry() == item && (!skipNonEmptyBag || pBag->IsEmpty()))
+                count += pBag->GetCount();
             count += pBag->GetItemCount(item, skipItem);
+        }
     }
-
+    for (int i = INVENTORY_SLOT_ITEM_START; i < INVENTORY_SLOT_ITEM_END; ++i)
+    {
+        Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i);
+        if (pItem && pItem != skipItem && pItem->GetEntry() == item)
+            count += pItem->GetCount();
+    }
     if (inBankAlso)
     {
-        for (int i = BANK_SLOT_ITEM_START; i < BANK_SLOT_BAG_END; ++i)
+        for (int i = BANK_SLOT_ITEM_START; i < BANK_SLOT_ITEM_END; ++i)
         {
             Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i);
             if (pItem && pItem != skipItem && pItem->GetEntry() == item)
@@ -8433,10 +8446,19 @@ uint32 Player::GetItemCount(uint32 item, bool inBankAlso, Item const* skipItem) 
         {
             Bag* pBag = (Bag*)GetItemByPos(INVENTORY_SLOT_BAG_0, i);
             if (pBag)
+            {
+                if (pBag != skipItem && pBag->GetEntry() == item && (!skipNonEmptyBag || pBag->IsEmpty()))
+                    count += pBag->GetCount();
                 count += pBag->GetItemCount(item, skipItem);
+            }
         }
     }
-
+    for (int i = KEYRING_SLOT_START; i < KEYRING_SLOT_END; ++i)
+    {
+        Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i);
+        if (pItem && pItem != skipItem && pItem->GetEntry() == item)
+            count += pItem->GetCount();
+    }
     return count;
 }
 
@@ -10790,6 +10812,9 @@ void Player::DestroyItemCount(uint32 item, uint32 count, bool update, bool unequ
         {
             if (pItem && pItem->GetEntry() == item && !pItem->IsInTrade())
             {
+                if (pItem->IsBag() && !static_cast<Bag*>(pItem)->IsEmpty())
+                    continue;
+
                 if (pItem->GetCount() + remcount <= count)
                 {
                     if (!unequip_check || CanUnequipItem(INVENTORY_SLOT_BAG_0 << 8 | i, false) == EQUIP_ERR_OK)
@@ -10817,12 +10842,15 @@ void Player::DestroyItemCount(uint32 item, uint32 count, bool update, bool unequ
     if (check_bank)
     {
         // in bank
-        for (int i = BANK_SLOT_ITEM_START; i < BANK_SLOT_ITEM_END; ++i)
+        for (int i = BANK_SLOT_ITEM_START; i < BANK_SLOT_BAG_END; ++i)
         {
             if (Item* pItem = GetItemByPos(INVENTORY_SLOT_BAG_0, i))
             {
                 if (pItem->GetEntry() == item && !pItem->IsInTrade())
                 {
+                    if (pItem->IsBag() && !static_cast<Bag*>(pItem)->IsEmpty())
+                        continue;
+
                     if (pItem->GetCount() + remcount <= count)
                     {
                         remcount += pItem->GetCount();
@@ -11579,11 +11607,11 @@ void Player::SendOpenContainer(ObjectGuid itemGuid) const
     GetSession()->SendPacket(std::move(packet));
 }
 
-void Player::SendBuyError(BuyResult msg, Creature const* pCreature, uint32 item, uint32 /*param*/) const
+void Player::SendBuyError(BuyResult msg, Creature const* pCreature, uint32 vendorSlot, uint32 /*param*/) const
 {
     auto packet = std::make_unique<WorldPackets::Item::BuyFailed>();
     packet->vendorGuid = pCreature ? pCreature->GetObjectGuid() : ObjectGuid();
-    packet->itemEntry = item;
+    packet->vendorSlot = vendorSlot;
     packet->reason = msg;
     GetSession()->SendPacket(std::move(packet));
 }
@@ -12734,7 +12762,7 @@ bool Player::CanRewardQuest(Quest const* pQuest, bool msg) const
         for (int i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; ++i)
         {
             if (pQuest->ReqItemCount[i] != 0 &&
-                    GetItemCount(pQuest->ReqItemId[i]) < pQuest->ReqItemCount[i])
+                GetItemCount(pQuest->ReqItemId[i], false, nullptr, true) < pQuest->ReqItemCount[i])
             {
                 if (msg)
                     SendEquipError(EQUIP_ERR_ITEM_NOT_FOUND, nullptr, nullptr, 0, pQuest->ReqItemId[i]);
@@ -13098,7 +13126,7 @@ void Player::RemoveQuestAtSlot(uint32 slot)
                     if (uint32 itemId = pQuest->ReqItemId[i])
                         if (ItemPrototype const* pItem = sObjectMgr.GetItemPrototype(itemId))
                             if (pItem->Bonding == BIND_QUEST_ITEM || pItem->Bonding == BIND_QUEST_ITEM1)
-                                if (uint32 count = GetItemCount(itemId, true))
+                                if (uint32 count = GetItemCount(itemId, true, nullptr, true))
                                     DestroyItemCount(itemId, count, true, false, true);
                 }
 #endif
@@ -13285,7 +13313,14 @@ void Player::FailQuest(uint32 questId)
 {
     if (Quest const* pQuest = sObjectMgr.GetQuestTemplate(questId))
     {
+        // only a quest in the quest log can fail: a quest not taken or already rewarded keeps its status,
+        // and the timer of a timed quest no longer in the quest log just stops
         uint16 log_slot = FindQuestSlot(questId);
+        if (log_slot >= MAX_QUEST_LOG_SIZE)
+        {
+            RemoveTimedQuest(questId);
+            return;
+        }
 
         if (pQuest->HasSpecialFlag(QUEST_SPECIAL_FLAG_REPEATABLE) && !pQuest->HasSpecialFlag(QUEST_SPECIAL_FLAG_TIMED))
         {
@@ -13294,12 +13329,10 @@ void Player::FailQuest(uint32 questId)
             return;
         }
 
+        SetQuestStatus(questId, QUEST_STATUS_FAILED);
+
         // only the state changes in the quest log: the client does not read the time of a failed quest
-        if (log_slot < MAX_QUEST_LOG_SIZE)
-        {
-            SetQuestSlotState(log_slot, QUEST_STATE_FAIL);
-            SetQuestStatus(questId, QUEST_STATUS_FAILED);
-        }
+        SetQuestSlotState(log_slot, QUEST_STATE_FAIL);
 
         if (pQuest->HasSpecialFlag(QUEST_SPECIAL_FLAG_TIMED))
         {
@@ -14006,8 +14039,9 @@ void Player::ItemRemovedQuestCheck(uint32 entry, uint32 count)
                 uint32 curItemCount = q_status.m_itemcount[j];
 
                 // With non-quest items, you can have more than the required by the quest.
+                // The bank counts as in AdjustQuestReqItemCount, moving items between bank and bags changes no counter.
                 if (curItemCount >= reqItemCount)
-                    curItemCount = GetItemCount(entry, false);
+                    curItemCount = GetItemCount(entry, true);
 
                 uint16 newItemCount = (count > curItemCount) ? 0 : curItemCount - count;
                 newItemCount = std::min<uint16>(newItemCount, reqItemCount);
@@ -15778,6 +15812,10 @@ void Player::_LoadQuestStatus(std::unique_ptr<QueryResult> result)
                 questStatusData.m_rewarded = (fields[2].GetUInt8() > 0);
                 questStatusData.m_explored = (fields[3].GetUInt8() > 0);
 
+                // once rewarded, a quest that is not repeatable stays complete, whatever status was saved for it
+                if (questStatusData.m_rewarded && !pQuest->IsRepeatable())
+                    questStatusData.m_status = QUEST_STATUS_COMPLETE;
+
                 time_t quest_time = time_t(fields[4].GetUInt64());
 
                 if (pQuest->HasSpecialFlag(QUEST_SPECIAL_FLAG_TIMED) && !GetQuestRewardStatus(questId) && questStatusData.m_status != QUEST_STATUS_NONE)
@@ -16833,25 +16871,23 @@ void Player::_SaveInventory()
 
 void Player::_SaveQuestStatus()
 {
-    static SqlStatementID insertQuestStatus ;
-
-    static SqlStatementID updateQuestStatus ;
+    static SqlStatementID insertQuestStatus;
+    static SqlStatementID updateQuestStatus;
+    static SqlStatementID deleteQuestStatus;
 
     // we don't need transactions here.
     for (QuestStatusMap::iterator i = mQuestStatus.begin(); i != mQuestStatus.end();)
     {
-        // Nostalrius
-        if (i->second.uState == QUEST_DELETED)
-        {
-            static SqlStatementID deleteQuestStatus ;
-            SqlStatement stmt = CharacterDatabase.CreateStatement(deleteQuestStatus, "DELETE FROM `character_queststatus` WHERE `guid` = ? AND `quest` = ?");
-            stmt.PExecute(GetGUIDLow(), i->first);
-            i = mQuestStatus.erase(i);
-            continue;
-        }
         switch (i->second.uState)
         {
-            case QUEST_NEW :
+            case QUEST_DELETED:
+            {
+                SqlStatement stmt = CharacterDatabase.CreateStatement(deleteQuestStatus, "DELETE FROM `character_queststatus` WHERE `guid` = ? AND `quest` = ?");
+                stmt.PExecute(GetGUIDLow(), i->first);
+                i = mQuestStatus.erase(i);
+                continue;
+            }
+            case QUEST_NEW:
             {
                 SqlStatement stmt = CharacterDatabase.CreateStatement(insertQuestStatus, "INSERT INTO `character_queststatus` (`guid`, `quest`, `status`, `rewarded`, `explored`, `timer`, `mob_count1`, `mob_count2`, `mob_count3`, `mob_count4`, `item_count1`, `item_count2`, `item_count3`, `item_count4`, `reward_choice`) "
                                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -16868,9 +16904,9 @@ void Player::_SaveQuestStatus()
                     stmt.addUInt32(k);
                 stmt.addUInt32(i->second.m_reward_choice);
                 stmt.Execute();
+                break;
             }
-            break;
-            case QUEST_CHANGED :
+            case QUEST_CHANGED:
             {
                 SqlStatement stmt = CharacterDatabase.CreateStatement(updateQuestStatus, "UPDATE `character_queststatus` SET `status` = ?, `rewarded` = ?, `reward_choice` = ?, `explored` = ?, `timer` = ?,"
                                     "`mob_count1` = ?, `mob_count2` = ?, `mob_count3` = ?, `mob_count4` = ?, `item_count1` = ?, `item_count2` = ?, `item_count3` = ?, `item_count4` = ?  WHERE `guid` = ? AND `quest` = ?");
@@ -16887,11 +16923,14 @@ void Player::_SaveQuestStatus()
                 stmt.addUInt32(GetGUIDLow());
                 stmt.addUInt32(i->first);
                 stmt.Execute();
-            }
-            break;
-            case QUEST_UNCHANGED:
                 break;
+            }
+            case QUEST_UNCHANGED:
+            {
+                break;
+            }
         };
+
         i->second.uState = QUEST_UNCHANGED;
         ++i;
     }
@@ -17437,7 +17476,7 @@ void Player::PetSpellInitialize()
     packet->petGuid = pet->GetObjectGuid();
     packet->reactState = charmInfo->GetReactState();
     packet->commandState = charmInfo->GetCommandState();
-    packet->enabledFlags = pet->IsEnabled() ? 0x0 : 0x8;
+    packet->enabledFlags = charmInfo->IsEnabled() ? 0x0 : 0x8;
     charmInfo->BuildActionBar(packet->actionButtons);
     if (pet->IsPermanentPetFor(this))
     {
@@ -17607,7 +17646,8 @@ Creature* Player::SummonPossessedMinion(uint32 creatureId, uint32 spellId, float
     pCreature->SetWalk(IsWalking(), true);                                    // sync the walking state with the summoner
     SetCharmGuid(pCreature->GetObjectGuid());                                 // save guid of charmed creature
     pCreature->SetWorldMask(GetWorldMask());
-    pCreature->Summon(TEMPSUMMON_TIMED_DEATH_AND_DEAD_DESPAWN, duration);     // add to map
+    TempSummonType despawnType = pCreature->GetInvincibilityHpThreshold() ? TEMPSUMMON_TIMED_COMBAT_OR_DEAD_DESPAWN : TEMPSUMMON_TIMED_DEATH_AND_DEAD_DESPAWN;
+    pCreature->Summon(despawnType, duration);                                 // add to map
     IncrementSummonCounter();
     UnsummonPetTemporaryIfAny();
     GetCamera().SetView(pCreature); // modify camera view to the creature view
@@ -17691,7 +17731,7 @@ void Player::AddSpellMod(SpellModifier* mod, bool apply)
 
 void Player::SendSpellMod(SpellModifier const* mod) const
 {
-    uint16 Opcode = (mod->type == SPELLMOD_FLAT) ? SMSG_SET_FLAT_SPELL_MODIFIER : SMSG_SET_PCT_SPELL_MODIFIER;
+    uint16 opcode = (mod->type == SPELLMOD_FLAT) ? SMSG_SET_FLAT_SPELL_MODIFIER : SMSG_SET_PCT_SPELL_MODIFIER;
 
     for (int eff = 0; eff < 64; ++eff)
     {
@@ -17704,11 +17744,11 @@ void Player::SendSpellMod(SpellModifier const* mod) const
                 if ((*itr)->type == mod->type && !!((*itr)->mask & _mask))
                     val += (*itr)->value;
             }
-            WorldPacket data(Opcode, (1 + 1 + 4));
-            data << uint8(eff);
-            data << uint8(mod->op);
-            data << int32(val);
-            SendDirectMessage(&data);
+            auto packet = std::make_unique<WorldPackets::Spell::SetSpellModifier>(opcode);
+            packet->effectIndex = eff;
+            packet->modOp = mod->op;
+            packet->value = val;
+            GetSession()->SendPacket(std::move(packet));
         }
     }
 }
@@ -17845,29 +17885,34 @@ void Player::RemovePetitionsAndSigns(ObjectGuid guid, uint32 exceptPetitionId)
     CharacterDatabase.CommitTransaction();
 
     sGuildMgr.DeletePetitionSignaturesByPlayer(guid, exceptPetitionId);
+    sGuildMgr.DeletePetitionByOwner(guid, exceptPetitionId);
 }
 
-void Player::SetRestBonus(float rest_bonus_new)
+void Player::SetRestBonus(float restBonusNew)
 {
-    // Prevent resting on max level
-    if (GetLevel() >= sWorld.getConfig(CONFIG_UINT32_MAX_PLAYER_LEVEL))
-        rest_bonus_new = 0;
+    // Commented out because in vanilla sniffs players have rested XP at 60!
+    //if (GetLevel() >= sWorld.getConfig(CONFIG_UINT32_MAX_PLAYER_LEVEL))
+    //    restBonusNew = 0;
 
-    if (rest_bonus_new < 0)
-        rest_bonus_new = 0;
+    if (restBonusNew < 0)
+        restBonusNew = 0;
 
-    float rest_bonus_max = (float)GetUInt32Value(PLAYER_NEXT_LEVEL_XP) * 1.5f / 2.0f;
+    // The client shows the rest pool times the factor of the rested row, at most 1.5 levels/
+    float restBonusMax = 0.0f;
+    if (ExhaustionEntry const* pExhaustionEntry = sExhaustionStore.LookupEntry(REST_STATE_RESTED))
+        if (pExhaustionEntry->factor > 0.0f)
+            restBonusMax = (float)GetUInt32Value(PLAYER_NEXT_LEVEL_XP) * 1.5f / pExhaustionEntry->factor;
 
-    if (rest_bonus_new > rest_bonus_max)
-        m_restBonus = rest_bonus_max;
+    if (restBonusNew > restBonusMax)
+        m_restBonus = restBonusMax;
     else
-        m_restBonus = rest_bonus_new;
+        m_restBonus = restBonusNew;
 
     // update data for client
     if (m_restBonus > 10)
-        SetByteValue(PLAYER_BYTES_2, PLAYER_BYTES_2_OFFSET_REST_STATE, REST_STATE_RESTED);
+        SetRestState(REST_STATE_RESTED);
     else if (m_restBonus <= 1)
-        SetByteValue(PLAYER_BYTES_2, PLAYER_BYTES_2_OFFSET_REST_STATE, REST_STATE_NORMAL);
+        SetRestState(REST_STATE_NORMAL);
 
     // RestTickUpdate
     SetUInt32Value(PLAYER_REST_STATE_EXPERIENCE, uint32(m_restBonus));
@@ -17968,7 +18013,7 @@ bool Player::ActivateTaxiPathTo(std::vector<uint32> const& nodes, Creature const
                 (node->x - GetPositionX()) * (node->x - GetPositionX()) +
                 (node->y - GetPositionY()) * (node->y - GetPositionY()) +
                 (node->z - GetPositionZ()) * (node->z - GetPositionZ()) >
-                (2 * INTERACTION_DISTANCE) * (2 * INTERACTION_DISTANCE) * (2 * INTERACTION_DISTANCE))
+                (2 * TALK_DISTANCE) * (2 * TALK_DISTANCE) * (2 * TALK_DISTANCE))
         {
             auto packet = std::make_unique<WorldPackets::Taxi::ActivateTaxiReply>();
             packet->replyCode = ERR_TAXITOOFARAWAY;
@@ -18253,8 +18298,10 @@ UnitMountResult Player::Mount(uint32 mount, uint32 spellId)
                 sWorld.getConfig(CONFIG_BOOL_PET_UNSUMMON_AT_MOUNT))
                 UnsummonPetTemporaryIfAny();
             else
-                pet->SetEnabled(false);
+                pet->GetCharmInfo()->SetEnabled(false);
         }
+        else if (Unit* charm = GetCharm())
+            charm->GetCharmInfo()->SetEnabled(false);
     }
 
     /*
@@ -18288,7 +18335,9 @@ UnitDismountResult Player::Unmount(bool from_aura)
     // this prevents adding a pet to a not created map which would otherwise cause a crash
     // (it could probably happen when logging in after a previous crash)
     if (Pet* pet = GetPet())
-        pet->SetEnabled(true);
+        pet->GetCharmInfo()->SetEnabled(true);
+    else if (Unit* charm = GetCharm())
+        charm->GetCharmInfo()->SetEnabled(true);
     else
         ResummonPetTemporaryUnSummonedIfAny();
 
@@ -18403,7 +18452,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
     ItemPrototype const* pProto = sObjectMgr.GetItemPrototype(item);
     if (!pProto)
     {
-        SendBuyError(BUY_ERR_CANT_FIND_ITEM, nullptr, item, 0);
+        SendBuyError(BUY_ERR_CANT_FIND_ITEM, nullptr, 0, 0);
         return false;
     }
 
@@ -18411,7 +18460,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
     if (!pCreature)
     {
         sLog.Out(LOG_BASIC, LOG_LVL_DEBUG, "WORLD: BuyItemFromVendor - %s not found or you can't interact with him.", vendorGuid.GetString().c_str());
-        SendBuyError(BUY_ERR_DISTANCE_TOO_FAR, nullptr, item, 0);
+        SendBuyError(BUY_ERR_DISTANCE_TOO_FAR, nullptr, 0, 0);
         return false;
     }
 
@@ -18420,7 +18469,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
 
     if ((!vItems || vItems->Empty()) && (!tItems || tItems->Empty()))
     {
-        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, item, 0);
+        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, 0, 0);
         return false;
     }
 
@@ -18437,15 +18486,26 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
 
     if (vendorslot >= vCount + tCount)
     {
-        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, item, 0);
+        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, 0, 0);
         return false;
     }
 
     VendorItem const* crItem = vendorslot < vCount ? vItems->GetItem(vendorslot) : tItems->GetItem(vendorslot - vCount);
     if (!crItem || crItem->item != item || !IsVendorItemVisible(pCreature, crItem, pProto))
     {
-        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, item, 0);
+        SendBuyError(BUY_ERR_CANT_FIND_ITEM, pCreature, 0, 0);
         return false;
+    }
+
+    // SMSG_LIST_INVENTORY numbers only visible rows. Report that same
+    // compact slot so the client updates the right item.
+    uint32 clientVendorSlot = 0;
+    for (size_t i = 0; i <= vendorslot; ++i)
+    {
+        VendorItem const* listedItem = i < vCount ? vItems->GetItem(i) : tItems->GetItem(i - vCount);
+        ItemPrototype const* listedProto = listedItem ? sObjectMgr.GetItemPrototype(listedItem->item) : nullptr;
+        if (IsVendorItemVisible(pCreature, listedItem, listedProto))
+            ++clientVendorSlot;
     }
 
     uint32 totalCount = pProto->BuyCount * count;
@@ -18453,9 +18513,11 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
     // check current item amount if it limited
     if (crItem->maxcount != 0)
     {
-        if (pCreature->GetVendorItemCurrentCount(crItem) < totalCount)
+        uint32 const currentCount = pCreature->GetVendorItemCurrentCount(crItem);
+        if (currentCount < totalCount)
         {
-            SendBuyError(BUY_ERR_ITEM_ALREADY_SOLD, pCreature, item, 0);
+            // Same message, but only BUY_ERR_ITEM_ALREADY_SOLD sets the shown stock to 0
+            SendBuyError(currentCount ? BUY_ERR_ITEM_SOLD_OUT : BUY_ERR_ITEM_ALREADY_SOLD, pCreature, clientVendorSlot, 0);
             return false;
         }
     }
@@ -18466,7 +18528,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
 
     if (uint32(GetReputationRank(reqFaction)) < pProto->RequiredReputationRank)
     {
-        SendBuyError(BUY_ERR_REPUTATION_REQUIRE, pCreature, item, 0);
+        SendBuyError(BUY_ERR_REPUTATION_REQUIRE, pCreature, clientVendorSlot, 0);
         return false;
     }
 
@@ -18475,7 +18537,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
     // do not check level requirement for normal items (PvP related bonus items is another case)
     if (pProto->RequiredHonorRank && (playerRank < (uint8)pProto->RequiredHonorRank || GetLevel() < pProto->RequiredLevel))
     {
-        SendBuyError(BUY_ERR_RANK_REQUIRE, pCreature, item, 0);
+        SendBuyError(BUY_ERR_RANK_REQUIRE, pCreature, clientVendorSlot, 0);
         return false;
     }
 
@@ -18487,7 +18549,7 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
 
     if (GetMoney() < price)
     {
-        SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, pCreature, item, 0);
+        SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, pCreature, clientVendorSlot, 0);
         return false;
     }
 
@@ -18554,17 +18616,6 @@ bool Player::BuyItemFromVendor(ObjectGuid vendorGuid, uint32 item, uint8 count, 
         return false;
 
     uint32 new_count = pCreature->UpdateVendorItemCurrentCount(crItem, totalCount);
-
-    // SMSG_LIST_INVENTORY numbers only visible rows. Report that same
-    // compact slot so the client updates the item it just purchased.
-    uint32 clientVendorSlot = 0;
-    for (size_t i = 0; i <= vendorslot; ++i)
-    {
-        VendorItem const* listedItem = i < vCount ? vItems->GetItem(i) : tItems->GetItem(i - vCount);
-        ItemPrototype const* listedProto = listedItem ? sObjectMgr.GetItemPrototype(listedItem->item) : nullptr;
-        if (IsVendorItemVisible(pCreature, listedItem, listedProto))
-            ++clientVendorSlot;
-    }
 
     auto packet = std::make_unique<WorldPackets::Item::BuyItemResponse>();
     packet->vendorGuid = pCreature->GetObjectGuid();
@@ -18837,7 +18888,7 @@ void Player::UpdateVisibilityOf(WorldObject const* viewPoint, WorldObject* targe
             ObjectGuid t_guid = target->GetObjectGuid();
 
             target->DestroyForPlayer(this);
-            std::unique_lock<std::shared_timed_mutex> lock(m_visibleGUIDs_lock);
+            std::unique_lock<nonstd::shared_mutex> lock(m_visibleGUIDs_lock);
             m_visibleGUIDs.erase(t_guid);
             lock.unlock();
 
@@ -18855,7 +18906,7 @@ void Player::UpdateVisibilityOf(WorldObject const* viewPoint, WorldObject* targe
             target->SendCreateUpdateToPlayer(this);
             if (target->GetTypeId() != TYPEID_GAMEOBJECT || !((GameObject*)target)->IsMoTransport())
             {
-                std::unique_lock<std::shared_timed_mutex> lock(m_visibleGUIDs_lock);
+                std::unique_lock<nonstd::shared_mutex> lock(m_visibleGUIDs_lock);
                 m_visibleGUIDs.insert(target->GetObjectGuid());
                 lock.unlock();
 
@@ -18926,7 +18977,7 @@ void Player::UpdateVisibilityOf<Player>(WorldObject const* viewPoint, Player* ta
             ObjectGuid t_guid = target->GetObjectGuid();
 
             target->BuildOutOfRangeUpdateBlock(data);
-            std::unique_lock<std::shared_timed_mutex> lock(m_visibleGUIDs_lock);
+            std::unique_lock<nonstd::shared_mutex> lock(m_visibleGUIDs_lock);
             m_visibleGUIDs.erase(t_guid);
             lock.unlock();
 
@@ -18939,7 +18990,7 @@ void Player::UpdateVisibilityOf<Player>(WorldObject const* viewPoint, Player* ta
         if (target->FindMap() && target->IsWithinVisibilityDistanceOf(this, viewPoint, inVisibleList) && target->IsVisibleForInState(this, viewPoint, false))
         {
             target->BuildCreateUpdateBlockForPlayer(data, this);
-            std::unique_lock<std::shared_timed_mutex> lock(m_visibleGUIDs_lock);
+            std::unique_lock<nonstd::shared_mutex> lock(m_visibleGUIDs_lock);
             UpdateVisibilityOf_helper(m_visibleGUIDs, target);
             lock.unlock();
 
@@ -18961,7 +19012,7 @@ void Player::UpdateVisibilityOf(WorldObject const* viewPoint, T* target, UpdateD
             ObjectGuid t_guid = target->GetObjectGuid();
 
             target->BuildOutOfRangeUpdateBlock(data);
-            std::unique_lock<std::shared_timed_mutex> lock(m_visibleGUIDs_lock);
+            std::unique_lock<nonstd::shared_mutex> lock(m_visibleGUIDs_lock);
             m_visibleGUIDs.erase(t_guid);
             lock.unlock();
 
@@ -18974,7 +19025,7 @@ void Player::UpdateVisibilityOf(WorldObject const* viewPoint, T* target, UpdateD
         if (target->FindMap() && target->IsWithinVisibilityDistanceOf(this, viewPoint, inVisibleList) && target->IsVisibleForInState(this, viewPoint, false))
         {
             target->BuildCreateUpdateBlockForPlayer(data, this);
-            std::unique_lock<std::shared_timed_mutex> lock(m_visibleGUIDs_lock);
+            std::unique_lock<nonstd::shared_mutex> lock(m_visibleGUIDs_lock);
             UpdateVisibilityOf_helper(m_visibleGUIDs, target);
             lock.unlock();
 
@@ -19522,7 +19573,8 @@ BattleGroundBracketId Player::GetBattleGroundBracketIdFromLevel(BattleGroundType
     return BattleGroundBracketId(bracket_id);
 }
 
-float Player::GetReputationPriceDiscount(Creature const* pCreature, bool taxi) const
+// clientPrice: the client calculates the shown price itself (flights and repairs), so its rule has to be used
+float Player::GetReputationPriceDiscount(Creature const* pCreature, bool clientPrice) const
 {
     uint32 factionId = pCreature->GetFactionId();
     if (!factionId)
@@ -19532,6 +19584,19 @@ float Player::GetReputationPriceDiscount(Creature const* pCreature, bool taxi) c
     ReputationRank rank = GetReputationRank(factionId);
     if (rank >= REP_HONORED)
         mod -= 0.1f;
+
+    if (clientPrice)
+    {
+        if (pCreature->IsPvP())
+        {
+            int8 const honorRank = m_honorMgr.GetRank().visualRank;
+            if (honorRank >= 2)
+                mod -= 0.05f;
+            if (honorRank >= 4)
+                mod -= 0.05f;
+        }
+        return mod;
+    }
 
     switch (factionId)
     {
@@ -19549,15 +19614,8 @@ float Player::GetReputationPriceDiscount(Creature const* pCreature, bool taxi) c
         case 729: // Frostwolf Clan
         {
             // honor rank >= 3
-            if (!taxi && m_honorMgr.GetRank().visualRank >= 3)
+            if (m_honorMgr.GetRank().visualRank >= 3)
                 mod -= 0.1f;
-
-            if (taxi && m_honorMgr.GetRank().visualRank >= 2)
-            {
-                mod -= 0.05f;
-                if (m_honorMgr.GetRank().visualRank >= 4)
-                    mod -= 0.05f;
-            }
             break;
         }
     }
@@ -19576,8 +19634,8 @@ float Player::GetReputationPriceDiscount(Creature const* pCreature, bool taxi) c
  */
 bool Player::IsSpellFitByClassAndRace(uint32 spellId, uint32* pReqlevel /*= nullptr*/) const
 {
-    uint32 racemask  = GetRaceMask();
-    uint32 classmask = GetClassMask();
+    uint32 const racemask  = GetRaceMask();
+    uint32 const classmask = GetClassMask();
 
     SkillLineAbilityMapBounds bounds = sSpellMgr.GetSkillLineAbilityMapBoundsBySpellId(spellId);
     if (bounds.first == bounds.second)
@@ -19594,30 +19652,28 @@ bool Player::IsSpellFitByClassAndRace(uint32 spellId, uint32* pReqlevel /*= null
         if (abilityEntry->classmask && (abilityEntry->classmask & classmask) == 0)
             continue;
 
-        SkillRaceClassInfoMapBounds bounds = sSpellMgr.GetSkillRaceClassInfoMapBounds(abilityEntry->skillId);
-        for (SkillRaceClassInfoMap::const_iterator itr = bounds.first; itr != bounds.second; ++itr)
+        SkillRaceClassInfoEntry const* skillRCEntry = GetSkillRaceClassInfo(abilityEntry->skillId, GetRace(), GetClass());
+        if (skillRCEntry)
         {
-            SkillRaceClassInfoEntry const* skillRCEntry = itr->second;
-            if ((skillRCEntry->raceMask & racemask) && (skillRCEntry->classMask & classmask))
-            {
-                if (skillRCEntry->flags & ABILITY_SKILL_NONTRAINABLE)
-                    return false;
+            if (skillRCEntry->flags & ABILITY_SKILL_NONTRAINABLE)
+                return false;
 
-                if (pReqlevel)                              // show trainers list case
+            if (pReqlevel)                              // show trainers list case
+            {
+                if (skillRCEntry->reqLevel)
                 {
-                    if (skillRCEntry->reqLevel)
-                    {
-                        *pReqlevel = skillRCEntry->reqLevel;
-                        return true;
-                    }
-                }
-                else                                        // check availble case at train
-                {
-                    if (skillRCEntry->reqLevel && GetLevel() < skillRCEntry->reqLevel)
-                        return false;
+                    *pReqlevel = skillRCEntry->reqLevel;
+                    return true;
                 }
             }
+            else                                        // check availble case at train
+            {
+                if (skillRCEntry->reqLevel && GetLevel() < skillRCEntry->reqLevel)
+                    return false;
+            }
         }
+        else
+            return false;
 
         return true;
     }
@@ -19668,7 +19724,7 @@ void Player::UpdateForQuestWorldObjects()
         return;
 
     UpdateData updateData;
-    std::shared_lock<std::shared_timed_mutex> lock(m_visibleGUIDs_lock);
+    std::shared_lock<nonstd::shared_mutex> lock(m_visibleGUIDs_lock);
     for (const auto& guid : m_visibleGUIDs)
     {
         if (guid.IsGameObject())
@@ -20617,6 +20673,7 @@ void Player::_LoadSkills(std::unique_ptr<QueryResult> result)
             if (!pSkill)
             {
                 sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Character %u has skill %u that does not exist.", GetGUIDLow(), skill);
+                CharacterDatabase.PExecute("DELETE FROM `character_skills` WHERE `guid` = '%u' AND `skill` = '%u' ", GetGUIDLow(), skill);
                 continue;
             }
 
@@ -20624,6 +20681,7 @@ void Player::_LoadSkills(std::unique_ptr<QueryResult> result)
             if (!rcEntry)
             {
                 sLog.Out(LOG_BASIC, LOG_LVL_ERROR, "Character %u has forbidden skill %u for his race/class combination", GetGUIDLow(), skill);
+                CharacterDatabase.PExecute("DELETE FROM `character_skills` WHERE `guid` = '%u' AND `skill` = '%u' ", GetGUIDLow(), skill);
                 continue;
             }
 
@@ -21060,10 +21118,7 @@ void Player::SendSpellCooldown(uint32 spellId, Milliseconds cooldown, ObjectGuid
 {
     auto packet = std::make_unique<WorldPackets::Spell::SpellCooldown>();
     packet->casterGuid = target;
-    WorldPackets::Spell::SpellCooldownEntry cooldownEntry;
-    cooldownEntry.spellId = spellId;
-    cooldownEntry.cooldown = cooldown;
-    packet->cooldownEntries.emplace_back(cooldownEntry);
+    packet->cooldownEntries.emplace_back(spellId, uint32(cooldown.count()));
     GetSession()->SendPacket(std::move(packet));
 }
 
@@ -21192,19 +21247,22 @@ Object* Player::GetObjectByTypeMask(ObjectGuid guid, TypeMask typeMask)
 
 void Player::SetRestType(RestType restType, uint32 areaTriggerId /*= 0*/)
 {
-    m_restType = restType;
-    if (m_restType == REST_TYPE_NO)
+    if (restType == REST_TYPE_NO)
         RemoveFlag(PLAYER_FLAGS, PLAYER_FLAGS_RESTING);
     else
     {
         SetFlag(PLAYER_FLAGS, PLAYER_FLAGS_RESTING);
 
         m_innTriggerId = areaTriggerId;
-        m_timeInnEnter = time(nullptr);
 
-        if (sWorld.IsFFAPvPRealm())
+        if (m_restType == REST_TYPE_NO || !GetTimeInnEnter())
+            UpdateInnTime(time(nullptr));
+
+        if (sWorld.IsFFAPvPRealm() && IsFFAPvP())
             SetFFAPvP(false);
     }
+
+    m_restType = restType;
 }
 
 void Player::SendDuelCountdown(uint32 counter) const
@@ -22115,7 +22173,7 @@ bool Player::IsInVisibleList(WorldObject const* u) const
 {
     if (u == this)
         return true;
-    std::shared_lock<std::shared_timed_mutex> lock(m_visibleGUIDs_lock);
+    std::shared_lock<nonstd::shared_mutex> lock(m_visibleGUIDs_lock);
     bool atClient = m_visibleGUIDs.find(u->GetObjectGuid()) != m_visibleGUIDs.end();
     return atClient;
 }
@@ -22373,8 +22431,8 @@ void Player::RemoveAllCooldowns(bool sendOnly /*= false*/)
 void Player::LockOutSpells(SpellSchoolMask schoolMask, uint32 duration)
 {
     TimePoint lockoutExpireTime = std::chrono::milliseconds(duration) + sWorld.GetCurrentClockTime();
-    ByteBuffer cdData;
-    uint32 spellCount = 0;
+    auto packet = std::make_unique<WorldPackets::Spell::SpellCooldown>();
+    packet->casterGuid = GetObjectGuid();
 
     // Send CD to clients
     for (auto ownerSpellItr : GetSpellMap())
@@ -22382,8 +22440,8 @@ void Player::LockOutSpells(SpellSchoolMask schoolMask, uint32 duration)
         if (ownerSpellItr.second.state == PLAYERSPELL_REMOVED)
             continue;
 
-        uint32 unSpellId = ownerSpellItr.first;
-        SpellEntry const* spellEntry = sSpellMgr.GetSpellEntry(unSpellId);
+        uint32 spellId = ownerSpellItr.first;
+        SpellEntry const* spellEntry = sSpellMgr.GetSpellEntry(spellId);
 
         // Not send cooldown for this spells
         if (spellEntry->HasAttribute(SPELL_ATTR_COOLDOWN_ON_EVENT))
@@ -22394,18 +22452,11 @@ void Player::LockOutSpells(SpellSchoolMask schoolMask, uint32 duration)
         bool spellCDFound = GetExpireTime(spellEntry, expireTime, isInfinite);
 
         if ((schoolMask & spellEntry->GetSpellSchoolMask()) && (!spellCDFound || expireTime < lockoutExpireTime))
-        {
-            cdData << uint32(unSpellId);
-            cdData << uint32(duration);                     // in m.secs
-            ++spellCount;
-        }
+            packet->cooldownEntries.emplace_back(spellId, duration);
     }
 
-    WorldPacket data(SMSG_SPELL_COOLDOWN, 8 + 1 + spellCount * 8);
-    data << GetObjectGuid();
-    //data << uint8(0x0);                                     // flags (0x1, 0x2)
-    data.append(cdData);
-    GetSession()->SendPacket(&data);
+    if (!packet->cooldownEntries.empty())
+        GetSession()->SendPacket(std::move(packet));
 
     // store lockout
     SpellCaster::LockOutSpells(schoolMask, duration);

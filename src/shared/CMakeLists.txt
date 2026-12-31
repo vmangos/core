@@ -81,6 +81,7 @@ set (shared_SRCS
     nonstd/nodiscard.hpp
     nonstd/optional.hpp
     nonstd/saturating_cast.hpp
+    nonstd/shared_mutex.hpp
     TimePeriod.h
     ByteBuffer.cpp
     Common.cpp

@@ -64,7 +64,7 @@ bool PetAI::_needToStop() const
         return true;
 
     // Stop attacking when player is mounted
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return true;
 
     Unit* pOwner = m_creature->GetCharmerOrOwnerOrSelf();
@@ -454,8 +454,8 @@ void PetAI::OwnerAttackedBy(Unit* attacker)
     if (!m_creature->IsValidAttackTarget(attacker))
         return;
 
-    // Pet desactive (monture)
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    // Pet disabled (mounted)
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return;
 
     // Passive pets don't do anything
@@ -488,8 +488,8 @@ void PetAI::OwnerAttacked(Unit* target)
     if (!m_creature->IsValidAttackTarget(target))
         return;
 
-    // Pet desactive (monture)
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    // Pet disabled (mounted)
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return;
 
     // Passive pets don't do anything
@@ -514,8 +514,8 @@ std::pair<Unit*, ePetSelectTargetReason> PetAI::SelectNextTarget() const
     // This function should only be called internally by the AI
     // Targets are not evaluated here for being valid targets, that is done in _CanAttack()
 
-    // Pet desactive (monture)
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    // Pet disabled (mounted)
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return std::make_pair(nullptr, PSTR_FAIL_NOT_ENABLED);
 
     // Passive pets don't do next target selection
@@ -714,8 +714,8 @@ bool PetAI::CanAttack(Unit* target)
         return false;
     }
 
-    // Pet desactive (monture)
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    // Pet disabled (mounted)
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return false;
 
     // Passive - passive pets can attack if told to
@@ -788,8 +788,8 @@ void PetAI::AttackedBy(Unit* attacker)
     if (!m_creature->IsValidAttackTarget(attacker))
         return;
 
-    // Pet desactive (monture)
-    if (m_creature->IsPet() && !((Pet*)m_creature)->IsEnabled())
+    // Pet disabled (mounted)
+    if (m_creature->GetCharmInfo() && !m_creature->GetCharmInfo()->IsEnabled())
         return;
 
     // Passive pets don't do anything

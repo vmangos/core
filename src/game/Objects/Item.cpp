@@ -440,6 +440,7 @@ bool Item::LoadFromDB(uint32 guidLow, ObjectGuid ownerGuid, Field* fields, uint3
         SetUInt32Value(ITEM_FIELD_DURABILITY, proto->MaxDurability);
         need_save = true;
     }
+    ApplyModFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_BROKEN, IsBroken());
 
     SetUInt32Value(ITEM_FIELD_ITEM_TEXT_ID, fields[9].GetUInt32());
 
@@ -512,7 +513,7 @@ void Item::DeleteAllFromDB(uint32 guidLow)
     CharacterDatabase.PExecute("DELETE FROM `auction` WHERE `item_guid` = '%u'", guidLow);
     CharacterDatabase.PExecute("DELETE FROM `mail_items` WHERE `item_guid` = '%u'", guidLow);
     // Petitions
-    if (Petition* petition = sGuildMgr.GetPetitionByCharterGuid(ObjectGuid(guidLow)))
+    if (Petition* petition = sGuildMgr.GetPetitionByCharterGuid(ObjectGuid(HIGHGUID_ITEM, guidLow)))
         sGuildMgr.DeletePetition(petition);
 
     CharacterDatabase.PExecute("DELETE FROM `character_gifts` WHERE `item_guid` = '%u'", guidLow);
@@ -966,7 +967,7 @@ bool Item::IsBoundByEnchant() const
         if (!enchantEntry)
             continue;
 
-        if (enchantEntry->slot & ENCHANTMENT_CAN_SOULBOUND)
+        if (enchantEntry->flags & ENCHANTMENT_CAN_SOULBOUND)
             return true;
     }
     return false;
@@ -1099,10 +1100,10 @@ void Item::SendTimeUpdate(Player const* owner) const
     if (!duration)
         return;
 
-    WorldPacket data(SMSG_ITEM_TIME_UPDATE, (8 + 4));
-    data << ObjectGuid(GetObjectGuid());
-    data << uint32(duration);
-    owner->GetSession()->SendPacket(&data);
+    auto packet = std::make_unique<WorldPackets::Item::ItemTimeUpdate>();
+    packet->itemGuid = GetObjectGuid();
+    packet->duration = duration;
+    owner->GetSession()->SendPacket(std::move(packet));
 }
 
 Item* Item::CreateItem(uint32 item, uint32 count, ObjectGuid playerGuid)
