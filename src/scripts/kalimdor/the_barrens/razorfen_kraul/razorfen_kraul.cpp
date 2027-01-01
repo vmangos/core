@@ -1,4 +1,4 @@
-/* This file is part of the ScriptDev2 Project. See AUTHORS file for Copyright information
+/*
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
@@ -14,293 +14,199 @@
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
-/* ScriptData
-SDName: Razorfen_Kraul
-SD%Complete: 100
-SDComment: Quest support: 1144, 1221
-SDCategory: Razorfen Kraul
-EndScriptData */
-
-/* ContentData
-quest_willix_the_importer
-EndContentData */
-
 #include "scriptPCH.h"
+#include "Utilities/EventMap.h"
 
-/*######
-## npc_willix_the_importer
-######*/
+// --------------------------------
+// Npc:   Snufflenose Gopher
+// Quest: Blueleaf Tubers (id:1221)
+// --------------------------------
 
-enum
+enum SnufflenoseGopher : uint32
 {
-    QUEST_WILLIX_THE_IMPORTER  = 1144,
-
-    SAY_WILLIX_READY           = 1482,
-    SAY_WILLIX_1               = 1483,
-    SAY_WILLIX_2               = 1484,
-    SAY_WILLIX_3               = 1485,
-    SAY_WILLIX_4               = 1486,
-    SAY_WILLIX_5               = 1487,
-    SAY_WILLIX_6               = 1488,
-    SAY_WILLIX_7               = 1490,
-    SAY_WILLIX_END             = 1493,
-
-    SAY_WILLIX_AGGRO_1         = 1546,
-    SAY_WILLIX_AGGRO_2         = 1544,
-    SAY_WILLIX_AGGRO_3         = 1545,
-    SAY_WILLIX_AGGRO_4         = 1547,
-
-    NPC_RAGING_AGAMAR          = 4514
-};
-
-static float const aBoarSpawn[4][3] =
-{
-    {2151.420f, 1733.18f, 52.10f},
-    {2144.463f, 1726.89f, 51.93f},
-    {1956.433f, 1597.97f, 81.75f},
-    {1958.971f, 1599.01f, 81.44f}
-};
-
-struct npc_willix_the_importerAI : public npc_escortAI
-{
-    npc_willix_the_importerAI(Creature* m_creature) : npc_escortAI(m_creature)
-    {
-        Reset();
-    }
-
-    void Reset() override {}
-
-    void JustRespawned() override
-    {
-        m_creature->SetFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
-        npc_escortAI::JustRespawned();
-    }
-
-    // Exact use of these texts remains unknown, it seems that he should only talk when he initiates the attack or he is the first who is attacked by a npc
-    void Aggro(Unit* pWho) override
-    {
-        switch (urand(0, 6))                                // Not always said
-        {
-            case 0:
-                DoScriptText(SAY_WILLIX_AGGRO_1, m_creature, pWho);
-                break;
-            case 1:
-                DoScriptText(SAY_WILLIX_AGGRO_2, m_creature, pWho);
-                break;
-            case 2:
-                DoScriptText(SAY_WILLIX_AGGRO_3, m_creature, pWho);
-                break;
-            case 3:
-                DoScriptText(SAY_WILLIX_AGGRO_4, m_creature, pWho);
-                break;
-        }
-    }
-
-    void JustSummoned(Creature* pSummoned) override
-    {
-        pSummoned->AI()->AttackStart(m_creature);
-    }
-
-    void WaypointReached(uint32 uiPointId) override
-    {
-        switch (uiPointId)
-        {
-            case 2:
-                DoScriptText(SAY_WILLIX_1, m_creature);
-                break;
-            case 6:
-                DoScriptText(SAY_WILLIX_2, m_creature);
-                break;
-            case 9:
-                DoScriptText(SAY_WILLIX_3, m_creature);
-                break;
-            case 14:
-                DoScriptText(SAY_WILLIX_4, m_creature);
-                // Summon 2 boars on the pathway
-                m_creature->SummonCreature(NPC_RAGING_AGAMAR, aBoarSpawn[0][0], aBoarSpawn[0][1], aBoarSpawn[0][2], 0, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 25000);
-                m_creature->SummonCreature(NPC_RAGING_AGAMAR, aBoarSpawn[1][0], aBoarSpawn[1][1], aBoarSpawn[1][2], 0, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 25000);
-                break;
-            case 25:
-                DoScriptText(SAY_WILLIX_5, m_creature);
-                break;
-            case 33:
-                DoScriptText(SAY_WILLIX_6, m_creature);
-                break;
-            case 44:
-                DoScriptText(SAY_WILLIX_7, m_creature);
-                // Summon 2 boars at the end
-                m_creature->SummonCreature(NPC_RAGING_AGAMAR, aBoarSpawn[2][0], aBoarSpawn[2][1], aBoarSpawn[2][2], 0, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 25000);
-                m_creature->SummonCreature(NPC_RAGING_AGAMAR, aBoarSpawn[3][0], aBoarSpawn[3][1], aBoarSpawn[3][2], 0, TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT, 25000);
-                break;
-            case 45:
-                DoScriptText(SAY_WILLIX_END, m_creature);
-                m_creature->SetFlag(UNIT_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER);
-                // Complete event
-                if (Player* pPlayer = GetPlayerForEscort())
-                    pPlayer->GroupEventHappens(QUEST_WILLIX_THE_IMPORTER, m_creature);
-                SetEscortPaused(true);
-                break;
-        }
-    }
-};
-
-CreatureAI* GetAI_npc_willix_the_importer(Creature* pCreature)
-{
-    return new npc_willix_the_importerAI(pCreature);
-}
-
-bool QuestAccept_npc_willix_the_importer(Player* pPlayer, Creature* pCreature, Quest const* pQuest)
-{
-    if (pQuest->GetQuestId() == QUEST_WILLIX_THE_IMPORTER)
-    {
-        if (npc_willix_the_importerAI* pEscortAI = dynamic_cast<npc_willix_the_importerAI*>(pCreature->AI()))
-        {
-            // After 4.0.1 set run = true
-            pEscortAI->Start(false, pPlayer->GetGUID(), pQuest);
-            DoScriptText(SAY_WILLIX_READY, pCreature, pPlayer);
-            pCreature->SetFactionTemporary(FACTION_ESCORT_N_NEUTRAL_PASSIVE, TEMPFACTION_RESTORE_RESPAWN);
-            pCreature->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_NPC);
-        }
-    }
-
-    return true;
-}
-
-/*######
-## npc_snufflenose_gopher
-######*/
-
-enum
-{
+    SPELL_CREATE_TUBER          = 6900,
     SPELL_SNUFFLENOSE_COMMAND   = 8283,
     NPC_SNUFFLENOSE_GOPHER      = 4781,
     GO_BLUELEAF_TUBER           = 20920,
 
-    SAY_GOPHER_SPAWN            = 1638,
-    SAY_GOPHER_COMMAND          = 1591,
-    SAY_GOPHER_FOUND            = 1592
+    EMOTE_GOPHER_COMMAND        = 1591,
+    EMOTE_GOPHER_SNIFF          = 1592,
+    EMOTE_GOPHER_SPAWN          = 1638,
+    EMOTE_GOPHER_STOP           = 1644
 };
 
+enum SnufflenoseGopherEvents : uint16
+{
+    EVENT_SNIFF         = 1,
+    EVENT_SEARCH        = 2,
+    EVENT_DIG           = 3,
+    EVENT_RESUME_FOLLOW = 4
+};
+
+// Every gopher digs his own tuber. The static spawns of the tuber never appear, they only mark the places to dig.
 struct npc_snufflenose_gopherAI : public FollowerAI
 {
-    npc_snufflenose_gopherAI(Creature* pCreature) :  FollowerAI(pCreature)
+    explicit npc_snufflenose_gopherAI(Creature* pCreature) : FollowerAI(pCreature)
     {
         Reset();
-        DoScriptText(SAY_GOPHER_SPAWN, m_creature);
+        DoScriptText(EMOTE_GOPHER_SPAWN, m_creature);
 
         // Follow player by default
-        if (Unit* unitOwner = m_creature->GetOwner())
-            if (Player* owner = unitOwner->ToPlayer())
-                StartFollow(owner);
+        if (Unit* pUnitOwner = m_creature->GetOwner())
+        {
+            if (Player* pOwner = pUnitOwner->ToPlayer())
+            {
+                StartFollow(pOwner, pOwner->GetFactionTemplateId());
+            }
+        }
 
         SetFollowPaused(true);
     }
 
-    bool m_bIsMovementActive;
-
-    ObjectGuid m_targetTuberGuid;
-    GuidList m_foundTubers;
-    uint32 m_followPausedTimer;
+    EventMap m_events;
+    bool m_bSearching = false;
+    ObjectGuid m_targetNodeGuid;
+    GuidList m_foundNodes;
 
     void Reset() override
     {
-        m_creature->SetFactionTemplateId(35);
-        m_bIsMovementActive  = false;
-        m_followPausedTimer = 3000;
+        m_events.Reset();
+        m_bSearching = false;
+        m_targetNodeGuid.Clear();
+        m_events.ScheduleEvent(EVENT_RESUME_FOLLOW, Seconds(3));
+    }
+
+    // The first command starts the search, another one stops it.
+    void OnCommand(Unit* pUser)
+    {
+        if (m_creature->GetVictim())
+        {
+            return;
+        }
+
+        m_events.Reset();
+
+        if (m_bSearching)
+        {
+            // Cleared first, stopping the movement can call MovementInform.
+            m_bSearching = false;
+            m_targetNodeGuid.Clear();
+            m_creature->StopMoving();
+            m_creature->GetMotionMaster()->Clear();
+            m_creature->GetMotionMaster()->MoveIdle();
+            DoScriptText(EMOTE_GOPHER_STOP, m_creature);
+            m_events.ScheduleEvent(EVENT_RESUME_FOLLOW, Seconds(2));
+            return;
+        }
+
+        m_bSearching = true;
+        SetFollowPaused(true);
+        DoScriptText(EMOTE_GOPHER_COMMAND, m_creature, pUser);
+        m_events.ScheduleEvent(EVENT_SNIFF, Seconds(3));
     }
 
     void MovementInform(uint32 uiMoveType, uint32 uiPointId) override
     {
-        if (uiMoveType != POINT_MOTION_TYPE || !uiPointId)
-            return;
-
-        if (!HasFollowState(STATE_FOLLOW_PAUSED))
-            return;
-
-        if (GameObject* pGo = m_creature->GetMap()->GetGameObject(m_targetTuberGuid))
+        if (uiMoveType == POINT_MOTION_TYPE && uiPointId && !m_targetNodeGuid.IsEmpty())
         {
-            pGo->SetRespawnTime(3 * MINUTE);
-            pGo->Refresh();
-
-            pGo->RemoveFlag(GAMEOBJECT_FLAGS, GO_FLAG_INTERACT_COND);
-            m_foundTubers.push_back(m_targetTuberGuid);
+            m_events.RescheduleEvent(EVENT_DIG, Seconds(2));
         }
-
-        // Wait for 5 seconds after uncovering tuber before following again
-        m_followPausedTimer = 5000; 
-        m_bIsMovementActive = false;
     }
 
-    // Function to search for new tuber in range
-    void DoFindNewTuber()
-    {   
-        std::list<GameObject*> lTubersInRange;
-        GetGameObjectListWithEntryInGrid(lTubersInRange, m_creature, GO_BLUELEAF_TUBER, 60.0f);
-
-        if (lTubersInRange.empty())
-            return;
-
-        lTubersInRange.sort(ObjectDistanceOrder(m_creature));
-        GameObject* pNearestTuber = nullptr;
-
-        // Always need to find new ones
-        for (const auto itr : lTubersInRange)
-        {
-            if (IsValidTuber(itr))
-            {
-                pNearestTuber = itr;
-                break;
-            }
-
-        }
-
-        if (!pNearestTuber)
-            return;
-
-        DoScriptText(SAY_GOPHER_FOUND, m_creature);
-
-        m_targetTuberGuid = pNearestTuber->GetObjectGuid();
-
-        float fX, fY, fZ;
-        pNearestTuber->GetContactPoint(m_creature, fX, fY, fZ);
-        m_creature->GetMotionMaster()->MovePoint(1, fX, fY, fZ);
-        m_bIsMovementActive = true;
-        SetFollowPaused(true);
-    }
-
-    bool IsValidTuber(GameObject* tuber)
+    // Walks to the nearest place he has not dug at yet.
+    bool MoveToNextNode()
     {
-        Unit* viewPoint = m_creature;
+        std::list<GameObject*> nodes;
+        GetGameObjectListWithEntryInGrid(nodes, m_creature, GO_BLUELEAF_TUBER, 70.0f);
+        nodes.sort(ObjectDistanceOrder(m_creature));
+
+        for (GameObject* pNode : nodes)
+        {
+            if (IsValidNode(pNode))
+            {
+                m_targetNodeGuid = pNode->GetObjectGuid();
+                m_creature->GetMotionMaster()->MovePoint(1, pNode->GetPositionX(), pNode->GetPositionY(), pNode->GetPositionZ(), MOVE_PATHFINDING | MOVE_WALK_MODE);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    bool IsValidNode(GameObject const* pNode) const
+    {
+        WorldObject const* pViewPoint = m_creature;
 
         // Do LOS checks from Player if exists
-        if (Unit* owner = m_creature->GetOwner())
-            viewPoint = owner;
+        if (Unit const* pOwner = m_creature->GetOwner())
+        {
+            pViewPoint = pOwner;
+        }
 
-        if (tuber->isSpawned() || !tuber->HasFlag(GAMEOBJECT_FLAGS, GO_FLAG_INTERACT_COND) || !tuber->IsWithinLOSInMap(viewPoint))
+        // A spawned one is a tuber that was dug up.
+        if (pNode->isSpawned() || !pNode->IsWithinLOSInMap(pViewPoint))
+        {
             return false;
+        }
 
-        // Check if tuber is in list of already found tubers
-        for (const auto& guid : m_foundTubers)
-            if (tuber->GetObjectGuid() == guid)
-                return false;
+        if (std::find(m_foundNodes.begin(), m_foundNodes.end(), pNode->GetObjectGuid()) != m_foundNodes.end())
+        {
+            return false;
+        }
 
         // Check that tuber is not more than 15 yards above or below current position
-        return fabs(viewPoint->GetPositionZ() - tuber->GetPositionZ()) <= 15;
+        return std::fabs(pViewPoint->GetPositionZ() - pNode->GetPositionZ()) < 15.0f;
+    }
+
+    void UpdateEvents()
+    {
+        while (uint32 const eventId = m_events.ExecuteEvent())
+        {
+            switch (eventId)
+            {
+                case EVENT_SNIFF:
+                {
+                    DoScriptText(EMOTE_GOPHER_SNIFF, m_creature);
+                    m_events.ScheduleEvent(EVENT_SEARCH, Seconds(2));
+                    break;
+                }
+                case EVENT_SEARCH:
+                {
+                    if (!MoveToNextNode())
+                    {
+                        m_bSearching = false;
+                        SetFollowPaused(false);
+                    }
+                    break;
+                }
+                case EVENT_DIG:
+                {
+                    m_creature->CastSpell(m_creature, SPELL_CREATE_TUBER, true);
+                    m_foundNodes.push_back(m_targetNodeGuid);
+                    m_targetNodeGuid.Clear();
+                    m_bSearching = false;
+                    m_events.ScheduleEvent(EVENT_RESUME_FOLLOW, Seconds(1));
+                    break;
+                }
+                case EVENT_RESUME_FOLLOW:
+                {
+                    SetFollowPaused(false);
+                    break;
+                }
+            }
+        }
     }
 
     void UpdateAI(uint32 const uiDiff) override
     {
-        if (m_bIsMovementActive)
-            return;
-
-        if (m_followPausedTimer < uiDiff)
-            SetFollowPaused(false);
-        else
-            m_followPausedTimer -= uiDiff;
+        if (!m_creature->GetVictim())
+        {
+            m_events.Update(uiDiff);
+            UpdateEvents();
+        }
 
         FollowerAI::UpdateAI(uiDiff);
     }
-
 };
 
 CreatureAI* GetAI_npc_snufflenose_gopher(Creature* pCreature)
@@ -312,7 +218,9 @@ bool EffectDummyCreature_npc_snufflenose_gopher(WorldObject* pCaster, uint32 uiS
 {
     Unit* pUnit = pCaster->ToUnit();
     if (!pUnit)
+    {
         return false;
+    }
 
     // always check spellid and effectindex
     if (uiSpellId == SPELL_SNUFFLENOSE_COMMAND && uiEffIndex == EFFECT_INDEX_0)
@@ -327,18 +235,9 @@ bool EffectDummyCreature_npc_snufflenose_gopher(WorldObject* pCaster, uint32 uiS
                 return false;
             }
 
-            DoScriptText(SAY_GOPHER_COMMAND, pCreatureTarget, pUnit);
-
-            if (npc_snufflenose_gopherAI* pGopherAI = dynamic_cast<npc_snufflenose_gopherAI*>(pCreatureTarget->AI()))
+            if (auto* pGopherAI = dynamic_cast<npc_snufflenose_gopherAI*>(pCreatureTarget->AI()))
             {
-                if (pGopherAI->HasFollowState(STATE_FOLLOW_PAUSED))
-                {
-                    pGopherAI->SetFollowPaused(false);
-                    pGopherAI->m_bIsMovementActive = false;
-                    pGopherAI->m_targetTuberGuid = 0;
-                }
-                else
-                    pGopherAI->DoFindNewTuber();
+                pGopherAI->OnCommand(pUnit);
             }
         }
         // always return true when we are handling this spell and effect
@@ -348,19 +247,42 @@ bool EffectDummyCreature_npc_snufflenose_gopher(WorldObject* pCaster, uint32 uiS
     return false;
 }
 
+// 8555 - Left for Dead (Agathelos the Raging)
+struct LeftForDeadScript : public SpellScript
+{
+    enum SpellLeftForDead : uint32
+    {
+        SPELL_LEFT_FOR_DEAD_FEIGN = 8359
+    };
+
+    // After the damage, which would otherwise put the target back into combat.
+    void OnAfterHit(Spell* spell) const override
+    {
+        Unit* pTarget = spell->GetUnitTarget();
+        if (pTarget && pTarget->IsAlive())
+        {
+            pTarget->CastSpell(pTarget, SPELL_LEFT_FOR_DEAD_FEIGN, true);
+        }
+    }
+};
+
+SpellScript* GetScript_LeftForDead(SpellEntry const*)
+{
+    return new LeftForDeadScript();
+}
+
 void AddSC_razorfen_kraul()
 {
     Script* pNewScript;
 
     pNewScript = new Script;
-    pNewScript->Name = "npc_willix_the_importer";
-    pNewScript->GetAI = &GetAI_npc_willix_the_importer;
-    pNewScript->pQuestAcceptNPC = &QuestAccept_npc_willix_the_importer;
-    pNewScript->RegisterSelf();
-
-    pNewScript = new Script;
     pNewScript->Name = "npc_snufflenose_gopher";
     pNewScript->GetAI = &GetAI_npc_snufflenose_gopher;
     pNewScript->pEffectDummyCreature = &EffectDummyCreature_npc_snufflenose_gopher;
+    pNewScript->RegisterSelf();
+
+    pNewScript = new Script;
+    pNewScript->Name = "spell_left_for_dead";
+    pNewScript->GetSpellScript = &GetScript_LeftForDead;
     pNewScript->RegisterSelf();
 }

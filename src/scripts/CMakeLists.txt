@@ -25,7 +25,6 @@ set (SCRIPTS_SRCS
     kalimdor/silithus/temple_of_ahnqiraj/temple_of_ahnqiraj.h
     kalimdor/tanaris/zulfarrak/zulfarrak.h
     kalimdor/the_barrens/razorfen_downs/razorfen_downs.h
-    kalimdor/the_barrens/razorfen_kraul/razorfen_kraul.h
     PrecompiledHeaders/scriptPCH.h
     world/dragons_of_nightmare/boss_dragon_of_nightmare.h
     world/npc_j_eevee.h
