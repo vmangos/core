@@ -216,8 +216,7 @@ void MovementPacketSender::SendTeleportToObservers(Unit* unit, float x, float y,
     // change position to where player is teleporting
     packet->movementInfo.ChangePosition(x, y, z, ang);
 
-    // not using SendMovementMessageToSet because we want the packet sent now
-    unit->SendObjectMessageToSet(std::move(packet), true, mover);
+    unit->SendMovementMessageToSet(std::move(packet), true, mover);
 }
 
 void MovementPacketSender::SendKnockBackToController(Unit* unit, float vcos, float vsin, float speedXY, float speedZ)
