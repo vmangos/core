@@ -312,9 +312,14 @@ static void WriteUnitMovement(Object const* object, ByteBuffer& data)
 {
     WorldObject const* wobject = object->ToWorldObject();
     MovementInfo m = wobject ? wobject->m_movementInfo : MovementInfo();
+
+    // The client takes this time as the one of its own clock and places all later moves of the unit by it.
+    // A time in the future makes it play them too late, while an old timestamp delays them by up to a second.
+    if (!m.ctime || !m.HasMovementFlag(MOVEFLAG_MASK_MOVING))
+        m.UpdateTime(WorldTimer::getMSTime());
+
     if (!m.ctime)
     {
-        m.stime = WorldTimer::getMSTime() + 1000;
         if (object->GetObjectGuid().IsTransport() || object->GetObjectGuid().IsMOTransport())
         {
             GameObject const* go = static_cast<GameObject const*>(object);

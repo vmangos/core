@@ -361,6 +361,7 @@ class Map : public GridRefManager<NGridType>
         virtual void Update(uint32);
         void UpdateSessionsMovementAndSpellsIfNeeded();
         void ProcessSessionPackets(PacketProcessing type);
+        void FlushMovementPackets();
 
         void MessageBroadcast(Player const*, WorldPacket*, bool to_self);
         void MessageBroadcast(WorldObject const*, WorldPacket*);

@@ -862,8 +862,16 @@ inline void Map::UpdateCells(uint32 map_diff)
         m_motionThreads->processWorkload().wait();
     }
     m_unitsMvtUpdate.clear();
+
+    // Before the object and visibility updates, which are not batched.
+    FlushMovementPackets();
 }
 
+void Map::FlushMovementPackets()
+{
+    for (auto const& ref : m_mapRefManager)
+        ref.getSource()->GetSession()->FlushMovementPackets();
+}
 
 void Map::ProcessSessionPackets(PacketProcessing type)
 {
@@ -884,6 +892,8 @@ void Map::ProcessSessionPackets(PacketProcessing type)
             pSession->ProcessPackets(updater);
         }
     }
+
+    FlushMovementPackets();
 
     auto elapsedTime = std::chrono::time_point_cast<std::chrono::milliseconds>(Clock::now()) - beginTime;
     if (sWorld.getConfig(CONFIG_UINT32_PERFLOG_SLOW_MAP_PACKETS) && elapsedTime.count() > sWorld.getConfig(CONFIG_UINT32_PERFLOG_SLOW_MAP_PACKETS))
@@ -934,6 +944,8 @@ void Map::UpdatePlayers()
     if (updateInactivePlayers)
         m_inactivePlayersSkippedUpdates = 0;
     m_lastPlayersUpdate = now;
+
+    FlushMovementPackets();
 }
 
 void Map::DoUpdate(uint32 maxDiff)

@@ -370,7 +370,10 @@ class WorldSession
         void SendPacket(std::unique_ptr<ServerPacket const> packet);
         /// @deprecated Use SendPacket with ServerPacket class
         void SendPacket(WorldPacket const* packet);
+        /// Will batch and compress packets under high load.
         void SendMovementPacket(WorldPacket const* packet);
+        /// Sends the movement packets SendMovementPacket has batched.
+        void FlushMovementPackets();
         void SendNotification(char const* format, ...) ATTR_PRINTF(2, 3);
         void SendNotification(int32 string_id, ...);
         void SendPetNameInvalid(uint32 error, std::string const& name);

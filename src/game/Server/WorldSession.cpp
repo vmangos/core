@@ -264,10 +264,21 @@ void WorldSession::SendCompressedMovementPackets()
         m_movementPacketCompressor.ClearBuffer();
     }
 }
+
+void WorldSession::FlushMovementPackets()
+{
+    std::lock_guard<std::mutex> guard(m_movementPacketCompressorMutex);
+    SendCompressedMovementPackets();
+}
 #else
 void WorldSession::SendMovementPacket(WorldPacket const* packet)
 {
     SendPacket(packet);
+}
+
+void WorldSession::FlushMovementPackets()
+{
+
 }
 #endif
 
@@ -500,11 +511,8 @@ bool WorldSession::Update(PacketFilter& updater)
         time_t const currTime = time(nullptr);
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
-        // send these out every world update
-        {
-            std::lock_guard<std::mutex> guard(m_movementPacketCompressorMutex);
-            SendCompressedMovementPackets();
-        }
+        // the map flushes its players, this is for what was batched after its last flush
+        FlushMovementPackets();
 
         // only enable compression when there's a lot of movement around us
         if (m_movePacketTrackingIntervalStart + 10 < currTime)
