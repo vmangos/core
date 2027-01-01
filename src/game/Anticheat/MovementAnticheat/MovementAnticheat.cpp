@@ -937,7 +937,7 @@ bool MovementAnticheat::CheckNoFallTime(MovementInfo const& movementInfo, uint16
         return true;
     }
 
-    if (!movementInfo.HasMovementFlag(MOVEFLAG_JUMPING | MOVEFLAG_FALLINGFAR))
+    if (opcode == CMSG_MOVE_FEATHER_FALL_ACK || !movementInfo.HasMovementFlag(MOVEFLAG_JUMPING | MOVEFLAG_FALLINGFAR))
     {
         m_jumpFlagCount = 0;
         m_jumpFlagTime = 0;
