@@ -28,6 +28,7 @@
 #include "Mail.h"
 #include "Language.h"
 #include "Log.h"
+#include "Util.h"
 #include "ObjectGuid.h"
 #include "ObjectMgr.h"
 #include "Item.h"
@@ -149,17 +150,18 @@ void WorldSession::HandleSendMail(WorldPackets::Mail::SendMail const& packet)
     req->money = packet.money;
     req->COD = packet.COD;
 
-    // packet read complete, now do check
-    if (req->subject.size() > 64)
+    // client interface limit
+    if (utf8length(req->subject).value_or(65) > 64 || utf8length(req->body).value_or(501) > 500)
+    {
+        SendMailResult(0, MAIL_SEND, MAIL_ERR_INTERNAL_ERROR);
         return;
-
-    if (req->body.size() > 500)
-        return;
+    }
 
     // client interface limit
     if (req->COD > 100000000)
     {
         ProcessAnticheatAction("MailCheck", "Attempt to send more than 10000g COD mail", CHEAT_ACTION_LOG | CHEAT_ACTION_REPORT_GMS);
+        SendMailResult(0, MAIL_SEND, MAIL_ERR_INTERNAL_ERROR);
         return;
     }
 
@@ -171,11 +173,17 @@ void WorldSession::HandleSendMail(WorldPackets::Mail::SendMail const& packet)
     if (!sWorld.getConfig(CONFIG_BOOL_GM_ALLOW_TRADES) && GetSecurity() > SEC_PLAYER)
     {
         if (!req->itemGuid.IsEmpty() || req->money)
+        {
+            SendMailResult(0, MAIL_SEND, MAIL_ERR_INTERNAL_ERROR);
             return;
+        }
     }
 
     if (req->receiverName.empty())
+    {
+        SendMailResult(0, MAIL_SEND, MAIL_ERR_RECIPIENT_NOT_FOUND);
         return;
+    }
 
     MasterPlayer* pl = GetMasterPlayer();
 
@@ -471,7 +479,10 @@ void WorldSession::HandleMailMarkAsRead(WorldPackets::Mail::MailMarkAsRead const
 void WorldSession::HandleMailDelete(WorldPackets::Mail::MailDelete const& packet)
 {
     if (!CheckMailBox(packet.mailboxGuid))
+    {
+        SendMailResult(packet.mailId, MAIL_DELETED, MAIL_ERR_INTERNAL_ERROR);
         return;
+    }
 
     MasterPlayer* pl = GetMasterPlayer();
     ASSERT(pl);
@@ -503,7 +514,10 @@ void WorldSession::HandleMailDelete(WorldPackets::Mail::MailDelete const& packet
 void WorldSession::HandleMailReturnToSender(WorldPackets::Mail::MailReturnToSender const& packet)
 {
     if (!CheckMailBox(packet.mailboxGuid))
+    {
+        SendMailResult(packet.mailId, MAIL_RETURNED_TO_SENDER, MAIL_ERR_INTERNAL_ERROR);
         return;
+    }
 
     MasterPlayer* pl = GetMasterPlayer();
     ASSERT(pl);
@@ -557,7 +571,10 @@ void WorldSession::HandleMailReturnToSender(WorldPackets::Mail::MailReturnToSend
 void WorldSession::HandleMailTakeItem(WorldPackets::Mail::MailTakeItem const& packet)
 {
     if (!CheckMailBox(packet.mailboxGuid))
+    {
+        SendMailResult(packet.mailId, MAIL_ITEM_TAKEN, MAIL_ERR_INTERNAL_ERROR);
         return;
+    }
 
     MasterPlayer* pl = GetMasterPlayer();
     Player* loadedPlayer = GetPlayer();
@@ -683,7 +700,10 @@ void WorldSession::HandleMailTakeItem(WorldPackets::Mail::MailTakeItem const& pa
 void WorldSession::HandleMailTakeMoney(WorldPackets::Mail::MailTakeMoney const& packet)
 {
     if (!CheckMailBox(packet.mailboxGuid))
+    {
+        SendMailResult(packet.mailId, MAIL_MONEY_TAKEN, MAIL_ERR_INTERNAL_ERROR);
         return;
+    }
 
     MasterPlayer* pl = GetMasterPlayer();
     Player* loadedPlayer = GetPlayer();
@@ -724,7 +744,10 @@ void WorldSession::HandleMailTakeMoney(WorldPackets::Mail::MailTakeMoney const& 
 void WorldSession::HandleGetMailList(WorldPackets::Mail::GetMailList const& packet)
 {
     if (!CheckMailBox(packet.mailboxGuid))
+    {
+        SendMailResult(0, MAIL_SEND, MAIL_ERR_INTERNAL_ERROR); // any result unlocks the mailbox
         return;
+    }
 
     MasterPlayer* pl = GetMasterPlayer();
     ASSERT(pl);
@@ -845,7 +868,10 @@ void WorldSession::HandleItemTextQuery(WorldPackets::Misc::ItemTextQuery const& 
 void WorldSession::HandleMailCreateTextItem(WorldPackets::Mail::MailCreateTextItem const& packet)
 {
     if (!CheckMailBox(packet.mailboxGuid))
+    {
+        SendMailResult(packet.mailId, MAIL_MADE_PERMANENT, MAIL_ERR_INTERNAL_ERROR);
         return;
+    }
 
     MasterPlayer* pl = GetMasterPlayer();
     ASSERT(pl);
@@ -865,6 +891,7 @@ void WorldSession::HandleMailCreateTextItem(WorldPackets::Mail::MailCreateTextIt
     if (!bodyItem->Create(sObjectMgr.GenerateItemLowGuid(), MAIL_BODY_ITEM_TEMPLATE, pl->GetObjectGuid()))
     {
         delete bodyItem;
+        SendMailResult(packet.mailId, MAIL_MADE_PERMANENT, MAIL_ERR_INTERNAL_ERROR);
         return;
     }
 
