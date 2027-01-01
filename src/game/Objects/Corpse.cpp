@@ -130,7 +130,11 @@ void Corpse::SaveToDB()
     if (!haveTransaction)
         CharacterDatabase.BeginTransaction();
 
-    DeleteFromDB();
+    // a player has only one corpse
+    static SqlStatementID id;
+    SqlStatement stmt = CharacterDatabase.CreateStatement(id, "DELETE FROM `corpse` WHERE `player_guid` = ?");
+    stmt.PExecute(GetOwnerGuid().GetCounter());
+
     CharacterDatabase.Execute(ss.str().c_str());
 
     if (!haveTransaction)
@@ -156,11 +160,10 @@ void Corpse::DeleteFromDB()
     // bones should not be saved to DB (would be deleted on startup anyway)
     MANGOS_ASSERT(GetType() != CORPSE_BONES);
 
-    // all corpses (not bones)
+    // don't remove by player guid, the map removes a corpse delayed, the player can already have a new one
     static SqlStatementID id;
-
-    SqlStatement stmt = CharacterDatabase.CreateStatement(id, "DELETE FROM `corpse` WHERE `player_guid` = ? AND `corpse_type` <> '0'");
-    stmt.PExecute(GetOwnerGuid().GetCounter());
+    SqlStatement stmt = CharacterDatabase.CreateStatement(id, "DELETE FROM `corpse` WHERE `guid` = ?");
+    stmt.PExecute(GetGUIDLow());
 }
 
 bool Corpse::LoadFromDB(uint32 lowguid, Field* fields)
