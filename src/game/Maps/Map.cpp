@@ -862,9 +862,6 @@ inline void Map::UpdateCells(uint32 map_diff)
         m_motionThreads->processWorkload().wait();
     }
     m_unitsMvtUpdate.clear();
-
-    // Before the object and visibility updates, which are not batched.
-    FlushMovementPackets();
 }
 
 void Map::FlushMovementPackets()
@@ -893,7 +890,8 @@ void Map::ProcessSessionPackets(PacketProcessing type)
         }
     }
 
-    FlushMovementPackets();
+    if (type == PACKET_PROCESS_MOVEMENT)
+        FlushMovementPackets();
 
     auto elapsedTime = std::chrono::time_point_cast<std::chrono::milliseconds>(Clock::now()) - beginTime;
     if (sWorld.getConfig(CONFIG_UINT32_PERFLOG_SLOW_MAP_PACKETS) && elapsedTime.count() > sWorld.getConfig(CONFIG_UINT32_PERFLOG_SLOW_MAP_PACKETS))
@@ -944,8 +942,6 @@ void Map::UpdatePlayers()
     if (updateInactivePlayers)
         m_inactivePlayersSkippedUpdates = 0;
     m_lastPlayersUpdate = now;
-
-    FlushMovementPackets();
 }
 
 void Map::DoUpdate(uint32 maxDiff)
@@ -989,6 +985,9 @@ void Map::Update(uint32 t_diff)
 
     UpdateCells(t_diff);
     uint32 activeCellsUpdateTime = WorldTimer::getMSTimeDiffToNow(updateMapTime) - playersUpdateTime - sessionsUpdateTime;
+
+    // Before the object and visibility updates, which are not batched.
+    FlushMovementPackets();
 
     // Send world objects and item update field changes
     SendObjectUpdates();
