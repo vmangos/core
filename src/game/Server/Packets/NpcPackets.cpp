@@ -81,10 +81,8 @@ void WorldPackets::Npc::GossipSelectOption::ReadFromWorldPacket(WorldPacket& rec
 {
     recv_data >> guid;
     recv_data >> gossipListId;
-    if (!recv_data.empty())
-    {
+    if (recv_data.rpos() < recv_data.size())
         recv_data >> code;
-    }
 }
 
 // --- Server Packets ---

@@ -34,7 +34,8 @@ void WorldPackets::Guild::GuildDemote::ReadFromWorldPacket(WorldPacket& recv_dat
 
 void WorldPackets::Guild::GuildLeader::ReadFromWorldPacket(WorldPacket& recv_data)
 {
-    recv_data >> playerName;
+    if (!recv_data.empty())
+        recv_data >> playerName;
 }
 
 void WorldPackets::Guild::GuildMOTD::ReadFromWorldPacket(WorldPacket& recv_data)
