@@ -1,6 +1,4 @@
 /*
- * Copyright (C) 2010 Trinity <http://www.trinitycore.org/>
- *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
@@ -8,48 +6,242 @@
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
 #include "scriptPCH.h"
-#include "razorfen_downs.h"
 
-#define    MAX_ENCOUNTER  1
+// Index of the saved instance data, never renumber.
+enum RazorfenDownsData : uint32
+{
+    TYPE_TUTEN_KASH              = 0,
+    TYPE_MORDRESH                = 1,
+    TYPE_GLUTTON                 = 2,
+    TYPE_RAGGLESNOUT             = 3,
+    TYPE_AMNENNAR                = 4,
+    RAZORFEN_DOWNS_MAX_ENCOUNTER = 5
+};
+
+enum RazorfenDowns : uint32
+{
+    NPC_TOMB_FIEND               = 7349,
+    NPC_TOMB_REAVER              = 7351,
+    NPC_RAGGLESNOUT              = 7354,
+    NPC_TUTEN_KASH               = 7355,
+    NPC_MORDRESH_FIRE_EYE        = 7357,
+    NPC_AMNENNAR_THE_COLDBRINGER = 7358,
+    NPC_GLUTTON                  = 8567,
+
+    GO_GONG                      = 148917
+};
+
+struct RazorfenDownsBoss
+{
+    uint32 entry;
+    uint32 type;
+};
+
+static RazorfenDownsBoss const RazorfenDownsBosses[] =
+{
+    { NPC_TUTEN_KASH,               TYPE_TUTEN_KASH  },
+    { NPC_MORDRESH_FIRE_EYE,        TYPE_MORDRESH    },
+    { NPC_GLUTTON,                  TYPE_GLUTTON     },
+    { NPC_RAGGLESNOUT,              TYPE_RAGGLESNOUT },
+    { NPC_AMNENNAR_THE_COLDBRINGER, TYPE_AMNENNAR    }
+};
+
+struct GongWaveSpawn
+{
+    uint32 wave;
+    uint32 entry;
+    Position pos;
+};
+
+// They come out of two corridors, a few start on the way to the gong.
+static GongWaveSpawn const GongWaveSpawns[] =
+{
+    { 0, NPC_TOMB_FIEND,  { 2487.0f, 807.8f, 43.1f, 1.7f } },
+    { 0, NPC_TOMB_FIEND,  { 2485.4f, 804.1f, 43.7f, 1.5f } },
+    { 0, NPC_TOMB_FIEND,  { 2488.4f, 801.3f, 42.7f, 1.8f } },
+    { 0, NPC_TOMB_FIEND,  { 2489.9f, 804.8f, 43.3f, 1.7f } },
+    { 0, NPC_TOMB_FIEND,  { 2543.4f, 904.7f, 46.8f, 5.4f } },
+    { 0, NPC_TOMB_FIEND,  { 2544.7f, 907.6f, 46.4f, 5.0f } },
+    { 0, NPC_TOMB_FIEND,  { 2541.5f, 911.2f, 46.3f, 5.2f } },
+    { 0, NPC_TOMB_FIEND,  { 2544.7f, 912.9f, 46.4f, 4.8f } },
+    { 0, NPC_TOMB_FIEND,  { 2522.5f, 837.3f, 48.7f, 2.1f } },
+    { 0, NPC_TOMB_FIEND,  { 2527.0f, 830.0f, 48.1f, 2.2f } },
+    { 1, NPC_TOMB_REAVER, { 2489.1f, 806.6f, 43.2f, 3.7f } },
+    { 1, NPC_TOMB_REAVER, { 2486.8f, 802.9f, 43.2f, 2.9f } },
+    { 1, NPC_TOMB_REAVER, { 2542.8f, 904.9f, 46.8f, 4.6f } },
+    { 1, NPC_TOMB_REAVER, { 2543.3f, 911.2f, 46.3f, 0.7f } },
+    { 2, NPC_TUTEN_KASH,  { 2487.6f, 807.6f, 43.1f, 1.7f } }
+};
+
+static Position const GongAssaultPoint = { 2546.945f, 858.2354f, 51.4482f, 0.0f };
 
 struct instance_razorfen_downs : public ScriptedInstance
 {
-    instance_razorfen_downs(Map* pMap) : ScriptedInstance(pMap)
+    uint32 m_auiEncounter[RAZORFEN_DOWNS_MAX_ENCOUNTER];
+    std::string m_strInstData;
+
+    ObjectGuid m_gongGuid;
+    uint32 m_gongWave;                      // number of defeated waves
+    std::vector<ObjectGuid> m_waveGuids;
+
+    explicit instance_razorfen_downs(Map* pMap) : ScriptedInstance(pMap)
     {
-        Initialize();
-    };
-
-    uint64 uiGongGUID;
-    uint64 uiCupFire1GUID;
-    uint64 uiCupFire2GUID;
-
-    uint32 m_auiEncounter[MAX_ENCOUNTER];
-
-    uint8 uiGongWaves;
-
-    std::string str_data;
-    std::string strInstData;
+        instance_razorfen_downs::Initialize();
+    }
 
     void Initialize() override
     {
-        uiGongGUID = 0;
+        std::fill(std::begin(m_auiEncounter), std::end(m_auiEncounter), 0);
+        m_gongWave = 0;
+    }
 
-        uiCupFire1GUID = 0;
+    static uint32 GetBossType(uint32 entry)
+    {
+        for (RazorfenDownsBoss const& boss : RazorfenDownsBosses)
+        {
+            if (boss.entry == entry)
+            {
+                return boss.type;
+            }
+        }
 
-        uiCupFire2GUID = 0;
+        return RAZORFEN_DOWNS_MAX_ENCOUNTER;
+    }
 
-        uiGongWaves = 0;
+    void OnObjectCreate(GameObject* pGo) override
+    {
+        if (pGo->GetEntry() == GO_GONG)
+        {
+            m_gongGuid = pGo->GetObjectGuid();
+            if (m_auiEncounter[TYPE_TUTEN_KASH] == DONE)
+            {
+                pGo->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_NO_INTERACT);
+            }
+        }
+    }
 
-        memset(&m_auiEncounter, 0, sizeof(m_auiEncounter));
+    void OnCreatureCreate(Creature* pCreature) override
+    {
+        OnCreatureRespawn(pCreature);
+    }
+
+    // A killed boss stays dead for the life of the instance, also after his respawn time or a server restart.
+    void OnCreatureRespawn(Creature* pCreature) override
+    {
+        uint32 const type = GetBossType(pCreature->GetEntry());
+        if (type < RAZORFEN_DOWNS_MAX_ENCOUNTER && m_auiEncounter[type] == DONE)
+        {
+            pCreature->AddObjectToRemoveList();
+        }
+    }
+
+    bool IsWaveAlive() const
+    {
+        for (ObjectGuid const& guid : m_waveGuids)
+        {
+            Creature* pCreature = instance->GetCreature(guid);
+            if (pCreature && pCreature->IsAlive())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The gong calls the next wave, it stays locked until the last mob of the wave is dead.
+    bool StrikeGong(GameObject* pGong)
+    {
+        if (m_auiEncounter[TYPE_TUTEN_KASH] == DONE || IsWaveAlive())
+        {
+            return false;
+        }
+
+        pGong->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_NO_INTERACT);
+
+        m_waveGuids.clear();
+        for (GongWaveSpawn const& spawn : GongWaveSpawns)
+        {
+            if (spawn.wave != m_gongWave)
+            {
+                continue;
+            }
+
+            if (Creature* pCreature = instance->SummonCreature(spawn.entry, spawn.pos.x, spawn.pos.y, spawn.pos.z, spawn.pos.o))
+            {
+                m_waveGuids.push_back(pCreature->GetObjectGuid());
+                pCreature->GetMotionMaster()->MovePoint(0, GongAssaultPoint.x, GongAssaultPoint.y, GongAssaultPoint.z, MOVE_PATHFINDING | MOVE_RUN_MODE);
+            }
+        }
+
+        return true;
+    }
+
+    void OnCreatureDeath(Creature* pCreature) override
+    {
+        // Every other creature has no type and is ignored there.
+        SetData(GetBossType(pCreature->GetEntry()), DONE);
+
+        if (std::find(m_waveGuids.begin(), m_waveGuids.end(), pCreature->GetObjectGuid()) == m_waveGuids.end() || IsWaveAlive())
+        {
+            return;
+        }
+
+        m_waveGuids.clear();
+        ++m_gongWave;
+
+        if (m_auiEncounter[TYPE_TUTEN_KASH] != DONE)
+        {
+            if (GameObject* pGong = instance->GetGameObject(m_gongGuid))
+            {
+                pGong->RemoveFlag(GAMEOBJECT_FLAGS, GO_FLAG_NO_INTERACT);
+            }
+        }
+    }
+
+    void SetData(uint32 uiType, uint32 uiData) override
+    {
+        if (uiType >= RAZORFEN_DOWNS_MAX_ENCOUNTER || m_auiEncounter[uiType] == uiData)
+        {
+            return;
+        }
+
+        m_auiEncounter[uiType] = uiData;
+
+        if (uiData == DONE)
+        {
+            OUT_SAVE_INST_DATA;
+
+            std::ostringstream saveStream;
+            for (uint32 const encounter : m_auiEncounter)
+            {
+                saveStream << encounter << " ";
+            }
+
+            m_strInstData = saveStream.str();
+
+            SaveToDB();
+            OUT_SAVE_INST_DATA_COMPLETE;
+        }
+    }
+
+    uint32 GetData(uint32 uiType) override
+    {
+        return uiType < RAZORFEN_DOWNS_MAX_ENCOUNTER ? m_auiEncounter[uiType] : 0;
+    }
+
+    char const* Save() override
+    {
+        return m_strInstData.c_str();
     }
 
     void Load(char const* chrIn) override
@@ -62,167 +254,15 @@ struct instance_razorfen_downs : public ScriptedInstance
 
         OUT_LOAD_INST_DATA(chrIn);
 
+        m_strInstData = chrIn;
+
         std::istringstream loadStream(chrIn);
-        loadStream >> m_auiEncounter[0];
-
-
-        for (uint32 & i : m_auiEncounter)
-            if (i == IN_PROGRESS)
-                i = NOT_STARTED;
+        for (uint32& encounter : m_auiEncounter)
+        {
+            loadStream >> encounter;
+        }
 
         OUT_LOAD_INST_DATA_COMPLETE;
-    }
-
-    void OnObjectCreate(GameObject* pGo) override
-    {
-        switch (pGo->GetEntry())
-        {
-            case GO_GONG:
-                uiGongGUID = pGo->GetGUID();
-                if (m_auiEncounter[0] == DONE)
-                    pGo->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_NO_INTERACT);
-                break;
-            case GO_IDOL_CUP_FIRE:
-                if (uiCupFire1GUID != 0)
-                    uiCupFire2GUID = pGo->GetGUID();
-                else
-                    uiCupFire1GUID = pGo->GetGUID();
-                break;
-            default:
-                break;
-        }
-    }
-
-    void SetData(uint32 uiType, uint32 uiData) override
-    {
-        if (uiType == DATA_GONG_WAVES)
-        {
-            uiGongWaves = uiData;
-            switch (uiGongWaves)
-            {
-                case 9:
-                case 14:
-                    if (GameObject* pGo = instance->GetGameObject(uiGongGUID))
-                        pGo->RemoveFlag(GAMEOBJECT_FLAGS, GO_FLAG_NO_INTERACT);
-                    break;
-                case 1:
-                case 10:
-                case 15:
-                {
-                    GameObject* pGo = instance->GetGameObject(uiGongGUID);
-
-                    if (!pGo)
-                        return;
-
-                    pGo->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_NO_INTERACT);
-
-                    uint32 uiCreature = 0;
-                    uint8 uiSummonTimes = 0;
-
-                    switch (uiGongWaves)
-                    {
-                        case 1:
-                            uiCreature = CREATURE_TOMB_FIEND;
-                            uiSummonTimes = 7;
-                            break;
-                        case 10:
-                            uiCreature = CREATURE_TOMB_REAVER;
-                            uiSummonTimes = 3;
-                            break;
-                        case 15:
-                            uiCreature = CREATURE_TUTEN_KASH;
-                            break;
-                        default:
-                            break;
-                    }
-
-                    if (Creature* pCreature = pGo->SummonCreature(uiCreature, 2502.635f, 844.140f, 46.896f, 0.633f))
-                    {
-                        if (uiGongWaves == 10 || uiGongWaves == 1)
-                        {
-                            float x, y, z;
-                            for (uint8 i = 0; i < uiSummonTimes; ++i)
-                            {
-                                if (i % 2 == 1)
-                                {
-                                    x = 2502.635f;
-                                    y = 844.140f;
-                                    z = 46.896f;
-                                }
-                                else
-                                {
-                                    x = 2546.33f;
-                                    y = 887.455f;
-                                    z = 47.69f;
-                                }
-                                if (Creature* pSummon = pGo->SummonCreature(uiCreature, x + float(irand(-5, 5)), y + float(irand(-5, 5)), z, 0.633f))
-                                {
-                                    pSummon->SetWalk(false);
-                                    pSummon->GetMotionMaster()->MovePoint(0, 2533.479f + float(irand(-5, 5)), 870.020f + float(irand(-5, 5)), 47.678f, MOVE_PATHFINDING);
-                                }
-                            }
-                        }
-                        pCreature->SetWalk(false);
-                        pCreature->GetMotionMaster()->MovePoint(0, 2533.479f + float(irand(-5, 5)), 870.020f + float(irand(-5, 5)), 47.678f, MOVE_PATHFINDING);
-                    }
-                    break;
-                }
-                default:
-                    break;
-            }
-        }
-
-        if (uiType == BOSS_TUTEN_KASH)
-        {
-            m_auiEncounter[0] = uiData;
-
-            if (uiData == DONE)
-                SaveToDB();
-        }
-
-        if (uiType == EXTINGUISH_FIRES)
-        {
-            if (GameObject* pGoCupFire1 = instance->GetGameObject(uiCupFire1GUID))
-                pGoCupFire1->SetLootState(GO_JUST_DEACTIVATED);
-            if (GameObject* pGoCupFire2 = instance->GetGameObject(uiCupFire2GUID))
-                pGoCupFire2->SetLootState(GO_JUST_DEACTIVATED);
-        }
-
-        if (uiData == DONE)
-        {
-            OUT_SAVE_INST_DATA;
-
-            std::ostringstream saveStream;
-            saveStream << m_auiEncounter[0];
-
-            strInstData = saveStream.str();
-
-            SaveToDB();
-            OUT_SAVE_INST_DATA_COMPLETE;
-        }
-
-    }
-
-    uint32 GetData(uint32 uiType) override
-    {
-        switch (uiType)
-        {
-            case DATA_GONG_WAVES:
-                return uiGongWaves;
-        }
-
-        return 0;
-    }
-
-    uint64 GetData64(uint32 uiType) override
-    {
-        switch (uiType)
-        {
-            case DATA_GONG:
-                return uiGongGUID;
-        }
-
-        return 0;
     }
 };
 
@@ -231,12 +271,29 @@ InstanceData* GetInstanceData_instance_razorfen_downs(Map* pMap)
     return new instance_razorfen_downs(pMap);
 }
 
+bool GOHello_go_gong(Player* /*pPlayer*/, GameObject* pGo)
+{
+    auto* pInstance = static_cast<instance_razorfen_downs*>(pGo->GetInstanceData());
+    if (!pInstance || !pInstance->StrikeGong(pGo))
+    {
+        return true;
+    }
+
+    // The core plays the animation of the gong.
+    return false;
+}
+
 void AddSC_instance_razorfen_downs()
 {
-    Script* newscript;
+    Script* pNewScript;
 
-    newscript = new Script;
-    newscript->Name = "instance_razorfen_downs";
-    newscript->GetInstanceData = &GetInstanceData_instance_razorfen_downs;
-    newscript->RegisterSelf();
+    pNewScript = new Script;
+    pNewScript->Name = "instance_razorfen_downs";
+    pNewScript->GetInstanceData = &GetInstanceData_instance_razorfen_downs;
+    pNewScript->RegisterSelf();
+
+    pNewScript = new Script;
+    pNewScript->Name = "go_gong";
+    pNewScript->pGOHello = &GOHello_go_gong;
+    pNewScript->RegisterSelf();
 }
