@@ -329,7 +329,7 @@ void ScriptedAI::EnterVanish()
 void ScriptedAI::LeaveVanish()
 {
     m_creature->SetVisibility(VISIBILITY_ON);
-    m_creature->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FIELD_FLAGS);
+    m_creature->RemoveFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_SPAWNING);
 }
 
 void ScriptedAI::Ambush(Unit* pNewVictim, uint32 embushSpellId)
