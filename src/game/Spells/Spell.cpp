@@ -5064,6 +5064,12 @@ void Spell::TakePower()
     if (m_spellInfo->powerType == POWER_HEALTH)
     {
         m_casterUnit->ModifyHealth(-(int32)m_powerCost);
+
+        if (m_casterUnit->GetHealth() < m_casterUnit->GetInvincibilityHpThreshold())
+            m_casterUnit->SetHealth(m_casterUnit->GetInvincibilityHpThreshold());
+        else if (!m_casterUnit->GetHealth() && m_casterUnit->IsAlive())
+            m_casterUnit->SetDeathState(JUST_DIED);
+
         return;
     }
 
