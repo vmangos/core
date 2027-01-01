@@ -6913,8 +6913,13 @@ SpellCastResult Spell::CheckRange(bool strict)
                 {
                     if (Player* modOwner = m_casterUnit->GetSpellModOwner())
                     {
-                        float base = ATTACK_DISTANCE;
-                        range_mod += modOwner->ApplySpellMod(m_spellInfo->Id, SPELLMOD_RANGE, base, this);
+                        float max_range = ATTACK_DISTANCE;
+
+                        // The client applies a percentage to the range with both combat reaches
+                        float const reach = m_casterUnit->GetCombatReach() + target->GetCombatReach();
+                        max_range += reach;
+                        range_mod += modOwner->ApplySpellMod(m_spellInfo->Id, SPELLMOD_RANGE, max_range, this);
+                        max_range -= reach;
                     }
                 }
 
@@ -6935,7 +6940,13 @@ SpellCastResult Spell::CheckRange(bool strict)
     if (m_casterUnit)
     {
         if (Player* modOwner = m_casterUnit->GetSpellModOwner())
+        {
+            // The client applies a percentage to the range with both combat reaches
+            float const reach = target && target != m_casterUnit ? m_casterUnit->GetCombatReach() + target->GetCombatReach() : 0.0f;
+            max_range += reach;
             modOwner->ApplySpellMod(m_spellInfo->Id, SPELLMOD_RANGE, max_range, this);
+            max_range -= reach;
+        }
     }
 
     max_range += range_mod;
