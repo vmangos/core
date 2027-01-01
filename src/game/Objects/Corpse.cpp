@@ -113,29 +113,29 @@ void Corpse::SaveToDB()
     // bones should not be saved to DB (would be deleted on startup anyway)
     MANGOS_ASSERT(GetType() != CORPSE_BONES);
 
-    std::ostringstream ss;
-    ss  << "REPLACE INTO `corpse` (`guid`, `player_guid`, `position_x`, `position_y`, `position_z`, `orientation`, `map`, `time`, `corpse_type`, `instance`) VALUES ("
-        << GetGUIDLow() << ", "
-        << GetOwnerGuid().GetCounter() << ", "
-        << GetPositionX() << ", "
-        << GetPositionY() << ", "
-        << GetPositionZ() << ", "
-        << GetOrientation() << ", "
-        << GetMapId() << ", "
-        << uint64(m_time) << ", "
-        << uint32(GetType()) << ", "
-        << int(GetInstanceId()) << ")";
-
     bool const haveTransaction = CharacterDatabase.InTransaction();
     if (!haveTransaction)
         CharacterDatabase.BeginTransaction();
 
-    // a player has only one corpse
-    static SqlStatementID id;
-    SqlStatement stmt = CharacterDatabase.CreateStatement(id, "DELETE FROM `corpse` WHERE `player_guid` = ?");
-    stmt.PExecute(GetOwnerGuid().GetCounter());
+    static SqlStatementID deleteId;
+    static SqlStatementID saveId;
 
-    CharacterDatabase.Execute(ss.str().c_str());
+    // a player has only one corpse
+    SqlStatement deleteStmt = CharacterDatabase.CreateStatement(deleteId, "DELETE FROM `corpse` WHERE `player_guid` = ?");
+    deleteStmt.PExecute(GetOwnerGuid().GetCounter());
+
+    SqlStatement saveStmt = CharacterDatabase.CreateStatement(saveId, "REPLACE INTO `corpse` (`guid`, `player_guid`, `position_x`, `position_y`, `position_z`, `orientation`, `map`, `time`, `corpse_type`, `instance`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    saveStmt.addUInt32(GetGUIDLow());
+    saveStmt.addUInt32(GetOwnerGuid().GetCounter());
+    saveStmt.addFloat(GetPositionX());
+    saveStmt.addFloat(GetPositionY());
+    saveStmt.addFloat(GetPositionZ());
+    saveStmt.addFloat(GetOrientation());
+    saveStmt.addUInt32(GetMapId());
+    saveStmt.addUInt64(uint64(m_time));
+    saveStmt.addUInt32(uint32(GetType()));
+    saveStmt.addInt32(int(GetInstanceId()));
+    saveStmt.Execute();
 
     if (!haveTransaction)
         CharacterDatabase.CommitTransaction();
