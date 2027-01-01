@@ -339,7 +339,7 @@ void WorldSession::HandleLootMethodOpcode(WorldPackets::Group::LootMethod const&
     if (packet.lootMethod > 4)
         return;
 
-    if (packet.lootThreshold < ITEM_QUALITY_NORMAL || packet.lootThreshold > ITEM_QUALITY_LEGENDARY)
+    if (packet.lootThreshold < ITEM_QUALITY_UNCOMMON || packet.lootThreshold > ITEM_QUALITY_LEGENDARY)
         return;
 
     Group* group = GetPlayer()->GetGroup();
