@@ -190,5 +190,5 @@ void AnticheatManager::RemoveWardenSession(Warden* warden)
 
 Antispam* AnticheatManager::GetAntispam() const
 {
-    return &sAntispam;
+    return sAntispam.IsEnabled() ? &sAntispam : nullptr;
 }

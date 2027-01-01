@@ -43,6 +43,8 @@
 #include "CreatureGroups.h"
 #include "HardcodedEvents.h"
 
+#include <algorithm>
+
 bool ChatHandler::HandleAnnounceCommand(char* args)
 {
     if (!*args)
@@ -139,8 +141,15 @@ bool ChatHandler::HandleSaveAllCommand(char* /*args*/)
 
 bool ChatHandler::HandleAntiSpamAdd(char* args)
 {
-    if (!*args || !sAnticheatMgr->GetAntispam())
+    if (!*args)
         return false;
+
+    Antispam* antispam = sAnticheatMgr->GetAntispam();
+    if (!antispam)
+    {
+        SendSysMessage("Antispam is disabled.");
+        return true;
+    }
 
     char* wordStr = ExtractQuotedArg(&args);
     if (!wordStr)
@@ -150,23 +159,29 @@ bool ChatHandler::HandleAntiSpamAdd(char* args)
     }
     std::string word = wordStr;
 
-    uint32 ban = 0;
-    if (!ExtractUInt32(&args, ban))
-    {
-        PSendSysMessage("[AntiSpam]: No ban value given.");
-        return false;
-    }
+    // Messages are compared in upper case
+    std::transform(word.begin(), word.end(), word.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
 
-    LoginDatabase.PExecute("INSERT INTO `antispam_blacklist` (`word`, `ban`) VALUES('%s', %u);", word.c_str(), ban);
-    PSendSysMessage("[AntiSpam]: Word %s with ban value %u added to antispam_blacklist table.", word.c_str(), ban);
+    std::string safeWord = word;
+    LoginDatabase.escape_string(safeWord);
+    LoginDatabase.DirectPExecute("REPLACE INTO `antispam_blacklist` (`word`) VALUES('%s')", safeWord.c_str());
+    antispam->LoadFromDB();
+    PSendSysMessage("[AntiSpam]: Word %s added to antispam_blacklist table.", word.c_str());
 
     return true;
 }
 
 bool ChatHandler::HandleAntiSpamRemove(char* args)
 {
-    if (!*args || !sAnticheatMgr->GetAntispam())
+    if (!*args)
         return false;
+
+    Antispam* antispam = sAnticheatMgr->GetAntispam();
+    if (!antispam)
+    {
+        SendSysMessage("Antispam is disabled.");
+        return true;
+    }
 
     char* wordStr = ExtractQuotedArg(&args);
     if (!wordStr)
@@ -176,8 +191,12 @@ bool ChatHandler::HandleAntiSpamRemove(char* args)
     }
     std::string word = wordStr;
 
-    LoginDatabase.PExecute("DELETE FROM `antispam_blacklist` WHERE `word`='%s';", word.c_str());
+    std::transform(word.begin(), word.end(), word.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
 
+    std::string safeWord = word;
+    LoginDatabase.escape_string(safeWord);
+    LoginDatabase.DirectPExecute("DELETE FROM `antispam_blacklist` WHERE `word`='%s'", safeWord.c_str());
+    antispam->LoadFromDB();
     PSendSysMessage("[AntiSpam]: Word %s has been removed from antispam_blacklist table.", word.c_str());
 
     return true;
@@ -185,8 +204,15 @@ bool ChatHandler::HandleAntiSpamRemove(char* args)
 
 bool ChatHandler::HandleAntiSpamReplace(char* args)
 {
-    if (!*args || !sAnticheatMgr->GetAntispam())
+    if (!*args)
         return false;
+
+    Antispam* antispam = sAnticheatMgr->GetAntispam();
+    if (!antispam)
+    {
+        SendSysMessage("Antispam is disabled.");
+        return true;
+    }
 
     char* fromStr = ExtractQuotedArg(&args);
     if (!fromStr)
@@ -206,7 +232,12 @@ bool ChatHandler::HandleAntiSpamReplace(char* args)
 
     std::string to = toStr;
 
-    LoginDatabase.PExecute("INSERT INTO `antispam_replacement` (`from`, `to`) VALUES('%s', '%s');", from.c_str(), to.c_str());
+    std::string safeFrom = from;
+    std::string safeTo = to;
+    LoginDatabase.escape_string(safeFrom);
+    LoginDatabase.escape_string(safeTo);
+    LoginDatabase.DirectPExecute("REPLACE INTO `antispam_replacement` (`from`, `to`) VALUES('%s', '%s')", safeFrom.c_str(), safeTo.c_str());
+    antispam->LoadFromDB();
     PSendSysMessage("[AntiSpam]: Added replace letter %s to %s added to antispam_replacement table.", from.c_str(), to.c_str());
 
     return true;
@@ -214,8 +245,15 @@ bool ChatHandler::HandleAntiSpamReplace(char* args)
 
 bool ChatHandler::HandleAntiSpamRemoveReplace(char* args)
 {
-    if (!*args || !sAnticheatMgr->GetAntispam())
+    if (!*args)
         return false;
+
+    Antispam* antispam = sAnticheatMgr->GetAntispam();
+    if (!antispam)
+    {
+        SendSysMessage("Antispam is disabled.");
+        return true;
+    }
 
     char* fromStr = ExtractQuotedArg(&args);
     if (!fromStr)
@@ -226,7 +264,10 @@ bool ChatHandler::HandleAntiSpamRemoveReplace(char* args)
 
     std::string from = fromStr;
 
-    LoginDatabase.PExecute("DELETE FROM `antispam_replacement` WHERE `from`='%s';", from.c_str());
+    std::string safeFrom = from;
+    LoginDatabase.escape_string(safeFrom);
+    LoginDatabase.DirectPExecute("DELETE FROM `antispam_replacement` WHERE `from`='%s'", safeFrom.c_str());
+    antispam->LoadFromDB();
     PSendSysMessage("[AntiSpam]: From word %s is removed from antispam_replacement table.", from.c_str());
 
     return true;

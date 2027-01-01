@@ -1067,6 +1067,8 @@ bool ChatHandler::HandleSpamerMute(char* args)
             a->Mute(player->GetSession()->GetAccountId());
             PSendSysMessage("Spamer %s was muted", cname);
         }
+        else
+            SendSysMessage("Antispam is disabled.");
     }
 
     return true;
@@ -1088,6 +1090,8 @@ bool ChatHandler::HandleSpamerUnmute(char* args)
             a->Unmute(player->GetSession()->GetAccountId());
             PSendSysMessage("Spamer %s was unmuted", cname);
         }
+        else
+            SendSysMessage("Antispam is disabled.");
     }
 
     return true;
@@ -1097,6 +1101,8 @@ bool ChatHandler::HandleSpamerList(char* args)
 {
     if (Antispam* a = sAnticheatMgr->GetAntispam())
         a->ShowMuted(GetSession());
+    else
+        SendSysMessage("Antispam is disabled.");
     return true;
 }
 

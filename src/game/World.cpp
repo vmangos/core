@@ -213,6 +213,7 @@ void World::Shutdown()
         m_asyncPacketsThread->join();
 
     sAnticheatMgr->StopWardenUpdateThread();
+    sAntispam.Stop();
 }
 
 /// Find a session by its accountId. Might return nullptr if not found.
@@ -1253,8 +1254,8 @@ void World::LoadConfigSettings(bool reload)
     setConfigMin(CONFIG_UINT32_AC_ANTISPAM_REPEAT_COUNT, "Antispam.RepeatCount", 5, 1);
     setConfigMin(CONFIG_UINT32_AC_ANTISPAM_UPDATE_TIMER, "Antispam.UpdateTimer", 60000, 1000);
     setConfigMin(CONFIG_UINT32_AC_ANTISPAM_MESSAGE_BLOCK_SIZE, "Antispam.MessageBlockSize", 5, 1);
-    setConfigMin(CONFIG_UINT32_AC_ANTISPAM_FREQUENCY_TIME, "Antispam.FrequencyTime", 3, 1);
-    setConfigMin(CONFIG_UINT32_AC_ANTISPAM_FREQUENCY_COUNT, "Antispam.FrequencyCount", 3, 1);
+    setConfigMin(CONFIG_UINT32_AC_ANTISPAM_FREQUENCY_TIME, "Antispam.FrequencyTime", 6, 1);
+    setConfigMin(CONFIG_UINT32_AC_ANTISPAM_FREQUENCY_COUNT, "Antispam.FrequencyCount", 5, 1);
 
     setConfig(CONFIG_UINT32_CREATURE_SUMMON_LIMIT, "MaxCreatureSummonLimit", DEFAULT_CREATURE_SUMMON_LIMIT);
 

@@ -21,6 +21,7 @@
 #include <chrono>
 #include <thread>
 #include <mutex>
+#include <atomic>
 
 #include "Util.h"
 #include "World.h"
@@ -114,23 +115,25 @@ public:
     Antispam();
     ~Antispam()
     {
-        if (m_worker.joinable())
-            m_worker.join();
+        Stop();
     }
+
+    bool IsEnabled() const { return m_enabled; }
+    // World thread, before the databases are stopped
+    void Stop();
 
     void LoadFromDB();
     void LoadConfig();
     void LoadMuted();
     void UpdateDetectScores();
 
-    std::string NormalizeMessage(const std::string& msg, uint32 mask = 0);
+    std::string NormalizeMessage(const std::string& msg, uint32 mask);
     bool FilterMessage(const std::string &msg);
 
     void AddMessage(const std::string& msg, uint32 type, PlayerPointer from, PlayerPointer to);
 
     void ProcessMessages(uint32 diff);
     void ApplySanction(MessageBlock& messageBlock, uint32 detectType, uint32 repeats = 0);
-    void LogSpam(MessageBlock& messageBlock, std::string const& reason);
 
     bool IsMuted(uint32 accountId, bool checkChatType = false, uint32 chatType = 0) const;
     void Mute(uint32 accountId);
@@ -154,7 +157,7 @@ public:
     }
 
 private:
-    bool m_enabled;
+    std::atomic<bool> m_enabled;
     uint8 m_restrictionLevel;
     uint16 m_originalNormalizeMask;
     uint16 m_fullyNormalizeMask;
@@ -171,6 +174,8 @@ private:
     bool m_banEnabled;
     bool m_mergeAllWhispers;
 
+    // Word lists, replaced by a reload while the worker reads them
+    mutable nonstd::shared_mutex m_dataMutex;
     StringSet m_blackList;
     StringMap m_replacement;
     ScoreMap m_scores[MSG_TYPE_MAX];

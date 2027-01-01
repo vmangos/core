@@ -88,6 +88,7 @@ private:
 
 public:
     // Antispam wrappers
+    // nullptr while the antispam is disabled
     Antispam* GetAntispam() const;
     bool CanWhisper(AccountPersistentData const& data, MasterPlayer* player) { return true; }
 

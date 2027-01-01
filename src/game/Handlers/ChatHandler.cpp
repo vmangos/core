@@ -296,17 +296,14 @@ void WorldSession::HandleChatMessageOpcode(WorldPackets::Chat::ChatMessage const
                         if (sWorld.getConfig(CONFIG_BOOL_STRICT_LATIN_IN_GENERAL_CHANNELS))
                         {
                             // remove color, punct, ctrl, space
-                            if (Antispam* a = sAnticheatMgr->GetAntispam())
+                            std::string normMsg = sAntispam.NormalizeMessage(packet.message, 0x1D);
+                            std::wstring w_normMsg;
+                            if (Utf8toWStr(normMsg, w_normMsg))
                             {
-                                std::string normMsg = a->NormalizeMessage(packet.message, 0x1D);
-                                std::wstring w_normMsg;
-                                if (Utf8toWStr(normMsg, w_normMsg))
+                                if (!isBasicLatinString(w_normMsg, true))
                                 {
-                                    if (!isBasicLatinString(w_normMsg, true))
-                                    {
-                                        ChatHandler(this).SendSysMessage("Sorry, only Latin characters are allowed in this channel.");
-                                        return;
-                                    }
+                                    ChatHandler(this).SendSysMessage("Sorry, only Latin characters are allowed in this channel.");
+                                    return;
                                 }
                             }
                         }

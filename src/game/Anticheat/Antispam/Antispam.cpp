@@ -27,6 +27,7 @@
 #include "Antispam.h"
 #include "Policies/SingletonImp.h"
 #include "Log.h"
+#include "IO/Multithreading/CreateThread.h"
 
 INSTANTIATE_SINGLETON_1(Antispam);
 
@@ -60,7 +61,8 @@ void AntispamAsyncWorker(Antispam *antispam)
     {
         auto currNow = Clock::now();
         auto diff = std::chrono::duration_cast<std::chrono::milliseconds>(currNow - prevNow).count();
-        antispam->ProcessMessages(diff);
+        if (antispam->IsEnabled())
+            antispam->ProcessMessages(diff);
         prevNow = currNow;
         std::this_thread::sleep_for(50ms);
     }
@@ -79,8 +81,12 @@ Antispam::Antispam()
 
 void Antispam::LoadFromDB()
 {
+    StringSet blackList;
+    StringMap replacement;
+    ScoreMap scores[MSG_TYPE_MAX];
+    UnicodeMap unicode;
+
     sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, "Loading table 'antispam_blacklist'");
-    m_blackList.clear();
 
     std::unique_ptr<QueryResult> result = LoginDatabase.Query("SELECT * FROM `antispam_blacklist`");
     if (result)
@@ -88,15 +94,21 @@ void Antispam::LoadFromDB()
         do
         {
             auto fields = result->Fetch();
-            m_blackList.insert(fields[0].GetCppString());
+            std::string word = fields[0].GetCppString();
+            if (word.empty())
+            {
+                sLog.Out(LOG_ANTICHEAT, LOG_LVL_ERROR, "Empty word in `antispam_blacklist`.");
+                continue;
+            }
+
+            blackList.insert(word);
         } while (result->NextRow());
     }
 
-    sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, ">> %u blacklist words loaded", m_blackList.size());
+    sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, ">> %u blacklist words loaded", blackList.size());
     sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, "");
 
     sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, "Loading table 'antispam_replacement'");
-    m_replacement.clear();
 
     result = LoginDatabase.Query("SELECT * FROM `antispam_replacement`");
     if (result)
@@ -104,17 +116,21 @@ void Antispam::LoadFromDB()
         do
         {
             auto fields = result->Fetch();
-            m_replacement[fields[0].GetCppString()] = fields[1].GetCppString();
+            std::string from = fields[0].GetCppString();
+            if (from.empty())
+            {
+                sLog.Out(LOG_ANTICHEAT, LOG_LVL_ERROR, "Empty word in `antispam_replacement`.");
+                continue;
+            }
+
+            replacement[from] = fields[1].GetCppString();
         } while (result->NextRow());
     }
 
-    sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, ">> %u replacements loaded", m_replacement.size());
+    sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, ">> %u replacements loaded", replacement.size());
     sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, "");
 
     sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, "Loading table 'antispam_scores'");
-
-    m_scores[MSG_TYPE_NORMALIZED].clear();
-    m_scores[MSG_TYPE_ORIGINAL].clear();
 
     result = LoginDatabase.Query("SELECT * FROM `antispam_scores`");
     if (result)
@@ -137,15 +153,14 @@ void Antispam::LoadFromDB()
                 continue;
             }
 
-            m_scores[type][word] = fields[1].GetInt32();
+            scores[type][word] = fields[1].GetInt32();
         } while (result->NextRow());
     }
 
-    sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, ">> %u scores loaded", m_scores[MSG_TYPE_NORMALIZED].size() + m_scores[MSG_TYPE_ORIGINAL].size());
+    sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, ">> %u scores loaded", scores[MSG_TYPE_NORMALIZED].size() + scores[MSG_TYPE_ORIGINAL].size());
     sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, "");
 
     sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, "Loading table 'antispam_unicode'");
-    m_unicode.clear();
 
     result = LoginDatabase.Query("SELECT * FROM `antispam_unicode`");
     if (result)
@@ -160,12 +175,19 @@ void Antispam::LoadFromDB()
             wss.str(std::wstring());
             wss << wchar_t(fields[1].GetUInt32());
             std::wstring value = wss.str();
-            m_unicode[key] = value;
+            unicode[key] = value;
         } while (result->NextRow());
     }
 
-    sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, ">> %u unicode symbols loaded", m_unicode.size());
+    sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, ">> %u unicode symbols loaded", unicode.size());
     sLog.Out(LOG_ANTICHEAT, LOG_LVL_BASIC, "");
+
+    std::lock_guard<nonstd::shared_mutex> lock(m_dataMutex);
+    m_blackList.swap(blackList);
+    m_replacement.swap(replacement);
+    m_unicode.swap(unicode);
+    for (uint32 i = 0; i < MSG_TYPE_MAX; ++i)
+        m_scores[i].swap(scores[i]);
 }
 
 void Antispam::LoadMuted()
@@ -191,14 +213,18 @@ void Antispam::UpdateDetectScores()
     LoginDatabase.Execute("UPDATE `antispam_detected` SET `detect_score` = `detect_score` - 1, `detect_time` = UNIX_TIMESTAMP() WHERE `detect_score` > 0 AND `detect_score` < 3 AND (UNIX_TIMESTAMP() - `detect_time`) > 7200");
     
     // Remove expired detection records.
-    LoginDatabase.Execute("DELETE FROM `antispam_detected` WHERE `detect_score` <= 0");
+    LoginDatabase.Execute("DELETE FROM `antispam_detected` WHERE `detect_score` <= 0 AND `unmute_time` <= UNIX_TIMESTAMP()");
 }
 
 void Antispam::LoadConfig()
 {
-    LoadFromDB();
-
     m_enabled = sWorld.getConfig(CONFIG_BOOL_AC_ANTISPAM_ENABLED);
+    if (!m_enabled)
+        return;
+
+    LoadFromDB();
+    LoadMuted();
+
     m_restrictionLevel = sWorld.getConfig(CONFIG_UINT32_AC_ANTISPAM_MAX_RESTRICTION_LEVEL);
     m_originalNormalizeMask = sWorld.getConfig(CONFIG_UINT32_AC_ANTISPAM_ORIGINAL_NORMALIZE_MASK);
     m_fullyNormalizeMask = sWorld.getConfig(CONFIG_UINT32_AC_ANTISPAM_FULLY_NORMALIZE_MASK);
@@ -210,14 +236,22 @@ void Antispam::LoadConfig()
     m_banEnabled = sWorld.getConfig(CONFIG_BOOL_AC_ANTISPAM_BAN_ENABLED);
     m_detectThreshold = sWorld.getConfig(CONFIG_UINT32_AC_ANTISPAM_DETECT_THRESHOLD);
     m_messageRepeatCount = sWorld.getConfig(CONFIG_UINT32_AC_ANTISPAM_REPEAT_COUNT);
-    m_updateTimer = sWorld.getConfig(CONFIG_UINT32_AC_ANTISPAM_UPDATE_TIMER);
     m_messageBlockSize = sWorld.getConfig(CONFIG_UINT32_AC_ANTISPAM_MESSAGE_BLOCK_SIZE);
     m_frequencyTime = sWorld.getConfig(CONFIG_UINT32_AC_ANTISPAM_FREQUENCY_TIME);
     m_frequencyCount = sWorld.getConfig(CONFIG_UINT32_AC_ANTISPAM_FREQUENCY_COUNT);
     m_frequencyCoeff = m_frequencyCount / m_frequencyTime;
 
     if (!m_worker.joinable())
-        m_worker = std::thread(AntispamAsyncWorker, this);
+    {
+        m_updateTimer = sWorld.getConfig(CONFIG_UINT32_AC_ANTISPAM_UPDATE_TIMER);
+        m_worker = IO::Multithreading::CreateThread("Antispam", [this]() { AntispamAsyncWorker(this); });
+    }
+}
+
+void Antispam::Stop()
+{
+    if (m_worker.joinable())
+        m_worker.join();
 }
 
 void Antispam::PushToMessageQueue(MessageBlock const& messageBlock)
@@ -368,9 +402,7 @@ void Antispam::ProcessMessages(uint32 diff)
 std::string Antispam::NormalizeMessage(const std::string& msg, uint32 mask)
 {
     auto newMsg = msg;
-
-    if (!mask)
-        mask = m_fullyNormalizeMask;
+    std::shared_lock<nonstd::shared_mutex> lock(m_dataMutex);
 
     if (mask & NF_CUT_COLOR)
     {
@@ -445,8 +477,9 @@ std::string Antispam::NormalizeMessage(const std::string& msg, uint32 mask)
 
 bool Antispam::FilterMessage(const std::string &msg)
 {
-    auto normMsg = NormalizeMessage(msg);
+    auto normMsg = NormalizeMessage(msg, m_fullyNormalizeMask);
     auto origMsg = NormalizeMessage(msg, m_originalNormalizeMask);
+    std::shared_lock<nonstd::shared_mutex> lock(m_dataMutex);
 
     bool block = false;
     uint32 score = 0;
@@ -478,44 +511,30 @@ bool Antispam::FilterMessage(const std::string &msg)
     return block;
 }
 
-void Antispam::LogSpam(MessageBlock& messageBlock, std::string const& reason)
-{
-    if (!LogsDatabase || !sWorld.getConfig(CONFIG_BOOL_LOGSDB_CHAT))
-        return;
-
-    static SqlStatementID insLogSpam;
-    SqlStatement logStmt = LogsDatabase.CreateStatement(insLogSpam,
-        "INSERT INTO `logs_spamdetect` SET `accountId`=?, `guid`=?, `message`=?, `reason`=?");
-    logStmt.addUInt32(messageBlock.fromAccount);
-    logStmt.addUInt32(messageBlock.fromGuid.GetCounter());
-    logStmt.addString(messageBlock.msg);
-    logStmt.addString(reason);
-    logStmt.Execute();
-}
-
 void Antispam::ApplySanction(MessageBlock& messageBlock, uint32 detectType, uint32 repeats)
 {
-    auto chatType = std::to_string(messageBlock.type);
-
+    std::string reason;
     switch (detectType)
     {
         case DETECT_STANDARD:
-            LogSpam(messageBlock, "DETECT_STANDARD, chatType " + chatType);
+            reason = "DETECT_STANDARD";
             break;
         case DETECT_SEPARATED:
-            LogSpam(messageBlock, "DETECT_SEPARATED, chatType " + chatType);
+            reason = "DETECT_SEPARATED";
             break;
         case DETECT_FLOOD:
-            std::string reason = "DETECT_FLOOD, " + std::to_string(repeats) + " repeats, chatType " + chatType;
-            LogSpam(messageBlock, reason);
+            reason = "DETECT_FLOOD, " + std::to_string(repeats) + " repeats";
             break;
     }
+    reason += ", chatType " + std::to_string(messageBlock.type);
 
-    Mute(messageBlock.fromAccount);
-    ChannelMgr::AnnounceBothFactionsChannel("ChatSpam", messageBlock.fromGuid, messageBlock.msg.c_str());
+    {
+        std::lock_guard<nonstd::shared_mutex> lock(m_mutedMutex);
+        m_mutedAccounts.insert(messageBlock.fromAccount);
+    }
 
     static SqlStatementID insDetect;
-    SqlStatement stmt = LoginDatabase.CreateStatement(insDetect, "INSERT INTO `antispam_detected` VALUES (?, 1, ?, ?) "
+    SqlStatement stmt = LoginDatabase.CreateStatement(insDetect, "INSERT INTO `antispam_detected` (`id`, `detect_score`, `detect_time`, `unmute_time`) VALUES (?, 1, ?, ?) "
         "ON DUPLICATE KEY UPDATE `detect_score` = `detect_score` + 1, `detect_time` = ?, `unmute_time` = ?");
     time_t currentTime = time(nullptr);
     time_t unmuteTime = currentTime + m_mutetime;
@@ -526,20 +545,26 @@ void Antispam::ApplySanction(MessageBlock& messageBlock, uint32 detectType, uint
     stmt.addUInt64(unmuteTime);
     stmt.DirectExecute();
 
+    bool ban = false;
     std::unique_ptr<QueryResult> result = LoginDatabase.PQuery("SELECT `detect_score` FROM `antispam_detected` WHERE `id` = %u", messageBlock.fromAccount);
-    if (result)
+    if (result && result->Fetch()[0].GetUInt32() >= m_detectThreshold)
     {
-        auto fields = result->Fetch();
-        if (fields[0].GetUInt8() >= m_detectThreshold)
-        {
-            LogSpam(messageBlock, "BAN SANCTION");
-            if (m_banEnabled)
-            {
-                sWorld.BanAccount(messageBlock.fromAccount, 0, "Spam detect. See details in logs", "Antispam");
-                LoginDatabase.PExecute("DELETE FROM `antispam_detected` WHERE `id` = %u", messageBlock.fromAccount);
-            }
-        }
+        reason += ", BAN SANCTION";
+        ban = m_banEnabled;
     }
+
+    // The worker must not touch channels and sessions
+    sWorld.GetMessager().AddMessage([guid = messageBlock.fromGuid, account = messageBlock.fromAccount, msg = messageBlock.msg, reason, ban](World* world)
+    {
+        sLog.Player(account, LOG_CHAT, "Spam", LOG_LVL_MINIMAL, "[%s] guid %u : %s", reason.c_str(), guid.GetCounter(), msg.c_str());
+        ChannelMgr::AnnounceBothFactionsChannel("ChatSpam", guid, msg.c_str());
+
+        if (ban)
+        {
+            world->BanAccount(account, 0, "Spam detect. See details in logs", "Antispam");
+            sAntispam.Unmute(account);
+        }
+    });
 }
 
 bool Antispam::IsMuted(uint32 accountId, bool checkChatType, uint32 chatType) const
@@ -561,15 +586,23 @@ bool Antispam::IsMuted(uint32 accountId, bool checkChatType, uint32 chatType) co
 
 void Antispam::Mute(uint32 accountId)
 {
+    uint64 const currentTime = time(nullptr);
+    uint64 const unmuteTime = currentTime + m_mutetime;
+
+    // Written at once, LoadMuted replaces the set with the table. Score 0: a manual mute is no detection.
+    LoginDatabase.DirectPExecute("INSERT INTO `antispam_detected` (`id`, `detect_score`, `detect_time`, `unmute_time`) VALUES (%u, 0, " UI64FMTD ", " UI64FMTD ") "
+        "ON DUPLICATE KEY UPDATE `unmute_time` = " UI64FMTD, accountId, currentTime, unmuteTime, unmuteTime);
+
     std::lock_guard<nonstd::shared_mutex> lock(m_mutedMutex);
     m_mutedAccounts.insert(accountId);
 }
 
 void Antispam::Unmute(uint32 accountId)
 {
+    LoginDatabase.DirectPExecute("DELETE FROM `antispam_detected` WHERE `id` = %u", accountId);
+
     std::lock_guard<nonstd::shared_mutex> lock(m_mutedMutex);
     m_mutedAccounts.erase(accountId);
-    LoginDatabase.PExecute("DELETE FROM `antispam_detected` WHERE `id` = %u", accountId);
 }
 
 void Antispam::ShowMuted(WorldSession* session)
