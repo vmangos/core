@@ -111,6 +111,7 @@ PlayerControlledAI::PlayerControlledAI(Player* pPlayer, Unit* caster) : PlayerAI
             bIsMelee = false;
             break;
     }
+
     PlayerSpellMap spells = me->GetSpellMap();
     usableSpells.clear();
     for (const auto& spell : spells)
@@ -120,9 +121,15 @@ PlayerControlledAI::PlayerControlledAI(Player* pPlayer, Unit* caster) : PlayerAI
         SpellEntry const* spellInfo = sSpellMgr.GetSpellEntry(spell.first);
         if (spellInfo->SpellFamilyName == SPELLFAMILY_GENERIC)
             continue;
-        if (spellInfo->Attributes & (SPELL_ATTR_PASSIVE | 0x80))
+        if (spellInfo->HasAttribute(SPELL_ATTR_PASSIVE))
             continue;
-        if (spellInfo->AttributesEx & SPELL_ATTR_EX_NO_AUTOCAST_AI)
+        if (spellInfo->HasAttribute(SPELL_ATTR_DO_NOT_DISPLAY))
+            continue;
+        if (spellInfo->HasAttribute(SPELL_ATTR_EX_TOGGLE_FARSIGHT))
+            continue;
+        if (spellInfo->HasAttribute(SPELL_ATTR_EX_NO_AUTOCAST_AI))
+            continue;
+        if (spellInfo->HasAttribute(SPELL_ATTR_EX2_AUTO_REPEAT))
             continue;
         if (spellInfo->HasAuraInterruptFlag(AURA_INTERRUPT_DAMAGE_CANCELS))
             continue;
@@ -130,6 +137,7 @@ PlayerControlledAI::PlayerControlledAI(Player* pPlayer, Unit* caster) : PlayerAI
             continue;
         usableSpells.push_back(spell.first);
     }
+
     // Ignore non-max rank
     for (std::vector<uint32>::iterator it = usableSpells.begin(); it != usableSpells.end();)
     {
@@ -149,10 +157,7 @@ PlayerControlledAI::PlayerControlledAI(Player* pPlayer, Unit* caster) : PlayerAI
             }
         }
         if (foundSupRank)
-        {
-            usableSpells.erase(it);
-            it = usableSpells.begin();
-        }
+            it = usableSpells.erase(it);
         else
             ++it;
     }
@@ -333,6 +338,10 @@ void PlayerControlledAI::UpdateAI(uint32 const uiDiff)
             uiGlobalCD = 200;
         else
         {
+            // Toggle auto shot for hunters.
+            if (me->HasSpell(75) && !me->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL))
+                me->CastSpell(victim, 75, true);
+
             // Since we are going to do something usableSpells [0, urand (0, usableSpells.size () - 1)], we must have at least one element.
             if (usableSpells.empty())
                 return;
