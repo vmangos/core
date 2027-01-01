@@ -337,7 +337,7 @@ bool Group::AddMember(ObjectGuid guid, char const* name, uint8 joinMethod)
 
     SendUpdate();
 
-    if (Player* player = sObjectMgr.GetPlayer(guid))
+    if (Player* player = sObjectAccessor.FindPlayerNotInWorld(guid))
     {
         if ((m_groupTeam == ALLIANCE && player->GetTeam() == HORDE) ||
             (m_groupTeam == HORDE && player->GetTeam() == ALLIANCE))
@@ -349,7 +349,8 @@ bool Group::AddMember(ObjectGuid guid, char const* name, uint8 joinMethod)
         {
             // reset the new member's instances, unless he is currently in one of them
             // including raid instances that they are not permanently bound to!
-            player->ResetInstances(INSTANCE_RESET_GROUP_JOIN);
+            if (!player->IsBeingTeleported())
+                player->ResetInstances(INSTANCE_RESET_GROUP_JOIN);
         }
         player->SetGroupUpdateFlag(GROUP_UPDATE_FULL);
         player->SetAuraUpdateMask(player->GetAuraApplicationMask());
@@ -366,8 +367,8 @@ bool Group::AddMember(ObjectGuid guid, char const* name, uint8 joinMethod)
         }
 
         // Cancel instance reset
-        Map* map = player->GetMap();
-        if (map->IsDungeon())
+        Map* map = player->IsInWorld() ? player->GetMap() : nullptr;
+        if (map && map->IsDungeon())
         {
             // Compare group and player bind
             InstanceGroupBind* groupBind = GetBoundInstance(map->GetId());
@@ -388,7 +389,7 @@ bool Group::AddMember(ObjectGuid guid, char const* name, uint8 joinMethod)
 
                 if (Player* member = itr->getSource())
                 {
-                    if (player->IsInVisibleList(member))
+                    if (player->IsInWorld() && player->IsInVisibleList(member))
                     {
                         UpdateMask updateMask;
                         updateMask.SetCount(member->GetValuesCount());
@@ -397,7 +398,7 @@ bool Group::AddMember(ObjectGuid guid, char const* name, uint8 joinMethod)
                             member->BuildValuesUpdateBlockForPlayer(groupData, updateMask, player);
                     }
 
-                    if (member->IsInVisibleList(player))
+                    if (player->IsInWorld() && member->IsInVisibleList(player))
                     {
                         UpdateMask updateMask;
                         updateMask.SetCount(member->GetValuesCount());
@@ -413,7 +414,7 @@ bool Group::AddMember(ObjectGuid guid, char const* name, uint8 joinMethod)
                 }
             }
 
-            if (groupData.HasData())
+            if (player->IsInWorld() && groupData.HasData())
                 groupData.Send(player->GetSession());
         }
 
@@ -437,7 +438,7 @@ uint32 Group::RemoveMember(ObjectGuid guid, uint8 removeMethod)
         bool leaderChanged = _removeMember(guid);
         bool leftGroup = false;
 
-        if (Player* player = sObjectMgr.GetPlayer(guid))
+        if (Player* player = sObjectAccessor.FindPlayerNotInWorld(guid))
         {
             // quest related GO state dependent from raid membership
             if (isRaidGroup())
@@ -549,7 +550,7 @@ void Group::Disband(bool hideDestroy, ObjectGuid initiator)
 
     for (const auto& itr : m_memberSlots)
     {
-        player = sObjectMgr.GetPlayer(itr.guid);
+        player = sObjectAccessor.FindPlayerNotInWorld(itr.guid);
         if (!player)
             continue;
 
@@ -1369,7 +1370,7 @@ std::unique_ptr<ServerPacket> Group::BuildUpdate(member_citerator self)
         WorldPackets::Group::GroupList::Member member;
         member.name = itr.name;
         member.guid = itr.guid;
-        member.onlineStatus = GetGroupMemberStatus(sObjectMgr.GetPlayer(itr.guid));
+        member.onlineStatus = GetGroupMemberStatus(sObjectAccessor.FindPlayerNotInWorld(itr.guid));
         member.groupAndAssistantFlag = uint8(itr.group | (itr.assistant ? 0x80 : 0));
         packet->members.push_back(std::move(member));
     }
@@ -1402,8 +1403,8 @@ void Group::SendUpdate()
 
     for (member_citerator citr = m_memberSlots.begin(); citr != m_memberSlots.end(); ++citr)
     {
-        Player* player = sObjectMgr.GetPlayer(citr->guid);
-        if (!player || player->GetGroup() != this)
+        Player* player = sObjectAccessor.FindPlayerNotInWorld(citr->guid);
+        if (!player || player->GetGroup() != this || player->GetSession()->PlayerLogout())
             continue;
 
         player->GetSession()->SendPacket(BuildUpdate(citr));
@@ -1572,7 +1573,7 @@ bool Group::_addMember(ObjectGuid guid, char const* name, bool isAssistant, uint
         }
     }
 
-    Player* player = sObjectMgr.GetPlayer(guid);
+    Player* player = sObjectAccessor.FindPlayerNotInWorld(guid);
 
     MemberSlot member;
     member.guid      = guid;
@@ -1620,7 +1621,7 @@ bool Group::_addMember(ObjectGuid guid, char const* name, bool isAssistant, uint
 
 bool Group::_removeMember(ObjectGuid guid)
 {
-    Player* player = sObjectMgr.GetPlayer(guid);
+    Player* player = sObjectAccessor.FindPlayerNotInWorld(guid);
     if (player)
     {
         //if we are removing player from battleground raid
@@ -2290,7 +2291,7 @@ void Group::UnbindInstance(uint32 mapid, bool unload)
 
 void Group::_homebindIfInstance(Player* player)
 {
-    if (player && !player->IsGameMaster())
+    if (player && player->IsInWorld() && !player->IsGameMaster())
     {
         Map* map = player->GetMap();
         if (map->IsDungeon())
