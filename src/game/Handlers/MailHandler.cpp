@@ -528,6 +528,14 @@ void WorldSession::HandleMailReturnToSender(WorldPackets::Mail::MailReturnToSend
         return;
     }
 
+    // client does not offer to return these
+    if (m->checked & (MAIL_CHECK_MASK_RETURNED | MAIL_CHECK_MASK_COD_PAYMENT))
+    {
+        ProcessAnticheatAction("MailCheck", "Attempt to return COD payment or already returned mail", CHEAT_ACTION_LOG);
+        SendMailResult(packet.mailId, MAIL_RETURNED_TO_SENDER, MAIL_ERR_INTERNAL_ERROR);
+        return;
+    }
+
     // we can return mail now
     // so firstly delete the old one
     CharacterDatabase.BeginTransaction(pl->GetGUIDLow());
