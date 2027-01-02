@@ -2412,106 +2412,6 @@ bool ChatHandler::HandleMmap(char* args)
     return true;
 }
 
-bool ChatHandler::HandleMmapConnection(char* args)
-{
-    struct OffMeshStartPoint
-    {
-        uint32 mapId;
-        float x, y, z;
-    };
-
-    static std::map<ObjectGuid, OffMeshStartPoint> startPoints;
-    Player* pPlayer = m_session->GetPlayer();
-    ObjectGuid const playerGuid = pPlayer->GetObjectGuid();
-
-    if (ExtractLiteralArg(&args, "cancel"))
-    {
-        if (startPoints.erase(playerGuid))
-            SendSysMessage("Offmesh start point discarded.");
-        else
-            SendSysMessage("No offmesh start point recorded.");
-        return true;
-    }
-
-    std::map<ObjectGuid, OffMeshStartPoint>::iterator itr = startPoints.find(playerGuid);
-    if (itr == startPoints.end())
-    {
-        // First call: record start position
-        OffMeshStartPoint start;
-        start.mapId = pPlayer->GetMapId();
-        pPlayer->GetPosition(start.x, start.y, start.z);
-        startPoints[playerGuid] = start;
-        PSendSysMessage("Start point recorded at (%.2f, %.2f, %.2f).", start.x, start.y, start.z);
-        SendSysMessage("Move to the end point and run the command again (optional argument: agent radius, default 2.5).");
-        SendSysMessage("Use '.mmap connect cancel' to discard the start point.");
-        return true;
-    }
-
-    // Second call: record end position and write connection
-    if (pPlayer->GetMapId() != itr->second.mapId)
-    {
-        SendSysMessage("Error: You changed maps! Connection cancelled. Start again.");
-        startPoints.erase(itr);
-        return true;
-    }
-
-    // parse the radius before consuming the start point, so a bad argument does not discard it
-    float radius;
-    if (!ExtractOptFloat(&args, radius, 2.5f) || radius <= 0.0f)
-    {
-        SendSysMessage("Invalid radius argument. Start point kept - run the command again.");
-        return true;
-    }
-
-    OffMeshStartPoint const start = itr->second;
-    startPoints.erase(itr);
-
-    float endX, endY, endZ;
-    pPlayer->GetPosition(endX, endY, endZ);
-
-    // Detour only stores a connection whose START point lies inside the tile, so
-    // the tile must be derived from the start position. Axes are switched: the
-    // offmesh.txt tile convention is tileX from world Y, tileY from world X.
-    int32 tileX = int32(32 - start.y / SIZE_OF_GRIDS);
-    int32 tileY = int32(32 - start.x / SIZE_OF_GRIDS);
-
-    float const dist = sqrt(pow(endX - start.x, 2) + pow(endY - start.y, 2) + pow(endZ - start.z, 2));
-    if (dist > 100.0f)
-        PSendSysMessage("Warning: connection is %.0f yd long - did you forget an earlier start point? Check the output before using it.", dist);
-
-    int32 endTileX = int32(32 - endY / SIZE_OF_GRIDS);
-    int32 endTileY = int32(32 - endX / SIZE_OF_GRIDS);
-    if (endTileX != tileX || endTileY != tileY)
-        PSendSysMessage("Note: end point lies in neighboring tile [%d,%d] - this works, the connection is stored in the start point's tile.", endTileX, endTileY);
-
-    // Format: mapID tileX,tileY (start_x start_y start_z) (end_x end_y end_z) size
-    PSendSysMessage("Offmesh connection recorded:");
-    PSendSysMessage("%u %d,%d (%.6f %.6f %.6f) (%.6f %.6f %.6f) %.2f",
-                    start.mapId, tileX, tileY,
-                    start.x, start.y, start.z,
-                    endX, endY, endZ, radius);
-    PSendSysMessage("Copy the line into offmesh.txt, then rebuild: MoveMapGenerator %u --tile %d,%d --threads 1 --silent", start.mapId, tileX, tileY);
-    sLog.Out(LOG_BASIC, LOG_LVL_BASIC, "Copy the line into offmesh.txt, then rebuild: MoveMapGenerator %u --tile %d,%d --threads 1 --silent", start.mapId, tileX, tileY);
-
-    // Write to file
-    FILE* file = fopen("offmesh_connections.txt", "a");
-    if (file)
-    {
-        fprintf(file, "%u %d,%d (%.6f %.6f %.6f) (%.6f %.6f %.6f) %.2f\n",
-                start.mapId, tileX, tileY,
-                start.x, start.y, start.z,
-                endX, endY, endZ, radius);
-        fclose(file);
-        SendSysMessage("Written to offmesh_connections.txt");
-    }
-    else
-    {
-        SendSysMessage("Warning: Could not write to offmesh_connections.txt");
-    }
-
-    return true;
-}
-
 bool ChatHandler::HandleMmapTestArea(char* args)
 {
     float radius = 40.0f;
@@ -2569,13 +2469,13 @@ bool ChatHandler::HandleMmapPathCommand(char* args)
     Player* player = m_session->GetPlayer();
     if (GenericTransport* transport = player->GetTransport())
     {
-        if (!MMAP::MMapFactory::createOrGetMMapManager()->GetGONavMesh(transport->GetDisplayId()))
-            PSendSysMessage("NavMesh not loaded for current transport.");
+        if (!MMAP::MMapFactory::createOrGetMMapManager()->GetModelGraph(transport->GetDisplayId()))
+            PSendSysMessage("Path graph not loaded for current transport.");
     }
     else
     {
-        if (!MMAP::MMapFactory::createOrGetMMapManager()->GetNavMesh(m_session->GetPlayer()->GetMapId()))
-            PSendSysMessage("NavMesh not loaded for current map.");
+        if (!MMAP::MMapFactory::createOrGetMMapManager()->GetGraph(m_session->GetPlayer()->GetMapId()))
+            PSendSysMessage("Path graph not loaded for current map.");
     }
 
     // units
@@ -2636,83 +2536,54 @@ bool ChatHandler::HandleMmapLocCommand(char* /*args*/)
 {
     SendSysMessage("mmap tileloc:");
 
-    // grid tile location
     Unit* unit = GetSelectedUnit();
-    dtQueryFilter filter = dtQueryFilter();
-    float closestPoint[3] = {0.0f, 0.0f, 0.0f}; // Y, Z, X
-    float x, y, z;
-    unit->GetPosition(x, y, z);
-    float location[VERTEX_SIZE] = {y, z, x};
+    if (!unit)
+        unit = m_session->GetPlayer();
 
-    if (GenericTransport* transport = unit->GetTransport())
+    MMAP::MMapManager* manager = MMAP::MMapFactory::createOrGetMMapManager();
+    GenericTransport* transport = unit->GetTransport();
+    Pathing::Graph const* graph = transport ? manager->GetModelGraph(transport->GetDisplayId()) : manager->GetGraph(unit->GetMapId());
+    G3D::Vector3 location(unit->GetPositionX(), unit->GetPositionY(), unit->GetPositionZ());
+
+    if (transport)
     {
-        transport->CalculatePassengerOffset(location[2], location[0], location[1]);
-        PSendSysMessage("* On transport navmesh 'go%03u.mmap' offsets [%f %f %f]", transport->GetDisplayId(), location[2], location[0], location[1]);
-        dtNavMeshQuery const* navmeshquery = MMAP::MMapFactory::createOrGetMMapManager()->GetModelNavMeshQuery(transport->GetDisplayId());
-        if (!navmeshquery)
-        {
-            SendSysMessage("No navmeshloaded");
-            return true;
-        }
-        dtPolyRef polyRef = PathInfo::FindWalkPoly(navmeshquery, location, filter, closestPoint);
-        if (!polyRef)
-        {
-            SendSysMessage("No polygon found");
-            return true;
-        }
-        PSendSysMessage("Closest point on poly %f %f %f", closestPoint[2], closestPoint[0], closestPoint[1]);
-        transport->CalculatePassengerPosition(closestPoint[2], closestPoint[0], closestPoint[1]);
-        if (Creature* wp = unit->SummonCreature(1, closestPoint[2], closestPoint[0], closestPoint[1], 0.0f, TEMPSUMMON_TIMED_DESPAWN, 50000, true))
-        {
-            transport->AddPassenger(wp);
-            wp->SetFly(true);
-            wp->StopMoving();
-        }
-        return true;
+        transport->CalculatePassengerOffset(location.x, location.y, location.z);
+        PSendSysMessage("* On transport, go%04u.pd4, offsets [%f %f %f]", transport->GetDisplayId(), location.x, location.y, location.z);
     }
-
-    int32 gx = 32 - unit->GetPositionX() / SIZE_OF_GRIDS;
-    int32 gy = 32 - unit->GetPositionY() / SIZE_OF_GRIDS;
-
-    PSendSysMessage("%03u%02i%02i.mmtile", unit->GetMapId(), gx, gy);
-    PSendSysMessage("tile [%i,%i]", gy, gx); // Recast coords are swapped.
-
-    // calculate navmesh tile location
-    dtNavMesh const* navmesh = MMAP::MMapFactory::createOrGetMMapManager()->GetNavMesh(unit->GetMapId());
-    dtNavMeshQuery const* navmeshquery = MMAP::MMapFactory::createOrGetMMapManager()->GetNavMeshQuery(unit->GetMapId());
-    if (!navmesh || !navmeshquery)
-    {
-        PSendSysMessage("NavMesh not loaded for current map.");
-        return true;
-    }
-
-    float const* min = navmesh->getParams()->orig;
-    int32 tilex = int32((y - min[0]) / SIZE_OF_GRIDS);
-    int32 tiley = int32((x - min[2]) / SIZE_OF_GRIDS);
-
-    PSendSysMessage("Calc   [%02i,%02i]", tilex, tiley);
-
-    // navmesh poly -> navmesh tile location
-    dtPolyRef polyRef = PathInfo::FindWalkPoly(navmeshquery, location, filter, closestPoint);
-
-    if (polyRef == INVALID_POLYREF)
-        PSendSysMessage("Dt     [??,??] (invalid poly, probably no tile loaded)");
     else
     {
-        dtMeshTile const* tile;
-        dtPoly const* poly;
-        navmesh->getTileAndPolyByRef(polyRef, &tile, &poly);
-        if (tile)
-            PSendSysMessage("Dt     [%02i,%02i]", tile->header->x, tile->header->y);
+        int x, y;
+        Pathing::Graph::GetTileAt(location.x, location.y, x, y);
+        PSendSysMessage("%03u_%02i_%02i.pm4 (%s)", unit->GetMapId(), x, y, graph && graph->HasTile(x, y) ? "loaded" : "not loaded");
+    }
+
+    if (!graph)
+    {
+        SendSysMessage("No path graph loaded.");
+        return true;
+    }
+
+    G3D::Vector3 closestPoint;
+    Pathing::NodeRef const node = PathInfo::FindWalkNode(*graph, location, Pathing::Filter(), closestPoint);
+    if (!node)
+    {
+        SendSysMessage("Nothing to walk on found.");
+        return true;
+    }
+
+    PSendSysMessage("On %s, flags 0x%x", graph->Describe(node).c_str(), graph->GetFlags(node));
+    PSendSysMessage("Closest point %f %f %f", closestPoint.x, closestPoint.y, closestPoint.z);
+    if (transport)
+        transport->CalculatePassengerPosition(closestPoint.x, closestPoint.y, closestPoint.z);
+    if (Creature* wp = unit->SummonCreature(1, closestPoint.x, closestPoint.y, closestPoint.z, 0.0f, TEMPSUMMON_TIMED_DESPAWN, transport ? 50000 : 5000, true))
+    {
+        if (transport)
+            transport->AddPassenger(wp);
+        wp->SetFly(true);
+        if (transport)
+            wp->StopMoving();
         else
-            PSendSysMessage("Dt     [??,??] (no tile loaded)");
-        if (poly)
-            PSendSysMessage("Poly flags x%x area 0x%x", poly->flags, poly->getArea());
-        if (Creature* wp = unit->SummonCreature(1, closestPoint[2], closestPoint[0], closestPoint[1], 0.0f, TEMPSUMMON_TIMED_DESPAWN, 5000, true))
-        {
-            wp->SetFly(true);
             wp->SendHeartBeat();
-        }
     }
 
     return true;
@@ -2720,26 +2591,18 @@ bool ChatHandler::HandleMmapLocCommand(char* /*args*/)
 
 bool ChatHandler::HandleMmapLoadedTilesCommand(char* /*args*/)
 {
-    uint32 mapid = m_session->GetPlayer()->GetMapId();
-
-    dtNavMesh const* navmesh = MMAP::MMapFactory::createOrGetMMapManager()->GetNavMesh(mapid);
-    dtNavMeshQuery const* navmeshquery = MMAP::MMapFactory::createOrGetMMapManager()->GetNavMeshQuery(mapid);
-    if (!navmesh || !navmeshquery)
+    Pathing::Graph const* graph = MMAP::MMapFactory::createOrGetMMapManager()->GetGraph(m_session->GetPlayer()->GetMapId());
+    if (!graph)
     {
-        PSendSysMessage("NavMesh not loaded for current map.");
+        PSendSysMessage("Path graph not loaded for current map.");
         return true;
     }
 
     PSendSysMessage("mmap loadedtiles:");
-
-    for (int32 i = 0; i < navmesh->getMaxTiles(); ++i)
-    {
-        dtMeshTile const* tile = navmesh->getTile(i);
-        if (!tile || !tile->header)
-            continue;
-
-        PSendSysMessage("[%02i,%02i]", tile->header->x, tile->header->y);
-    }
+    for (int y = 0; y < Pathing::Graph::TILES; ++y)
+        for (int x = 0; x < Pathing::Graph::TILES; ++x)
+            if (graph->HasTile(x, y))
+                PSendSysMessage("[%02i,%02i]", x, y);
 
     return true;
 }
@@ -2749,50 +2612,23 @@ bool ChatHandler::HandleMmapStatsCommand(char* /*args*/)
     PSendSysMessage("mmap stats:");
     PSendSysMessage("  global mmap pathfinding is %sabled", sWorld.getConfig(CONFIG_BOOL_MMAP_ENABLED) ? "en" : "dis");
 
-    MMAP::MMapManager *manager = MMAP::MMapFactory::createOrGetMMapManager();
+    MMAP::MMapManager* manager = MMAP::MMapFactory::createOrGetMMapManager();
     PSendSysMessage(" %u maps loaded with %u tiles overall", manager->getLoadedMapsCount(), manager->getLoadedTilesCount());
 
-    dtNavMesh const* navmesh = manager->GetNavMesh(m_session->GetPlayer()->GetMapId());
-    if (GenericTransport* transport = m_session->GetPlayer()->GetTransport())
+    GenericTransport* transport = m_session->GetPlayer()->GetTransport();
+    Pathing::Graph const* graph = transport ? manager->GetModelGraph(transport->GetDisplayId()) : manager->GetGraph(m_session->GetPlayer()->GetMapId());
+    if (!graph)
     {
-        dtNavMeshQuery const* navmeshquery = MMAP::MMapFactory::createOrGetMMapManager()->GetModelNavMeshQuery(transport->GetDisplayId());
-        navmesh = navmeshquery ? navmeshquery->getAttachedNavMesh() : nullptr;
-    }
-
-    if (!navmesh)
-    {
-        PSendSysMessage("NavMesh not loaded for current map.");
+        PSendSysMessage("Path graph not loaded for current map.");
         return true;
     }
 
-    uint32 tileCount = 0;
-    uint32 nodeCount = 0;
-    uint32 polyCount = 0;
-    uint32 vertCount = 0;
-    uint32 triCount = 0;
-    uint32 triVertCount = 0;
-    uint32 dataSize = 0;
-    for (int32 i = 0; i < navmesh->getMaxTiles(); ++i)
-    {
-        dtMeshTile const* tile = navmesh->getTile(i);
-        if (!tile || !tile->header)
-            continue;
-
-        tileCount ++;
-        nodeCount += tile->header->bvNodeCount;
-        polyCount += tile->header->polyCount;
-        vertCount += tile->header->vertCount;
-        triCount += tile->header->detailTriCount;
-        triVertCount += tile->header->detailVertCount;
-        dataSize += tile->dataSize;
-    }
-
-    PSendSysMessage("Navmesh stats on current map:");
-    PSendSysMessage(" %u tiles loaded", tileCount);
-    PSendSysMessage(" %u BVTree nodes", nodeCount);
-    PSendSysMessage(" %u polygons (%u vertices)", polyCount, vertCount);
-    PSendSysMessage(" %u triangles (%u vertices)", triCount, triVertCount);
-    PSendSysMessage(" %.2f MB of data (not including pointers)", ((float)dataSize / sizeof(unsigned char)) / 1048576);
+    Pathing::GraphStats const stats = graph->GetStats();
+    PSendSysMessage("Path graph stats on current %s:", transport ? "transport" : "map");
+    PSendSysMessage(" %u tiles loaded", stats.tiles);
+    PSendSysMessage(" %u surfaces with %u links", stats.surfaces, stats.links);
+    PSendSysMessage(" %u ground cells with %u contacts to surfaces", stats.cells, stats.contacts);
+    PSendSysMessage(" %.2f MB of data", stats.memory / 1048576.0f);
 
     return true;
 }
@@ -2808,10 +2644,10 @@ bool ChatHandler::HandleMmapLoad(char* args)
 {
     Player* pl = m_session->GetPlayer();
     int gx, gy;
-    gx = 32 - pl->GetPositionX() / SIZE_OF_GRIDS;
-    gy = 32 - pl->GetPositionY() / SIZE_OF_GRIDS;
+    Pathing::Graph::GetTileAt(pl->GetPositionX(), pl->GetPositionY(), gx, gy);
     PSendSysMessage("* Load tile [%u:%u]", gx, gy);
-    MMAP::MMapFactory::createOrGetMMapManager()->loadMap(pl->GetMapId(), gx, gy);
+    if (!const_cast<TerrainInfo*>(pl->GetTerrain())->LoadPathing(gx, gy))
+        SendSysMessage("Not loaded: there is no such file, or it is loaded already.");
     return true;
 }
 

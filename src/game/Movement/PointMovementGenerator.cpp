@@ -282,9 +282,7 @@ void ChargeMovementGenerator<T>::ComputePath(T& attacker, Unit& victim)
 
     victim.GetPosition(victimPos.x, victimPos.y, victimPos.z);
 
-    // Base path is to current victim position
     m_forceDestination = attacker.HasUnitMovementFlag(MOVEFLAG_FALLINGFAR) && attacker.GetPositionZ() > victim.GetPositionZ();
-    path.calculate(victimPos.x, victimPos.y, victimPos.z, m_forceDestination);
 
     Player* victimPlayer = sWorld.getConfig(CONFIG_BOOL_ENABLE_MOVEMENT_EXTRAPOLATION_CHARGE) ?
         victim.ToPlayer() : nullptr;
@@ -306,15 +304,19 @@ void ChargeMovementGenerator<T>::ComputePath(T& attacker, Unit& victim)
         if (m_extrapolateDelay > 1500)
             m_extrapolateDelay = 1500;
 
-        if (victimPlayer->ExtrapolateMovement(victimPlayer->m_movementInfo, m_extrapolateDelay, victimPos.x, victimPos.y, victimPos.z, o))
+        Vector3 futurePos;
+        if (victimPlayer->ExtrapolateMovement(victimPlayer->m_movementInfo, m_extrapolateDelay, futurePos.x, futurePos.y, futurePos.z, o))
         {
-            victim.UpdateAllowedPositionZ(victimPos.x, victimPos.y, victimPos.z);
-            path.calculate(victimPos.x, victimPos.y, victimPos.z, m_forceDestination);
+            victim.UpdateAllowedPositionZ(futurePos.x, futurePos.y, futurePos.z);
+            path.calculate(futurePos.x, futurePos.y, futurePos.z, m_forceDestination);
             path.UpdateForMelee(&victim, m_meleeReach);
         }
+        else
+            path.calculate(victimPos.x, victimPos.y, victimPos.z, m_forceDestination);
     } 
     else
     {
+        path.calculate(victimPos.x, victimPos.y, victimPos.z, m_forceDestination);
         // TODO: PvE victim position prediction. Is it blizzlike to have position prediction?
         path.UpdateForMelee(&victim, m_meleeReach); // Relocate last path point to hitbox rather than exact position of victim
     }

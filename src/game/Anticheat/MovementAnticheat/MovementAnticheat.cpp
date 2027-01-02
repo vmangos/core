@@ -544,19 +544,6 @@ void MovementAnticheat::OnFailedToAckChange()
     AddCheats(1 << CHEAT_TYPE_PENDING_ACK_DELAY);
 }
 
-UnitMoveType MovementAnticheat::GetMoveTypeForMovementInfo(MovementInfo const& movementInfo) const
-{
-    UnitMoveType type = MOVE_RUN;
-    if (movementInfo.HasMovementFlag(MOVEFLAG_SWIMMING))
-        type = movementInfo.HasMovementFlag(MOVEFLAG_BACKWARD) ? MOVE_SWIM_BACK : MOVE_SWIM;
-    else if (movementInfo.HasMovementFlag(MOVEFLAG_WALK_MODE))
-        type = MOVE_WALK;
-    else if (movementInfo.HasMovementFlag(MOVEFLAG_MASK_MOVING))
-        type = movementInfo.HasMovementFlag(MOVEFLAG_BACKWARD) ? MOVE_RUN_BACK : MOVE_RUN;
-
-    return type;
-}
-
 bool ShouldRejectMovement(uint32 cheatFlags)
 {
     if ((cheatFlags & (1 << CHEAT_TYPE_OVERSPEED_JUMP)) &&
@@ -653,7 +640,7 @@ uint32 MovementAnticheat::HandlePositionTests(Player* pPlayer, MovementInfo& mov
         APPEND_CHEAT(CHEAT_TYPE_JUMP_SPEED_CHANGE);
 #endif
 
-    if (opcode == MSG_MOVE_JUMP && movementInfo.jump.xyspeed > (me->GetSpeed(GetMoveTypeForMovementInfo(GetLastMovementInfo())) + 0.0001f))
+    if (opcode == MSG_MOVE_JUMP && movementInfo.jump.xyspeed > (me->GetSpeed(GetMoveTypeForFlags(GetLastMovementInfo().moveFlags)) + 0.0001f))
         APPEND_CHEAT(CHEAT_TYPE_OVERSPEED_JUMP);
 
     if (CheckMultiJump(opcode))
@@ -721,7 +708,7 @@ uint32 MovementAnticheat::HandlePositionTests(Player* pPlayer, MovementInfo& mov
         if (HAS_CHEAT(CHEAT_TYPE_OVERSPEED_JUMP) &&
             sWorld.getConfig(CONFIG_BOOL_AC_MOVEMENT_CHEAT_OVERSPEED_JUMP_REJECT))
         {
-            UnitMoveType moveType = GetMoveTypeForMovementInfo(GetLastMovementInfo());
+            UnitMoveType moveType = GetMoveTypeForFlags(GetLastMovementInfo().moveFlags);
             float speedRate = me->GetSpeed(moveType) / baseMoveSpeed[moveType];
             MovementPacketSender::SendSpeedChangeToAll(me, moveType, speedRate);
         }
@@ -1561,7 +1548,7 @@ bool MovementAnticheat::IsTeleportAllowed3D(MovementInfo const& movementInfo) co
         return true;
 
     float const distance = GetDistance3D(me->GetPosition(), movementInfo.pos);
-    float const maxDistance = sWorld.getConfig(CONFIG_FLOAT_AC_MOVEMENT_CHEAT_TELEPORT_DISTANCE) * std::max(1.0f, me->GetSpeedRate(GetMoveTypeForMovementInfo(movementInfo)) * 0.2f);
+    float const maxDistance = sWorld.getConfig(CONFIG_FLOAT_AC_MOVEMENT_CHEAT_TELEPORT_DISTANCE) * std::max(1.0f, me->GetSpeedRate(GetMoveTypeForFlags(movementInfo.moveFlags)) * 0.2f);
 
     if (distance > maxDistance)
     {

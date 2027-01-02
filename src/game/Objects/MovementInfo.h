@@ -22,6 +22,7 @@
 #include "ObjectGuid.h"
 #include "SharedDefines.h"
 #include "Timer.h"
+#include "Motion.h"
 
 // [-ZERO] Need check and update
 // used in most movement packets (sent and received)
@@ -145,6 +146,19 @@ static char const* MoveFlagToString(uint32 flag)
             return "Time Valid";
     }
     return "UNKNOWN";
+}
+
+inline Motion::Steering GetSteering(uint32 moveFlags)
+{
+    auto has = [moveFlags](uint32 flag) { return (moveFlags & flag) ? 1 : 0; };
+
+    Motion::Steering steering;
+    steering.ahead = has(MOVEFLAG_FORWARD) - has(MOVEFLAG_BACKWARD);
+    steering.left = has(MOVEFLAG_STRAFE_LEFT) - has(MOVEFLAG_STRAFE_RIGHT);
+    steering.turn = has(MOVEFLAG_TURN_LEFT) - has(MOVEFLAG_TURN_RIGHT);
+    steering.isSwimming = has(MOVEFLAG_SWIMMING);
+    steering.isWalking = has(MOVEFLAG_WALK_MODE);
+    return steering;
 }
 
 // used in SMSG_MONSTER_MOVE

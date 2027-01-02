@@ -124,7 +124,6 @@ class MovementAnticheat
 
         MovementInfo& GetLastMovementInfo();
         MovementInfo const& GetLastMovementInfo() const;
-        UnitMoveType GetMoveTypeForMovementInfo(MovementInfo const& movementInfo) const;
 
         bool m_knockBack = false;
         uint32 m_lastSplineId = 0;

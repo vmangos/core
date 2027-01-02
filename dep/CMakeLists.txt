@@ -17,7 +17,6 @@
 
 add_subdirectory(g3dlite)
 add_subdirectory(src)
-add_subdirectory(recastnavigation)
 add_subdirectory(gsoap)
 if (BUILD_EXTRACTORS)
   add_subdirectory(libmpq)

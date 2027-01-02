@@ -142,6 +142,7 @@ set (game_SRCS
     Maps/MapReference.cpp
     Maps/MoveMap.cpp
     Maps/PathFinder.cpp
+    Maps/PathGraph.cpp
     Maps/ScriptCommands.cpp
     Maps/ZoneScript.cpp
     Maps/ZoneScriptMgr.cpp
@@ -153,6 +154,7 @@ set (game_SRCS
     Movement/FollowerReference.cpp
     Movement/HomeMovementGenerator.cpp
     Movement/IdleMovementGenerator.cpp
+    Movement/Motion.cpp
     Movement/MotionMaster.cpp
     Movement/MovementGenerator.cpp
     Movement/MovementPacketSender.cpp
@@ -385,6 +387,7 @@ set (game_SRCS
     Maps/MoveMapSharedDefines.h
     Maps/Path.h
     Maps/PathFinder.h
+    Maps/PathGraph.h
     Maps/ScriptCommands.h
     Maps/ZoneScript.h
     Maps/ZoneScriptMgr.h
@@ -397,6 +400,7 @@ set (game_SRCS
     Movement/FollowerRefManager.h
     Movement/HomeMovementGenerator.h
     Movement/IdleMovementGenerator.h
+    Movement/Motion.h
     Movement/MotionMaster.h
     Movement/MovementGenerator.h
     Movement/MovementGeneratorImpl.h
@@ -577,8 +581,6 @@ include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR}/vmap
   ${CMAKE_SOURCE_DIR}/src/scripts
   ${CMAKE_SOURCE_DIR}/src/scripts/PrecompiledHeaders
-  ${CMAKE_SOURCE_DIR}/dep/recastnavigation/Detour
-  ${CMAKE_SOURCE_DIR}/dep/recastnavigation
   ${CMAKE_SOURCE_DIR}/dep/include
   ${CMAKE_SOURCE_DIR}/src/framework
   ${CMAKE_SOURCE_DIR}/src/shared
@@ -637,7 +639,6 @@ SET_TARGET_PROPERTIES (game PROPERTIES FOLDER "Game Libs")
 
 target_link_libraries(game
   shared
-  Detour
   g3dlite
 )
 

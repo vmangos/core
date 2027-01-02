@@ -87,7 +87,7 @@ int   CONF_extract = EXTRACT_MAP | EXTRACT_DBC | EXTRACT_CAMERA;
 // Skip all interactive prompts (for scripted runs)
 bool  CONF_silent = false;
 // This option allow limit minimum height to some value (Allow save some memory)
-// see contrib/mmap/src/TerrainBuilder.h, INVALID_MAP_LIQ_HEIGHT
+// INVALID_MAP_LIQ_HEIGHT
 bool  CONF_allow_height_limit = true;
 float CONF_use_minHeight = -500.0f;
 

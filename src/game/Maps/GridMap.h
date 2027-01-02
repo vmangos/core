@@ -96,6 +96,7 @@ class GridMap
         // Get height functions and pointers
         typedef float(GridMap::*pGetHeightPtr)(float x, float y) const;
         pGetHeightPtr m_gridGetHeight = &GridMap::getHeightFromFlat;
+        uint8 GetLiquidType(int idx, float x, float y, uint32& entry) const;
         float getHeightFromFloat(float x, float y) const;
         float getHeightFromUint16(float x, float y) const;
         float getHeightFromUint8(float x, float y) const;
@@ -114,9 +115,14 @@ class GridMap
 
         uint16 getArea(float x, float y) const;
         inline float getHeight(float x, float y) const { return (this->*m_gridGetHeight)(x, y); }
+        // No part of the square of heights that a place is in is steeper, as a tangent. Endless for a hole.
+        float getSteepest(float x, float y) const;
         float getLiquidLevel(float x, float y) const;
         uint8 getTerrainType(float x, float y) const;
         GridMapLiquidStatus getLiquidStatus(float x, float y, float z, uint8 ReqLiquidType, GridMapLiquidData* data = 0);
+        // Whether a chunk of the grid has a liquid of these types
+        bool HasLiquid(uint8 types, int gridX, int gridY) const;
+        bool HasLiquidAt(uint8 types, float x, float y) const;
 };
 
 template<typename Countable>
@@ -171,6 +177,8 @@ class TerrainInfo : public Referencable<AtomicLong>
 
 
         void LoadAll();
+        // Loads the path graph's tile of a loaded grid
+        bool LoadPathing(uint32 const x, uint32 const y);
         // this method should be used only by TerrainManager
         // to cleanup unreferenced GridMap objects - they are too heavy
         // to destroy them dynamically, especially on highly populated servers

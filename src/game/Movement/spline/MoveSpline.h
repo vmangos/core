@@ -73,7 +73,7 @@ namespace Movement
         public:
 
             const MySpline::ControlArray& getPath() const { return spline.getPoints();}
-            void computeFallElevation(float& el) const;
+            float GetFallHeight(int32 time) const;
 
             uint32 GetTransportGuid() const { return transportGuid; }
             int32 next_timestamp() const { return spline.length(point_Idx + 1);}

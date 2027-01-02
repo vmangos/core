@@ -26,11 +26,16 @@
 #include "GridMap.h"
 #include "VMapFactory.h"
 #include "MoveMap.h"
+#include "MoveMapSharedDefines.h"
 #include "Utilities/Random.h"
 #include "World.h"
 #include "Policies/SingletonImp.h"
 #include "Util.h"
 #include "SQLStorages.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 char const* MAP_MAGIC         = "MAPS";
 char const* MAP_VERSION_MAGIC = "z1.4";
@@ -504,6 +509,38 @@ float GridMap::getHeightFromUint16(float x, float y) const
     return (float)((a * x) + (b * y) + c) * m_gridIntHeightMultiplier + m_gridHeight;
 }
 
+float GridMap::getSteepest(float x, float y) const
+{
+    if (m_gridGetHeight == &GridMap::getHeightFromFlat)
+        return 0.0f;
+    if (!m_V8 || !m_V9)
+        return std::numeric_limits<float>::infinity();
+
+    int const row = int(MAP_RESOLUTION * (32 - x / SIZE_OF_GRIDS)) & (MAP_RESOLUTION - 1);
+    int const column = int(MAP_RESOLUTION * (32 - y / SIZE_OF_GRIDS)) & (MAP_RESOLUTION - 1);
+    if (isHole(row, column))
+        return std::numeric_limits<float>::infinity();
+
+    auto steepest = [&](auto const* corners, auto const* middles)
+    {
+        // The corners as getHeightFromFloat has them, and twice the middle
+        float const h1 = corners[row * 129 + column], h2 = corners[(row + 1) * 129 + column];
+        float const h3 = corners[row * 129 + column + 1], h4 = corners[(row + 1) * 129 + column + 1];
+        float const h5 = 2.0f * middles[row * 128 + column];
+        // Of the four triangles
+        float const slopes[4][2] = { { h2 - h1, h5 - h1 - h2 }, { h5 - h1 - h3, h3 - h1 }, { h2 + h4 - h5, h4 - h2 }, { h4 - h3, h3 + h4 - h5 } };
+        float most = 0.0f;
+        for (auto const& slope : slopes)
+            most = std::max(most, slope[0] * slope[0] + slope[1] * slope[1]);
+        return std::sqrt(most) * (MAP_RESOLUTION / SIZE_OF_GRIDS);
+    };
+    if (m_gridGetHeight == &GridMap::getHeightFromUint8)
+        return steepest(m_uint8_V9, m_uint8_V8) * m_gridIntHeightMultiplier;
+    if (m_gridGetHeight == &GridMap::getHeightFromUint16)
+        return steepest(m_uint16_V9, m_uint16_V8) * m_gridIntHeightMultiplier;
+    return steepest(m_V9, m_V8);
+}
+
 float GridMap::getLiquidLevel(float x, float y) const
 {
     if (!m_liquid_map)
@@ -536,24 +573,10 @@ uint8 GridMap::getTerrainType(float x, float y) const
     return m_liquidFlags[lx * 16 + ly];
 }
 
-// Get water state on map
-GridMapLiquidStatus GridMap::getLiquidStatus(float x, float y, float z, uint8 ReqLiquidType, GridMapLiquidData* data)
+uint8 GridMap::GetLiquidType(int idx, float x, float y, uint32& entry) const
 {
-    // Check water type (if no water return)
-    if (!m_liquidFlags && !m_liquidGlobalFlags)
-        return LIQUID_MAP_NO_WATER;
-
-    // Get cell
-    float cx = MAP_RESOLUTION * (32 - x / SIZE_OF_GRIDS);
-    float cy = MAP_RESOLUTION * (32 - y / SIZE_OF_GRIDS);
-
-    int x_int = (int)cx & (MAP_RESOLUTION - 1);
-    int y_int = (int)cy & (MAP_RESOLUTION - 1);
-
-    // Check water type in cell
-    int idx = (x_int >> 3) * 16 + (y_int >> 3);
     uint8 type = m_liquidFlags ? m_liquidFlags[idx] : m_liquidGlobalFlags;
-    uint32 entry = m_liquidEntry ? m_liquidEntry[idx] : m_liquidGlobalEntry;
+    entry = m_liquidEntry ? m_liquidEntry[idx] : m_liquidGlobalEntry;
     if (LiquidTypeEntry const* liquidEntry = sTerrainMgr.GetLiquidType(entry))
     {
         entry = liquidEntry->Id;
@@ -581,6 +604,48 @@ GridMapLiquidStatus GridMap::getLiquidStatus(float x, float y, float z, uint8 Re
 
         type |= (1 << liqTypeIdx) | (type & MAP_LIQUID_TYPE_DEEP_WATER);
     }
+    return type;
+}
+
+bool GridMap::HasLiquid(uint8 types, int gridX, int gridY) const
+{
+    if (!m_liquidFlags && !m_liquidGlobalFlags)
+        return false;
+    for (int i = 0; i < 16; ++i)
+        for (int j = 0; j < 16; ++j)
+            if (HasLiquidAt(types, (32 - gridY - (i + 0.5f) / 16) * SIZE_OF_GRIDS, (32 - gridX - (j + 0.5f) / 16) * SIZE_OF_GRIDS))
+                return true;
+    return false;
+}
+
+bool GridMap::HasLiquidAt(uint8 types, float x, float y) const
+{
+    if (!m_liquidFlags && !m_liquidGlobalFlags)
+        return false;
+    // The type is the same all over a chunk.
+    int const row = int(16 * (32 - x / SIZE_OF_GRIDS)) & 15, column = int(16 * (32 - y / SIZE_OF_GRIDS)) & 15;
+    uint32 entry;
+    return (GetLiquidType(row * 16 + column, x, y, entry) & types) != 0;
+}
+
+// Get water state on map
+GridMapLiquidStatus GridMap::getLiquidStatus(float x, float y, float z, uint8 ReqLiquidType, GridMapLiquidData* data)
+{
+    // Check water type (if no water return)
+    if (!m_liquidFlags && !m_liquidGlobalFlags)
+        return LIQUID_MAP_NO_WATER;
+
+    // Get cell
+    float cx = MAP_RESOLUTION * (32 - x / SIZE_OF_GRIDS);
+    float cy = MAP_RESOLUTION * (32 - y / SIZE_OF_GRIDS);
+
+    int x_int = (int)cx & (MAP_RESOLUTION - 1);
+    int y_int = (int)cy & (MAP_RESOLUTION - 1);
+
+    // Check water type in cell
+    int idx = (x_int >> 3) * 16 + (y_int >> 3);
+    uint32 entry;
+    uint8 const type = GetLiquidType(idx, x, y, entry);
 
     if (type == 0)
         return LIQUID_MAP_NO_WATER;
@@ -715,12 +780,13 @@ void TerrainInfo::LoadAll()
 
 TerrainInfo::~TerrainInfo()
 {
+    MMAP::MMapFactory::createOrGetMMapManager()->unloadMap(m_mapId);
+
     for (int k = 0; k < MAX_NUMBER_OF_GRIDS; ++k)
         for (const auto& itr : m_GridMaps)
             delete itr[k];
 
     VMAP::VMapFactory::createOrGetVMapManager()->unloadMap(m_mapId);
-    MMAP::MMapFactory::createOrGetMMapManager()->unloadMap(m_mapId);
 }
 
 GridMap* TerrainInfo::Load(uint32 const x, uint32 const y)
@@ -773,15 +839,15 @@ void TerrainInfo::CleanUpGrids(uint32 const diff)
             if (pMap && iRef == 0)
             {
                 m_GridMaps[x][y] = nullptr;
+                // unload the path graph's tile, before the grid that it has its heights from
+                MMAP::MMapFactory::createOrGetMMapManager()->unloadMap(m_mapId, x, y);
+
                 // delete grid data if reference count == 0
                 pMap->unloadData();
                 delete pMap;
 
                 // unload VMAPS...
                 VMAP::VMapFactory::createOrGetVMapManager()->unloadMap(m_mapId, x, y);
-
-                // unload mmap...
-                MMAP::MMapFactory::createOrGetMMapManager()->unloadMap(m_mapId, x, y);
             }
         }
     }
@@ -840,7 +906,9 @@ float TerrainInfo::GetHeightStatic(float x, float y, float z, bool useVmaps/*=tr
             vmapHeight = vmgr->getHeight(GetMapId(), x, y, z2, maxSearchDist);
 
             // if not found in expected range, look for infinity range (case of far above floor, but below terrain-height)
-            if (vmapHeight <= INVALID_HEIGHT)
+            // Not from above the terrain: the search went down to it, and a floor under it is not taken below.
+            bool const isAboveTerrain = mapHeight > INVALID_HEIGHT && mapHeight <= z2 && mapHeight <= z + 1.0f;
+            if (vmapHeight <= INVALID_HEIGHT && !isAboveTerrain)
                 vmapHeight = vmgr->getHeight(GetMapId(), x, y, z2, 10000.0f);
 
             // look upwards
@@ -979,7 +1047,9 @@ GridMapLiquidStatus TerrainInfo::getLiquidStatus(float x, float y, float z, uint
     VMAP::IVMapManager* vmgr = VMAP::VMapFactory::createOrGetVMapManager();
     uint32 liquid_type = 0;
     float liquid_level = INVALID_HEIGHT_VALUE;
-    float ground_level = GetHeightStatic(x, y, z, true, DEFAULT_WATER_SEARCH);
+    // The floor of the building that the place is in. Without one it takes a search, which is only made for water.
+    float const unknown = -std::numeric_limits<float>::max();
+    float ground_level = unknown;
 
     if (vmgr->GetLiquidLevel(GetMapId(), x, y, z, ReqLiquidType, liquid_level, ground_level, liquid_type))
     {
@@ -1039,6 +1109,8 @@ GridMapLiquidStatus TerrainInfo::getLiquidStatus(float x, float y, float z, uint
         GridMapLiquidData map_data{};
         GridMapLiquidStatus map_result = gmap->getLiquidStatus(x, y, z, ReqLiquidType, &map_data);
         // Not override LIQUID_MAP_ABOVE_WATER with LIQUID_MAP_NO_WATER:
+        if (map_result != LIQUID_MAP_NO_WATER && ground_level == unknown)
+            ground_level = GetHeightStatic(x, y, z, true, DEFAULT_WATER_SEARCH);
         if (map_result != LIQUID_MAP_NO_WATER && (map_data.level > ground_level))
         {
             if (data)
@@ -1145,6 +1217,52 @@ GridMap* TerrainInfo::GetGrid(float const x, float const y)
     return pMap;
 }
 
+// What a tile of the path graph asks its grid
+class GridTerrain : public Pathing::TerrainSource
+{
+    public:
+        GridTerrain(TerrainInfo const& terrain, GridMap& grid, int x, int y) : m_owner(terrain), m_grid(grid), m_x(x), m_y(y) {}
+
+        float GetHeight(float x, float y) const override { return m_grid.getHeight(x, y); }
+        float GetSteepest(float x, float y) const override { return m_grid.getSteepest(x, y); }
+
+        uint32 GetLiquid(Vector3 const& position, bool inObject) const override
+        {
+            // This is asked while the grid loads: no other one may be loaded for it.
+            int x, y;
+            Pathing::Graph::GetTileAt(position.x, position.y, x, y);
+            if (x != m_x || y != m_y)
+                return 0;
+
+            GridMapLiquidData data;
+            GridMapLiquidStatus const status = inObject ? m_owner.getLiquidStatus(position.x, position.y, position.z, MAP_ALL_LIQUIDS, &data) :
+                m_grid.getLiquidStatus(position.x, position.y, position.z, MAP_ALL_LIQUIDS, &data);
+            if (status == LIQUID_MAP_NO_WATER || status == LIQUID_MAP_ABOVE_WATER)
+                return 0;
+            if (data.type_flags & MAP_LIQUID_TYPE_MAGMA)
+                return NAV_MAGMA;
+            if (data.type_flags & MAP_LIQUID_TYPE_SLIME)
+                return NAV_SLIME;
+            return NAV_WATER;
+        }
+
+        bool HasBurning() const override { return m_grid.HasLiquid(MAP_LIQUID_TYPE_MAGMA | MAP_LIQUID_TYPE_SLIME, m_x, m_y); }
+        bool HasBurningAt(float x, float y) const override { return m_grid.HasLiquidAt(MAP_LIQUID_TYPE_MAGMA | MAP_LIQUID_TYPE_SLIME, x, y); }
+
+    private:
+        TerrainInfo const& m_owner;
+        GridMap& m_grid;
+        int m_x, m_y;
+};
+
+bool TerrainInfo::LoadPathing(uint32 const x, uint32 const y)
+{
+    if (x >= MAX_NUMBER_OF_GRIDS || y >= MAX_NUMBER_OF_GRIDS || !m_GridMaps[x][y])
+        return false;
+    return MMAP::MMapFactory::createOrGetMMapManager()->loadMap(m_mapId, x, y,
+        std::unique_ptr<Pathing::TerrainSource>(new GridTerrain(*this, *m_GridMaps[x][y], x, y)));
+}
+
 GridMap* TerrainInfo::LoadMapAndVMap(uint32 const x, uint32 const y)
 {
     // double checked lock pattern
@@ -1187,8 +1305,7 @@ GridMap* TerrainInfo::LoadMapAndVMap(uint32 const x, uint32 const y)
                     break;
             }
 
-            // load navmesh
-            MMAP::MMapFactory::createOrGetMMapManager()->loadMap(m_mapId, x, y);
+            LoadPathing(x, y);
         }
     }
 
