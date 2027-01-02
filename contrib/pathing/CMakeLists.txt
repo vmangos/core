@@ -24,4 +24,4 @@ set_target_properties(PathingPrepare PROPERTIES FOLDER Extractors CXX_STANDARD 1
 add_subdirectory(builder)
 
 install(TARGETS PathingPrepare DESTINATION ${BIN_DIR}/Extractors)
-install(PROGRAMS generate_pathing.py DESTINATION ${BIN_DIR}/Extractors)
+install(PROGRAMS generate_pathing.py generate_pathing.sh DESTINATION ${BIN_DIR}/Extractors)

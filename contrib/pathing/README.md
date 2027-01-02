@@ -17,12 +17,13 @@ client. Otherwise floors and ground do not meet where the terrain differs.
 
 * `PathingPrepare` and `PathingBuilder`, built with the extractors (`-DBUILD_EXTRACTORS=ON`). The first unpacks the client's
   archives and converts its models to the format that the second reads. Nothing has to be downloaded, and no wine is needed.
-* Python 3.4 or later.
+* Python 3.4 or later for `generate_pathing.py`, or bash for `generate_pathing.sh`. Both do the same, with the same options.
 * 5 GB for temporary files, 1 GB for the result.
 
 ## Use
 
     generate_pathing.py --client <client>/Data --output <DataDir>/pathing
+    generate_pathing.sh --client <client>/Data --output <DataDir>/pathing
 
 All maps together take less than a minute on a fast computer, plus the unpacking. `--maps 0 1` makes only those, `--work <directory>` keeps the unpacked client for the next
 run, `--threads` limits the threads (all are used otherwise), `--help` lists the rest. Maps with a failed tile or a model that was left out are named at the end.
@@ -57,7 +58,7 @@ It is under the GPL, version 2 or later.
 
 ## Windows XP
 
-The two programs use no Windows function that XP lacks, and the script runs with Python 3.4, the last one for XP. The
+The two programs use no Windows function that XP lacks, and `generate_pathing.py` runs with Python 3.4, the last one for XP. The
 compiler's own runtime has to support XP as well: with Visual Studio that is the toolset `v141_xp`, with MinGW one that
 links `msvcrt.dll` and whose thread library supports XP. Some versions of winpthreads call `GetTickCount64`, which XP lacks:
 if `objdump -p PathingBuilder.exe` lists it, the program does not start there. The processor needs SSE2. A 32 bit PathingBuilder makes one map at a time, to get by with its memory;

@@ -25,6 +25,7 @@ and gives the results the names that mangosd looks for:
 
 Both programs are built with the other extractors (-DBUILD_EXTRACTORS=ON).
 Keep to what Python 3.4 has: it is the last one for Windows XP.
+generate_pathing.sh does the same without Python. Whoever changes one has to change the other.
 """
 import argparse
 import os
