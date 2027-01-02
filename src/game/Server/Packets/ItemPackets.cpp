@@ -137,6 +137,15 @@ void WorldPackets::Item::BuybackItem::ReadFromWorldPacket(WorldPacket& recv_data
 #endif
 }
 
+void WorldPackets::Item::DropItem::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> srcBag;
+    recv_data >> srcSlot;
+    recv_data >> x;
+    recv_data >> y;
+    recv_data >> z;
+}
+
 size_t WorldPackets::Item::BuyBankSlotResult::EstimateFinalSize() const
 {
     return sizeof(result);

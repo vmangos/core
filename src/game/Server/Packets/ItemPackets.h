@@ -214,6 +214,20 @@ namespace WorldPackets { namespace Item
         explicit BuybackItem() : ClientPacket(CMSG_BUYBACK_ITEM) {}
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };
+
+    class DropItem final : public ClientPacket
+    {
+    public:
+        uint8 srcBag = 0;
+        uint8 srcSlot = 0;
+        float x = 0.0f; // position of the player
+        float y = 0.0f;
+        float z = 0.0f;
+
+        explicit DropItem() : ClientPacket(CMSG_DROP_ITEM) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+
     // --- Server Packets ---
 
     class BuyBankSlotResult final : public ServerPacket

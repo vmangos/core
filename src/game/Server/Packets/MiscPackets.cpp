@@ -1,6 +1,7 @@
 #include "MiscPackets.h"
 #include "SharedDefines.h"
 #include "SpellEntry.h"
+#include <algorithm>
 
 void WorldPackets::Misc::WorldTeleport::ReadFromWorldPacket(WorldPacket& recv_data)
 {
@@ -1478,3 +1479,103 @@ void WorldPackets::Misc::LotteryQueryResult::AppendBodyTo(ByteBuffer& buffer) co
     }
 }
 #endif
+
+size_t WorldPackets::Misc::DBLookupResult::EstimateFinalSize() const
+{
+    return sizeof(uint32) + /*results count*/
+           results.size() * (sizeof(Result::id) + 3 * TEXT_SIZE);
+}
+
+void WorldPackets::Misc::DBLookupResult::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << uint32(results.size());
+    for (auto const& result : results)
+    {
+        buffer << result.id;
+        for (auto const& text : result.texts)
+        {
+            std::array<uint8, TEXT_SIZE> fixedText {};
+            std::copy_n(text.begin(), std::min(text.size(), fixedText.size() - 1), fixedText.begin());
+            buffer.append(fixedText);
+        }
+    }
+}
+
+size_t WorldPackets::Misc::QueryObjectPositionResponse::EstimateFinalSize() const
+{
+    return sizeof(x) +
+           sizeof(y) +
+           sizeof(z) +
+           sizeof(orientation);
+}
+
+void WorldPackets::Misc::QueryObjectPositionResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << x;
+    buffer << y;
+    buffer << z;
+    buffer << orientation;
+}
+
+size_t WorldPackets::Misc::QueryObjectRotationResponse::EstimateFinalSize() const
+{
+    return sizeof(facing) +
+           sizeof(anchor);
+}
+
+void WorldPackets::Misc::QueryObjectRotationResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << facing;
+    buffer << anchor;
+}
+
+size_t WorldPackets::Misc::ZoneMapResponse::EstimateFinalSize() const
+{
+    return runs.size() * (sizeof(Run::zoneId) + sizeof(Run::count));
+}
+
+void WorldPackets::Misc::ZoneMapResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    for (auto const& run : runs)
+    {
+        buffer << run.zoneId;
+        buffer << run.count;
+    }
+}
+
+size_t WorldPackets::Misc::DebugAIState::EstimateFinalSize() const
+{
+    size_t size = sizeof(guid) +
+                  sizeof(uint32); /*messages count*/
+    for (auto const& message : messages)
+        size += message.size() + sizeof(char); /*null terminator*/
+    return size;
+}
+
+void WorldPackets::Misc::DebugAIState::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << guid;
+    buffer << uint32(messages.size());
+    for (auto const& message : messages)
+        buffer << message;
+}
+
+size_t WorldPackets::Misc::ScriptMessage::EstimateFinalSize() const
+{
+    return message.size() + sizeof(char) /*null terminator*/;
+}
+
+void WorldPackets::Misc::ScriptMessage::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << message;
+}
+
+size_t WorldPackets::Misc::StandStateChangeFailure::EstimateFinalSize() const
+{
+    return sizeof(standState);
+}
+
+void WorldPackets::Misc::StandStateChangeFailure::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << standState;
+}

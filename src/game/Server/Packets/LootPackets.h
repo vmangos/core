@@ -81,6 +81,17 @@ namespace WorldPackets { namespace Loot
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };
 
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
+    class SplitMoney final : public ClientPacket
+    {
+    public:
+        uint32 amount = 0;
+
+        explicit SplitMoney() : ClientPacket(MSG_SPLIT_MONEY) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+#endif
+
     // --- Server Packets ---
 
     class LootClearMoney final : public ServerPacket
@@ -224,6 +235,20 @@ namespace WorldPackets { namespace Loot
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
+
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
+    class SplitMoneyNotify final : public ServerPacket
+    {
+    public:
+        ObjectGuid playerGuid; // player who split the money
+        uint32 amount = 0;
+        uint32 amountPerPlayer = 0;
+
+        explicit SplitMoneyNotify() : ServerPacket(MSG_SPLIT_MONEY) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
 
 }} // namespace WorldPackets::Loot
 

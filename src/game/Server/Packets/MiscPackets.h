@@ -1407,6 +1407,95 @@ namespace WorldPackets { namespace Misc
     };
 #endif
 
+    class DBLookupResult final : public ServerPacket
+    {
+    public:
+        static constexpr size_t TEXT_SIZE = 64;
+
+        struct Result
+        {
+            uint32 id = 0;
+            std::array<std::string, 3> texts; // sent with a fixed size of 64 bytes each, including null terminator
+        };
+
+        std::vector<Result> results;
+
+        explicit DBLookupResult() : ServerPacket(SMSG_DBLOOKUP) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class QueryObjectPositionResponse final : public ServerPacket
+    {
+    public:
+        float x = 0.0f;
+        float y = 0.0f;
+        float z = 0.0f;
+        float orientation = 0.0f;
+
+        explicit QueryObjectPositionResponse() : ServerPacket(SMSG_QUERY_OBJECT_POSITION) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class QueryObjectRotationResponse final : public ServerPacket
+    {
+    public:
+        float facing = 0.0f; // in radians
+        float anchor = 0.0f; // in radians
+
+        explicit QueryObjectRotationResponse() : ServerPacket(SMSG_QUERY_OBJECT_ROTATION) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class ZoneMapResponse final : public ServerPacket
+    {
+    public:
+        struct Run
+        {
+            uint8 zoneId = 0;
+            uint32 count = 0; // number of consecutive cells with this zone id
+        };
+
+        std::vector<Run> runs; // run-length encoded map of 256 * 256 cells, which the counts must add up to. No runs count is sent
+
+        explicit ZoneMapResponse() : ServerPacket(SMSG_ZONE_MAP) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class DebugAIState final : public ServerPacket
+    {
+    public:
+        ObjectGuid guid;
+        std::vector<std::string> messages; // client reads at most 128 bytes each, including null terminator
+
+        explicit DebugAIState() : ServerPacket(SMSG_DEBUG_AISTATE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class ScriptMessage final : public ServerPacket
+    {
+    public:
+        std::string message; // client reads at most 1024 bytes, including null terminator
+
+        explicit ScriptMessage() : ServerPacket(SMSG_SCRIPT_MESSAGE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class StandStateChangeFailure final : public ServerPacket
+    {
+    public:
+        uint32 standState = 0; // not read by clients after 1.10.2, they use the stand state of the player instead
+
+        explicit StandStateChangeFailure() : ServerPacket(SMSG_STANDSTATE_CHANGE_FAILURE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
 }} // namespace WorldPackets::Misc
 
 #endif // MANGOS_PACKETS_MISC_H
