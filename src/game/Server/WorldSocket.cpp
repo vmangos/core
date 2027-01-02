@@ -441,7 +441,7 @@ WorldSocket::HandlerResult WorldSocket::_HandleAuthSession(WorldPacket& recvPack
 
     m_Session = new WorldSession(accountId, this->shared_from_this(), security, mutetime, locale);
 
-    m_Crypt.SetKey(K.AsByteArray());
+    m_Crypt.SetKey(K.AsByteArray(40));
     m_Crypt.Init();
 
     m_Session->SetUsername(account);
