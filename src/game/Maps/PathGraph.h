@@ -102,6 +102,8 @@ namespace Pathing
             virtual bool HasBurning() const = 0;
             // ... or in the chunk of it that a place is in
             virtual bool HasBurningAt(float /*x*/, float /*y*/) const { return HasBurning(); }
+            // Whether a unit gets from one place to another one right beside it: floor under both, and nothing between
+            virtual bool CanStep(Vector3 const& /*from*/, Vector3 const& /*to*/) const { return false; }
     };
 
     // Where a way enters a node

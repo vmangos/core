@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <set>
 #include <stdexcept>
 
 namespace Pathing
@@ -1006,6 +1007,150 @@ static void MakeRegions(Tile& tile)
     tile.borderCells.shrink_to_fit();
 }
 
+// Some floors that are one in the world are not linked in the file. Where two surfaces touch, and a unit gets across, they
+// are linked here. Often there is a reason not to: a wall on the edge.
+static void LinkTouchingSurfaces(Tile& tile)
+{
+    static constexpr float BIN = 8.0f;
+    static constexpr float LEAST_WIDTH = 0.5f;
+    static constexpr float MOST_APART = 0.05f;
+    static constexpr float MOST_STEP = 0.1f;
+    static constexpr float SAMPLE_DISTANCE = 0.5f;
+    static constexpr float STEP = 0.7f;                     // to each side of the edge
+
+    struct Edge
+    {
+        uint32 surface;
+        uint8 number;
+        Vector3 from, to;
+    };
+    std::vector<Edge> edges;
+    std::vector<std::pair<uint64, uint32>> bins;            // the squares that each edge goes through
+    for (uint32 i = 0; i < tile.surfaces.size(); ++i)
+    {
+        Surface const& surface = tile.surfaces[i];
+        for (uint32 j = 0; j < surface.cornersHere; ++j)
+        {
+            Edge const edge = { i, uint8(j), tile.vertices[surface.firstVertex + j], tile.vertices[surface.firstVertex + (j + 1) % surface.cornersHere] };
+            if (Distance2D(edge.from, edge.to) < LEAST_WIDTH)
+                continue;
+            bool isLinked = false;                          // all of it
+            for (uint32 k = surface.linksFrom; k < surface.linksFrom + surface.linksHere && !isLinked; ++k)
+                isLinked = tile.links[k].edge == j && tile.links[k].right == edge.from && tile.links[k].left == edge.to;
+            if (isLinked)
+                continue;
+
+            int low[2], high[2];
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                low[axis] = int(std::floor((std::min(edge.from[axis], edge.to[axis]) - MOST_APART) / BIN));
+                high[axis] = int(std::floor((std::max(edge.from[axis], edge.to[axis]) + MOST_APART) / BIN));
+            }
+            for (int x = low[0]; x <= high[0]; ++x)
+                for (int y = low[1]; y <= high[1]; ++y)
+                    bins.push_back({ uint64(uint32(x)) << 32 | uint32(y), uint32(edges.size()) });
+            edges.push_back(edge);
+        }
+    }
+    std::sort(bins.begin(), bins.end());
+
+    auto const areLinked = [&](uint32 from, uint32 to)
+    {
+        Surface const& surface = tile.surfaces[from];
+        for (uint32 i = surface.linksFrom; i < surface.linksFrom + surface.linksHere; ++i)
+            if (tile.links[i].tile < 0 && tile.links[i].surface == to)
+                return true;
+        return false;
+    };
+
+    std::vector<std::pair<uint32, Link>> missing;           // with the surface that it leads from
+    std::set<std::pair<uint32, uint32>> tested;
+    for (size_t first = 0, end; first < bins.size(); first = end)
+    {
+        for (end = first + 1; end < bins.size() && bins[end].first == bins[first].first;)
+            ++end;
+        for (size_t i = first; i < end; ++i)
+        {
+            for (size_t j = i + 1; j < end; ++j)
+            {
+                Edge const& a = edges[bins[i].second];
+                Edge const& b = edges[bins[j].second];
+                if (a.surface == b.surface)
+                    continue;
+                float const length = Distance2D(a.from, a.to);
+                Vector3 const along((a.to.x - a.from.x) / length, (a.to.y - a.from.y) / length, 0.0f);
+                auto const isOnLine = [&](Vector3 const& point) { return std::fabs(Cross2D(along, point - a.from)) <= MOST_APART; };
+                if (!isOnLine(b.from) || !isOnLine(b.to))
+                    continue;
+                // Both are counterclockwise: beside each other they go opposite ways.
+                float const bFrom = (b.from - a.from).dot(along), bTo = (b.to - a.from).dot(along);
+                float const low = std::max(0.0f, bTo), high = std::min(length, bFrom);
+                if (bFrom <= bTo || high - low < LEAST_WIDTH)
+                    continue;
+                auto const onA = [&](float at) { return a.from + (a.to - a.from) * (at / length); };
+                auto const onB = [&](float at) { return b.from + (b.to - b.from) * ((bFrom - at) / (bFrom - bTo)); };
+                if (std::fabs(onA(low).z - onB(low).z) > MOST_STEP || std::fabs(onA(high).z - onB(high).z) > MOST_STEP)
+                    continue;
+                if (areLinked(a.surface, b.surface) || areLinked(b.surface, a.surface) ||
+                    !tested.insert({ bins[i].second, bins[j].second }).second)
+                    continue;
+
+                // The widest part that a unit gets across
+                Vector3 const side(along.y * STEP, -along.x * STEP, 0.0f);
+                int const samples = std::max(1, int((high - low) / SAMPLE_DISTANCE));
+                float const width = (high - low) / samples;
+                int best = 0, bestEnd = 0;
+                for (int k = 0, start = 0; k < samples; ++k)
+                {
+                    // Straight on, at an angle and along the edge
+                    Vector3 const begin = onA(low + width * k), finish = onA(low + width * (k + 1));
+                    Vector3 const middle = (begin + finish) * 0.5f;
+                    if (!tile.terrain->CanStep(middle - side, middle + side) || !tile.terrain->CanStep(begin - side, finish + side) ||
+                        !tile.terrain->CanStep(finish - side, begin + side) || !tile.terrain->CanStep(begin, finish))
+                        start = k + 1;
+                    else if (k + 1 - start > bestEnd - best)
+                    {
+                        best = start;
+                        bestEnd = k + 1;
+                    }
+                }
+                if (best == bestEnd)
+                    continue;
+
+                Link link;
+                link.tile = -1;
+                link.surface = decltype(link.surface)(b.surface);
+                link.edge = a.number;
+                link.right = onA(low + width * best);
+                link.left = onA(low + width * bestEnd);
+                missing.push_back({ a.surface, link });
+                link.surface = decltype(link.surface)(a.surface);
+                link.edge = b.number;
+                std::swap(link.right, link.left);
+                missing.push_back({ b.surface, link });
+            }
+        }
+    }
+    if (missing.empty())
+        return;
+
+    std::stable_sort(missing.begin(), missing.end(), [](std::pair<uint32, Link> const& a, std::pair<uint32, Link> const& b) { return a.first < b.first; });
+    std::vector<Link> links;
+    links.reserve(tile.links.size() + missing.size());
+    size_t next = 0;
+    for (uint32 i = 0; i < tile.surfaces.size(); ++i)
+    {
+        Surface& surface = tile.surfaces[i];
+        uint32 const from = uint32(links.size());
+        links.insert(links.end(), tile.links.begin() + surface.linksFrom, tile.links.begin() + surface.linksFrom + surface.linksHere);
+        for (; next < missing.size() && missing[next].first == i; ++next)
+            links.push_back(missing[next].second);
+        surface.linksFrom = from;
+        surface.linksHere = uint16(links.size() - from);
+    }
+    tile.links.swap(links);
+}
+
 static Tile* MakeTile(FileData& file, int x, int y, bool isModel, std::unique_ptr<TerrainSource> terrain, Cliffs* cliffs)
 {
     std::unique_ptr<Tile> tile(new Tile);
@@ -1119,6 +1264,9 @@ static Tile* MakeTile(FileData& file, int x, int y, bool isModel, std::unique_pt
         }
         tile->surfaces.push_back(surface);
     }
+
+    if (tile->terrain)
+        LinkTouchingSurfaces(*tile);
 
     // A floor that is only in part within the lava's or slime's outline does not count as under it in the file. All of them
     // hang together with one that does.

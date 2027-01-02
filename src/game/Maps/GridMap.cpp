@@ -1249,6 +1249,33 @@ class GridTerrain : public Pathing::TerrainSource
         bool HasBurning() const override { return m_grid.HasLiquid(MAP_LIQUID_TYPE_MAGMA | MAP_LIQUID_TYPE_SLIME, m_x, m_y); }
         bool HasBurningAt(float x, float y) const override { return m_grid.HasLiquidAt(MAP_LIQUID_TYPE_MAGMA | MAP_LIQUID_TYPE_SLIME, x, y); }
 
+        bool CanStep(Vector3 const& from, Vector3 const& to) const override
+        {
+            static constexpr float FLOOR_TOLERANCE = 0.8f;
+            Vector3 places[] = { from, to };
+            for (Vector3& place : places)
+            {
+                // As in GetLiquid
+                int x, y;
+                Pathing::Graph::GetTileAt(place.x, place.y, x, y);
+                if (x != m_x || y != m_y)
+                    return false;
+                float const floor = m_owner.GetHeightStatic(place.x, place.y, place.z + 0.3f);
+                if (std::fabs(floor - place.z) > FLOOR_TOLERANCE)
+                    return false;
+                place.z = floor;
+            }
+
+            // Both ways: objects are only there from the outside.
+            VMAP::IVMapManager* vmap = VMAP::VMapFactory::createOrGetVMapManager();
+            for (float height : { 0.6f, 1.0f, 1.5f, 2.0f })
+                for (int i = 0; i < 2; ++i)
+                    if (vmap->FindCollisionModel(m_owner.GetMapId(), places[i].x, places[i].y, places[i].z + height,
+                        places[1 - i].x, places[1 - i].y, places[1 - i].z + height))
+                        return false;
+            return true;
+        }
+
     private:
         TerrainInfo const& m_owner;
         GridMap& m_grid;
