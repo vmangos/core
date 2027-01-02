@@ -110,6 +110,7 @@ class ChaseMovementGenerator : public TargetedMovementGeneratorMedium<T, ChaseMo
         uint8 m_uiSpreadAttempts = 0;
 
         void _setTargetLocation(T &) final;
+        bool EndsInReach(T &, PathFinder const& path) const;
         bool MoveBeside(T &, float x, float y, float z);
         void DoBackMovement(T &, Unit* target);
         void DoSpreadIfNeeded(T &, Unit* target);
