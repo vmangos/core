@@ -556,7 +556,7 @@ size_t WorldPackets::Misc::MeetingstoneSetQueue::EstimateFinalSize() const
            sizeof(areaId) +
            sizeof(status);
 #else
-           sizeof(idempotencyToken) +
+           sizeof(meetingStoneGuid) +
            sizeof(areaId);
 #endif
 }
@@ -567,7 +567,7 @@ void WorldPackets::Misc::MeetingstoneSetQueue::AppendBodyTo(ByteBuffer& buffer) 
     buffer << areaId;
     buffer << status;
 #else
-    buffer << idempotencyToken;
+    buffer << meetingStoneGuid;
     buffer << areaId;
 #endif
 }

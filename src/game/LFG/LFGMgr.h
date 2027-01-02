@@ -38,7 +38,7 @@ class LFGMgr
         LFGMgr() {}
         ~LFGMgr() {}
 
-        void AddToQueue(Player* leader, uint32 queAreaID);
+        void AddToQueue(Player* leader, uint32 queAreaID, ObjectGuid meetingStoneGuid);
         void UpdateGroup(Group* group, bool join, ObjectGuid playerGuid);
 
         static LfgRoles CalculateRoles(Classes playerClass);

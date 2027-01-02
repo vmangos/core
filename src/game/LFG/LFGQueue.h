@@ -32,6 +32,7 @@ struct LFGPlayerQueueInfo
     LfgRoles roleMask = PLAYER_ROLE_NONE;
     uint32 team = 0;
     uint32 areaId = 0;
+    ObjectGuid meetingStoneGuid;
     uint32 timeInLFG = 0;
     bool hasQueuePriority = false;
     std::string name;
@@ -49,6 +50,7 @@ struct LFGGroupQueueInfo
     uint32 dpsCount = 0;
     uint32 team = 0;
     uint32 areaId = 0;
+    ObjectGuid meetingStoneGuid;
     uint32 groupTimer = 0;
     uint32 playerCount = 0;
 };

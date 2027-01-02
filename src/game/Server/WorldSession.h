@@ -470,7 +470,7 @@ class WorldSession
 
         // Meetingstone
         void SendMeetingstoneFailed(uint8 status);
-        void SendMeetingstoneSetqueue(uint32 areaid, uint8 status);
+        void SendMeetingstoneSetqueue(uint32 areaid, uint8 status, ObjectGuid meetingStoneGuid = ObjectGuid());
 
         // Group
         std::unique_ptr<ServerPacket> BuildPartyMemberStatsChangedPacket(Player* player);

@@ -233,7 +233,7 @@ void LFGQueue::Update()
                     newQueueGroup->AddMember(member->GetObjectGuid(), member->GetName(), GROUP_LFG);
 
                     // Add this new group to GroupQueue now and remove players from PlayerQueue - there will be a moment in time when the group isnt in queue
-                    sLFGMgr.AddToQueue(leader, areaId);
+                    sLFGMgr.AddToQueue(leader, areaId, leaderInfo.meetingStoneGuid);
                 });
             }
         }
@@ -275,19 +275,16 @@ void LFGQueue::AddGroup(LFGGroupQueueInfo const& groupInfo, uint32 groupId)
 {
     m_queuedGroups[groupId] = groupInfo;
 
-    sWorld.GetMessager().AddMessage([groupId = groupId, areaId = groupInfo.areaId](World* world)
+    sWorld.GetMessager().AddMessage([groupId = groupId, areaId = groupInfo.areaId, meetingStoneGuid = groupInfo.meetingStoneGuid](World* world)
     {
         Group* group = sObjectMgr.GetGroupById(groupId);
         if (!group)
             return;
 
         auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneSetQueue>();
+        packet->meetingStoneGuid = meetingStoneGuid;
         packet->areaId = areaId;
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
-        packet->idempotencyToken = 0; // TODO: Must forward this
-#else
         packet->status = MEETINGSTONE_STATUS_JOINED_QUEUE;
-#endif
         group->BroadcastPacket(std::move(packet), true);
     });
 }
@@ -296,10 +293,10 @@ void LFGQueue::AddPlayer(LFGPlayerQueueInfo const& playerInfo, ObjectGuid player
 {
     m_queuedPlayers[playerGuid] = playerInfo;
 
-    sWorld.GetMessager().AddMessage([playerGuid, areaId = playerInfo.areaId](World* world)
+    sWorld.GetMessager().AddMessage([playerGuid, areaId = playerInfo.areaId, meetingStoneGuid = playerInfo.meetingStoneGuid](World* world)
     {
         if (Player* player = sObjectMgr.GetPlayer(playerGuid))
-            player->GetSession()->SendMeetingstoneSetqueue(areaId, MEETINGSTONE_STATUS_JOINED_QUEUE);
+            player->GetSession()->SendMeetingstoneSetqueue(areaId, MEETINGSTONE_STATUS_JOINED_QUEUE, meetingStoneGuid);
     });
 }
 
@@ -493,11 +490,7 @@ void LFGQueue::RemovePlayerFromQueue(ObjectGuid playerGuid, PlayerLeaveMethod le
                         {
                             WorldPackets::Misc::MeetingstoneSetQueue packet;
                             packet.areaId = 0;
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
-                            packet.idempotencyToken = 0; // TODO: Must forward this
-#else
                             packet.status = MEETINGSTONE_STATUS_LEAVE_QUEUE;
-#endif
 
                             // TODO Use broadcaster which does the binary conversion automatically
                             WorldPacket data;
@@ -532,7 +525,7 @@ void LFGQueue::RemoveGroupFromQueue(uint32 groupId, GroupLeaveMethod leaveMethod
 
                     // A late leave message can have cleared the area although the leader has joined again.
                     if (updatedInfo.areaId)
-                        grp->SetLFGAreaId(updatedInfo.areaId);
+                        grp->SetLFGAreaId(updatedInfo.areaId, updatedInfo.meetingStoneGuid);
 
                     sWorld.GetLFGQueue().GetMessager().AddMessage([groupId, updatedInfo](LFGQueue* queue)
                     {
@@ -545,11 +538,7 @@ void LFGQueue::RemoveGroupFromQueue(uint32 groupId, GroupLeaveMethod leaveMethod
                 {
                     auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneSetQueue>();
                     packet->areaId = 0;
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
-                    packet->idempotencyToken = 0; // TODO: Must forward this
-#else
                     packet->status = MEETINGSTONE_STATUS_LEAVE_QUEUE;
-#endif
                     grp->BroadcastPacket(std::move(packet), true);
                 }
                 else
@@ -563,11 +552,7 @@ void LFGQueue::RemoveGroupFromQueue(uint32 groupId, GroupLeaveMethod leaveMethod
                     {
                         auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneSetQueue>();
                         packet->areaId = 0;
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
-                        packet->idempotencyToken = 0; // TODO: Must forward this
-#else
                         packet->status = MEETINGSTONE_STATUS_NONE;
-#endif
                         grp->BroadcastPacket(std::move(packet), true);
                     }
                 }
@@ -587,12 +572,13 @@ void LFGQueue::RestoreOfflinePlayer(ObjectGuid playerGuid)
     if (itr != m_offlinePlayers.end())
     {
         uint32 const areaId = itr->second.areaId;
+        ObjectGuid const meetingStoneGuid = itr->second.meetingStoneGuid;
         m_queuedPlayers[playerGuid] = itr->second;
         m_offlinePlayers.erase(itr);
-        sWorld.GetMessager().AddMessage([playerGuid, areaId](World* world)
+        sWorld.GetMessager().AddMessage([playerGuid, areaId, meetingStoneGuid](World* world)
         {
             if (Player* player = sObjectMgr.GetPlayer(playerGuid))
-                player->GetSession()->SendMeetingstoneSetqueue(areaId, MEETINGSTONE_STATUS_JOINED_QUEUE);
+                player->GetSession()->SendMeetingstoneSetqueue(areaId, MEETINGSTONE_STATUS_JOINED_QUEUE, meetingStoneGuid);
         });
     }
     else

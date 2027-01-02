@@ -35,7 +35,7 @@
 INSTANTIATE_SINGLETON_1(LFGMgr);
 
 // Add group or player into queue. If player has group and he's a leader then whole party will be added to queue.
-void LFGMgr::AddToQueue(Player* leader, uint32 queueAreaID)
+void LFGMgr::AddToQueue(Player* leader, uint32 queueAreaID, ObjectGuid meetingStoneGuid)
 {
     if (!leader)
         return;
@@ -52,10 +52,11 @@ void LFGMgr::AddToQueue(Player* leader, uint32 queueAreaID)
         grp->CalculateLFGRoles(groupInfo);
         groupInfo.team = leader->GetTeam();
         groupInfo.areaId = queueAreaID;
+        groupInfo.meetingStoneGuid = meetingStoneGuid;
         groupInfo.playerCount = grp->GetMembersCount();
         groupInfo.groupTimer = 5 * MINUTE * IN_MILLISECONDS; // Minute timer for SMSG_MEETINGSTONE_IN_PROGRESS
 
-        grp->SetLFGAreaId(queueAreaID);
+        grp->SetLFGAreaId(queueAreaID, meetingStoneGuid);
 
         sWorld.GetLFGQueue().GetMessager().AddMessage([groupInfo, groupId = grp->GetId()](LFGQueue* queue)
         {
@@ -69,6 +70,7 @@ void LFGMgr::AddToQueue(Player* leader, uint32 queueAreaID)
 
         playerInfo.team = leader->GetTeam();
         playerInfo.areaId = queueAreaID;
+        playerInfo.meetingStoneGuid = meetingStoneGuid;
         playerInfo.hasQueuePriority = false;
         playerInfo.playerClass = leader->GetClass();
         if (sWorld.getConfig(CONFIG_BOOL_LFG_MATCHMAKING))

@@ -343,8 +343,9 @@ class Group
         /***                   LFG SYSTEM                      ***/
         /*********************************************************/
 
-        void SetLFGAreaId(uint32 areaId) { m_LFGAreaId = areaId; }
+        void SetLFGAreaId(uint32 areaId, ObjectGuid meetingStoneGuid = ObjectGuid()) { m_LFGAreaId = areaId; m_LFGMeetingStoneGuid = meetingStoneGuid; }
         uint32 GetLFGAreaId()            { return m_LFGAreaId;   }
+        ObjectGuid GetLFGMeetingStoneGuid() const { return m_LFGMeetingStoneGuid; }
         bool IsInLFG()                   { return (m_LFGAreaId > 0) ? true : false; }
 
         void CalculateLFGRoles(LFGGroupQueueInfo& data);
@@ -460,5 +461,6 @@ class Group
         uint8*              m_subGroupsCounts;
         Team                m_groupTeam; // ALLIANCE / HORDE / TEAM_NONE / TEAM_CROSSFACTION
         uint32              m_LFGAreaId;
+        ObjectGuid          m_LFGMeetingStoneGuid;
 };
 #endif

@@ -1215,7 +1215,9 @@ bool Map::ScriptCommand_MeetingStone(ScriptInfo const& script, WorldObject* sour
         return ShouldAbortScript(script);
     }
 
-    sLFGMgr.AddToQueue(pPlayer, script.meetingstone.areaId);
+    // The object that started the script takes the place of the meeting stone.
+    WorldObject* pQueueGiver = pPlayer == target ? source : target;
+    sLFGMgr.AddToQueue(pPlayer, script.meetingstone.areaId, pQueueGiver ? pQueueGiver->GetObjectGuid() : pPlayer->GetObjectGuid());
 
     return false;
 }

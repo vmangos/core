@@ -649,13 +649,9 @@ namespace WorldPackets { namespace Misc
     class MeetingstoneSetQueue final : public ServerPacket
     {
     public:
+        ObjectGuid meetingStoneGuid; // only sent up to 1.4, where empty means not in queue, and a new guid means joined the queue
         uint32 areaId = 0;
-
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
-        uint64 idempotencyToken = 0; // Guess: Incrementing counter. Must change for every response. TODO: Maybe use ms timestamp to enforce a new id on every packet
-#else
-        uint8 status = 0;
-#endif
+        uint8 status = 0;            // only sent since 1.5, see MeetingstoneQueueStatus
 
         explicit MeetingstoneSetQueue() : ServerPacket(SMSG_MEETINGSTONE_SETQUEUE) {}
         size_t EstimateFinalSize() const override;

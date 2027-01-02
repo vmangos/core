@@ -67,7 +67,7 @@ void WorldSession::HandleMeetingStoneJoinOpcode(WorldPackets::Misc::MeetingStone
 
    GameObjectInfo const* gInfo = sObjectMgr.GetGameObjectTemplate(obj->GetEntry());
 
-   sLFGMgr.AddToQueue(_player, gInfo->meetingstone.areaID);
+   sLFGMgr.AddToQueue(_player, gInfo->meetingstone.areaID, obj->GetObjectGuid());
 }
 
 void WorldSession::HandleMeetingStoneLeaveOpcode(NullClientPacket const& /*packet*/)
@@ -101,7 +101,7 @@ void WorldSession::HandleMeetingStoneInfoOpcode(NullClientPacket const& /*packet
     {
         if (grp->IsInLFG())
         {
-            SendMeetingstoneSetqueue(grp->GetLFGAreaId(), MEETINGSTONE_STATUS_JOINED_QUEUE);
+            SendMeetingstoneSetqueue(grp->GetLFGAreaId(), MEETINGSTONE_STATUS_JOINED_QUEUE, grp->GetLFGMeetingStoneGuid());
         }
         else
         {
@@ -127,16 +127,13 @@ void WorldSession::SendMeetingstoneFailed(uint8 status)
     SendPacket(std::move(packet));
 }
 
-void WorldSession::SendMeetingstoneSetqueue(uint32 areaid, uint8 status)
+void WorldSession::SendMeetingstoneSetqueue(uint32 areaid, uint8 status, ObjectGuid meetingStoneGuid)
 {
     auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneSetQueue>();
 
+    packet->meetingStoneGuid = meetingStoneGuid;
     packet->areaId = areaid;
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
-    packet->idempotencyToken = 0; // TODO: Must forward this but there are soo many callsites of `SendMeetingstoneSetqueue`
-#else
     packet->status = status;
-#endif
 
     SendPacket(std::move(packet));
 }

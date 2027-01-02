@@ -458,11 +458,7 @@ uint32 Group::RemoveMember(ObjectGuid guid, uint8 removeMethod)
                 {
                     auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneSetQueue>();
                     packet->areaId = 0;
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
-                    packet->idempotencyToken = 0;
-#else
                     packet->status = MEETINGSTONE_STATUS_PARTY_MEMBER_REMOVED_PARTY_REMOVED;
-#endif
                     BroadcastPacket(std::move(packet), true);
 
                     leftGroup = true;
@@ -473,8 +469,8 @@ uint32 Group::RemoveMember(ObjectGuid guid, uint8 removeMethod)
 
                     // want to make sure group is removed before player is added
                     // send a message and add a kicked player to lfg queue
-                    player->GetSession()->SendMeetingstoneSetqueue(m_LFGAreaId, MEETINGSTONE_STATUS_LOOKING_FOR_NEW_PARTY_IN_QUEUE);
-                    sLFGMgr.AddToQueue(player, m_LFGAreaId);
+                    player->GetSession()->SendMeetingstoneSetqueue(m_LFGAreaId, MEETINGSTONE_STATUS_LOOKING_FOR_NEW_PARTY_IN_QUEUE, m_LFGMeetingStoneGuid);
+                    sLFGMgr.AddToQueue(player, m_LFGAreaId, m_LFGMeetingStoneGuid);
                 }
             }
 
@@ -485,12 +481,9 @@ uint32 Group::RemoveMember(ObjectGuid guid, uint8 removeMethod)
                 if (!leaderChanged)
                 {
                     auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneSetQueue>();
+                    packet->meetingStoneGuid = m_LFGMeetingStoneGuid;
                     packet->areaId = m_LFGAreaId;
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
-                    packet->idempotencyToken = 0;
-#else
                     packet->status = MEETINGSTONE_STATUS_PARTY_MEMBER_LEFT_LFG;
-#endif
                     BroadcastPacket(std::move(packet), true);
                 }
             }
