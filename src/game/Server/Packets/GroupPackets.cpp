@@ -333,6 +333,7 @@ static void WriteNegativeAuras(ByteBuffer& buffer, std::vector<WorldPackets::Gro
 
 size_t WorldPackets::Group::PartyMemberStats::EstimateFinalSize() const
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     // Only an estimate, not all fields are always sent.
     return sizeof(uint8) + sizeof(playerGuid) + /*packed*/
            sizeof(updateMask) +
@@ -356,11 +357,29 @@ size_t WorldPackets::Group::PartyMemberStats::EstimateFinalSize() const
            petName.size() + sizeof(char) + /*null terminator*/
            (sizeof(uint32) + sizeof(uint16)) * 2 + /*aura masks*/
            (positiveAuras.size() + negativeAuras.size() + petPositiveAuras.size() + petNegativeAuras.size()) * sizeof(uint16);
+#else
+    return sizeof(playerGuid) +
+           sizeof(currentHealth) +
+           sizeof(maxHealth) +
+           sizeof(powerType) +
+           sizeof(currentPower) +
+           sizeof(maxPower) +
+           sizeof(level) +
+           sizeof(areaId) +
+           sizeof(mapId) +
+           sizeof(x) +
+           sizeof(y) +
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_2_4
+           sizeof(z) +
+#endif
+           sizeof(status);
+#endif
 }
 
 void WorldPackets::Group::PartyMemberStats::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << playerGuid.WriteAsPackedClientBuildAware();
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     buffer << updateMask;
 
     if (updateMask & GROUP_UPDATE_FLAG_STATUS)
@@ -428,7 +447,56 @@ void WorldPackets::Group::PartyMemberStats::AppendBodyTo(ByteBuffer& buffer) con
 
     if (updateMask & GROUP_UPDATE_FLAG_PET_AURAS_NEGATIVE)
         WriteNegativeAuras(buffer, petNegativeAuras);
+#else
+    buffer << currentHealth;
+    buffer << maxHealth;
+    buffer << powerType;
+    buffer << currentPower;
+    buffer << maxPower;
+    buffer << level;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
+    buffer << areaId;
+    buffer << mapId;
+    buffer << x;
+    buffer << y;
+#else
+    buffer << mapId;
+    buffer << areaId;
+    buffer << x;
+    buffer << y;
+    buffer << z;
+#endif
+    buffer << status;
+#endif
 }
+
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
+size_t WorldPackets::Group::RaidMemberStats::EstimateFinalSize() const
+{
+    return sizeof(playerGuid) +
+           sizeof(level) +
+           sizeof(areaId) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
+           sizeof(mapId) +
+           sizeof(x) +
+           sizeof(y) +
+#endif
+           sizeof(status);
+}
+
+void WorldPackets::Group::RaidMemberStats::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << playerGuid;
+    buffer << level;
+    buffer << areaId;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
+    buffer << mapId;
+    buffer << x;
+    buffer << y;
+#endif
+    buffer << status;
+}
+#endif
 
 size_t WorldPackets::Group::GroupCancel::EstimateFinalSize() const
 {

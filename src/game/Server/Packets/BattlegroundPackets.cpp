@@ -5,6 +5,8 @@ void WorldPackets::Battleground::BattlefieldListRequest::ReadFromWorldPacket(Wor
 {
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
     recv_data >> mapId;
+#elif SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_3_1
+    recv_data >> battlemasterGuid;
 #endif
 }
 
@@ -54,7 +56,15 @@ void WorldPackets::Battleground::BattlemasterJoin::ReadFromWorldPacket(WorldPack
 
 void WorldPackets::Battleground::BattlefieldJoin::ReadFromWorldPacket(WorldPacket& recv_data)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     recv_data >> mapId;
+#else
+    recv_data >> battlemasterGuid;
+#endif
+    recv_data >> instanceId;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+    recv_data >> joinAsGroup;
+#endif
 }
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
@@ -65,9 +75,11 @@ size_t WorldPackets::Battleground::BattlegroundPlayerPositions::EstimateFinalSiz
                                     sizeof(BattlegroundPlayerPosition::y);
 
     return sizeof(uint32) + /*players count*/
-           players.size() * positionSize +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
            sizeof(uint8) + /*has flag carrier*/
-           (flagCarrier ? positionSize : 0);
+           (flagCarrier ? positionSize : 0) +
+#endif
+           players.size() * positionSize;
 }
 
 void WorldPackets::Battleground::BattlegroundPlayerPositions::AppendBodyTo(ByteBuffer& buffer) const
@@ -80,6 +92,7 @@ void WorldPackets::Battleground::BattlegroundPlayerPositions::AppendBodyTo(ByteB
         buffer << player.y;
     }
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     buffer << uint8(flagCarrier ? 1 : 0);
     if (flagCarrier)
     {
@@ -87,6 +100,7 @@ void WorldPackets::Battleground::BattlegroundPlayerPositions::AppendBodyTo(ByteB
         buffer << flagCarrier->x;
         buffer << flagCarrier->y;
     }
+#endif
 }
 
 size_t WorldPackets::Battleground::GroupJoinedBattleground::EstimateFinalSize() const
@@ -100,6 +114,18 @@ void WorldPackets::Battleground::GroupJoinedBattleground::AppendBodyTo(ByteBuffe
 }
 #endif
 
+// STATUS_WAIT_JOIN only has time1 in every build.
+bool WorldPackets::Battleground::BattlefieldStatus::IsTime2Sent() const
+{
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
+    return statusId == STATUS_WAIT_QUEUE || statusId == STATUS_IN_PROGRESS;
+#elif SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+    return statusId == STATUS_WAIT_QUEUE;
+#else
+    return false;
+#endif
+}
+
 size_t WorldPackets::Battleground::BattlefieldStatus::EstimateFinalSize() const
 {
     return
@@ -107,12 +133,13 @@ size_t WorldPackets::Battleground::BattlefieldStatus::EstimateFinalSize() const
            sizeof(queueSlot) +
 #endif
            sizeof(mapId) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
            sizeof(bracketId) +
+#endif
            sizeof(clientInstanceId) +
            sizeof(statusId) +
            sizeof(time1) +
-           // STATUS_WAIT_JOIN does not write time2 on the wire.
-           ((statusId == STATUS_WAIT_QUEUE || statusId == STATUS_IN_PROGRESS) ? sizeof(time2) : 0);
+           (IsTime2Sent() ? sizeof(time2) : 0);
 }
 
 void WorldPackets::Battleground::BattlefieldStatus::AppendBodyTo(ByteBuffer& buffer) const
@@ -121,14 +148,14 @@ void WorldPackets::Battleground::BattlefieldStatus::AppendBodyTo(ByteBuffer& buf
     buffer << queueSlot;             // queue id (0...2) - player can be in 3 queues at the same time
 #endif
     buffer << mapId;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     buffer << bracketId;
+#endif
     buffer << clientInstanceId;
     buffer << statusId;
 
-    // STATUS_WAIT_JOIN only writes time1 on the wire (the original byte-buffer builder
-    // intentionally omitted time2 for that state). See BattleGroundStatus enum.
     buffer << time1;
-    if (statusId == STATUS_WAIT_QUEUE || statusId == STATUS_IN_PROGRESS)
+    if (IsTime2Sent())
         buffer << time2;
 }
 
@@ -222,26 +249,47 @@ void WorldPackets::Battleground::BattlegroundPlayerLeft::AppendBodyTo(ByteBuffer
 size_t WorldPackets::Battleground::BattlefieldList::EstimateFinalSize() const
 {
     return
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1 || SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_3_1
            sizeof(battlemasterGuid) +
 #endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
            sizeof(mapId) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
            sizeof(bracketId) +
+#endif
            sizeof(uint32) + /*number of bg instances*/
            instanceIds.size() * sizeof(uint32);
+#else
+           sizeof(uint32) + /*number of battlefields*/
+           battlefields.size() * (sizeof(BattlefieldEntry::mapId) +
+                                  sizeof(BattlefieldEntry::instanceId) +
+                                  sizeof(uint8));
+#endif
 }
 
 void WorldPackets::Battleground::BattlefieldList::AppendBodyTo(ByteBuffer& buffer) const
 {
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1 || SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_3_1
     buffer << battlemasterGuid; // battlemaster guid
 #endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     buffer << mapId;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     buffer << bracketId;
+#endif
 
     buffer << uint32(instanceIds.size()); // number of bg instances
     for (uint32 id : instanceIds)
         buffer << id;
+#else
+    buffer << uint32(battlefields.size());
+    for (auto const& battlefield : battlefields)
+    {
+        buffer << battlefield.mapId;
+        buffer << battlefield.instanceId;
+        buffer << uint8(battlefield.unk);
+    }
+#endif
 }
 
 size_t WorldPackets::Battleground::BattlefieldWin::EstimateFinalSize() const

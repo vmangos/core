@@ -636,6 +636,7 @@ namespace WorldPackets { namespace Misc
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     class MeetingstoneJoinFailed final : public ServerPacket
     {
     public:
@@ -645,6 +646,7 @@ namespace WorldPackets { namespace Misc
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
+#endif
 
     class MeetingstoneSetQueue final : public ServerPacket
     {
@@ -661,7 +663,7 @@ namespace WorldPackets { namespace Misc
     class LookingForGroupResult final : public ServerPacket
     {
     public:
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
         struct PlayerEntry
         {
             static constexpr uint32 MAX_SLOTS_COUNT = 3;
@@ -676,7 +678,7 @@ namespace WorldPackets { namespace Misc
         uint32 totalCount = 0;            // total number of matching players, can be more than are listed
         std::vector<PlayerEntry> players; // client shows at most 50
 #else
-        uint32 isLookingForGroup = 0; // own status of the player, 0 or 1. Checked for 1.8.4
+        uint32 isLookingForGroup = 0; // own status of the player, 0 or 1
 #endif
 
         explicit LookingForGroupResult() : ServerPacket(MSG_LOOKING_FOR_GROUP) {}
@@ -687,9 +689,13 @@ namespace WorldPackets { namespace Misc
     class PvpCredit final : public ServerPacket
     {
     public:
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
         int32 honor = 0;          // Amount of honor gained
-        ObjectGuid victimGuid;    // GUID of the killed unit (empty if no victim)
-        int32 victimRank = 0;     // Rank of the victim (0 = no rank, 19 = racial leader)
+#else
+        float honor = 0.0f;       // Amount of honor gained
+#endif
+        ObjectGuid victimGuid;    // GUID of the killed unit (empty if no victim), only sent since 1.4
+        int32 victimRank = 0;     // Rank of the victim (0 = no rank, 19 = racial leader), only sent since 1.4
 
         explicit PvpCredit() : ServerPacket(SMSG_PVP_CREDIT) {}
         size_t EstimateFinalSize() const override;
@@ -1099,7 +1105,7 @@ namespace WorldPackets { namespace Misc
     {
     public:
         uint32 timer = 0;     // countdown timer; 0 means show error immediately
-        uint32 errorCode = 0; // error used only when timer = 0
+        uint32 errorCode = 0; // error used only when timer = 0, only sent since 1.4
 
         explicit RaidGroupOnly() : ServerPacket(SMSG_RAID_GROUP_ONLY) {}
         size_t EstimateFinalSize() const override;
@@ -1152,7 +1158,7 @@ namespace WorldPackets { namespace Misc
     class TransferAborted final : public ServerPacket
     {
     public:
-        uint8 reason = 0; // transfer abort reason
+        uint8 reason = 0; // transfer abort reason, only sent since 1.3
 
         explicit TransferAborted() : ServerPacket(SMSG_TRANSFER_ABORTED) {}
         size_t EstimateFinalSize() const override;
@@ -1234,8 +1240,8 @@ namespace WorldPackets { namespace Misc
     class InitWorldStates final : public ServerPacket
     {
     public:
-        uint32 mapId = 0;
-        uint32 zoneId = 0;
+        uint32 mapId = 0;  // only sent since 1.5
+        uint32 zoneId = 0; // only sent since 1.12
         std::vector<std::pair<uint32, int32>> states;
         void AddWorldState(uint32 state, int32 value) { states.push_back({ state, value }); }
 
@@ -1489,7 +1495,7 @@ namespace WorldPackets { namespace Misc
     class StandStateChangeFailure final : public ServerPacket
     {
     public:
-        uint32 standState = 0; // not read by clients after 1.10.2, they use the stand state of the player instead
+        uint32 standState = 0; // only sent up to 1.10, later clients use the stand state of the player instead
 
         explicit StandStateChangeFailure() : ServerPacket(SMSG_STANDSTATE_CHANGE_FAILURE) {}
         size_t EstimateFinalSize() const override;

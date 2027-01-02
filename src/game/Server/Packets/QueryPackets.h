@@ -122,6 +122,7 @@ namespace WorldPackets { namespace Query
     public:
         static constexpr uint32 RawDataSize_1_12_1 = 24 * sizeof(int32);
         static constexpr uint32 RawDataSize_Legacy = 16 * sizeof(int32);
+        static constexpr uint32 RawDataSize_1_2_4 = 10 * sizeof(int32);
 
         int sessionDbLocaleIndex = -1;
         nonstd::expected<GameObjectInfo const*, uint32> maybeGameObjectInfo = nonstd::make_unexpected(uint32(0)); // gameobject info OR if not found, the queried entry id

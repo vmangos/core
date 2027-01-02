@@ -343,6 +343,7 @@ namespace WorldPackets { namespace Group
     {
     public:
         ObjectGuid playerGuid;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
         uint32 updateMask = 0; // GroupUpdateFlags, only the fields with a flag in here are sent
 
         uint8 status = 0; // GroupMemberStatus
@@ -368,11 +369,51 @@ namespace WorldPackets { namespace Group
         uint16 petMaxPower = 0;
         std::vector<PartyMemberAura> petPositiveAuras;
         std::vector<PartyMemberAura> petNegativeAuras;
+#else
+        uint32 currentHealth = 0;
+        uint32 maxHealth = 0;
+        uint8 powerType = 0;
+        uint32 currentPower = 0;
+        uint32 maxPower = 0;
+        uint32 level = 0;
+        uint32 areaId = 0;
+        uint32 mapId = 0;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
+        int16 x = 0;
+        int16 y = 0;
+#else
+        float x = 0.0f;
+        float y = 0.0f;
+        float z = 0.0f;
+#endif
+        uint32 status = 0; // GroupMemberStatus
+#endif
 
         explicit PartyMemberStats(uint16 opcode) : ServerPacket(opcode) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
+
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
+    // for raid members outside of the own subgroup, the client ignores PartyMemberStats for them
+    class RaidMemberStats final : public ServerPacket
+    {
+    public:
+        ObjectGuid playerGuid;
+        uint32 level = 0;
+        uint32 areaId = 0;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
+        uint32 mapId = 0;
+        int16 x = 0;
+        int16 y = 0;
+#endif
+        uint32 status = 0; // GroupMemberStatus
+
+        explicit RaidMemberStats() : ServerPacket(SMSG_RAID_MEMBER_STATS) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
 
     class GroupCancel final : public ServerPacket
     {

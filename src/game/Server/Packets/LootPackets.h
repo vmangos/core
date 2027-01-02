@@ -120,7 +120,7 @@ namespace WorldPackets { namespace Loot
         uint32 itemEntryId = 0;              // the itemEntryId for the item that shall be rolled for
         uint32 randomSuffix = 0;             // randomSuffix - not used
         uint32 itemRandomPropId = 0;         // item random property ID
-        uint32 countdownTime = 0;            // the countdown time to choose "need" or "greed"
+        uint32 countdownTime = 0;            // the countdown time to choose "need" or "greed", only sent since 1.3
 
         explicit LootStartRoll() : ServerPacket(SMSG_LOOT_START_ROLL) {}
         size_t EstimateFinalSize() const override;
@@ -137,7 +137,7 @@ namespace WorldPackets { namespace Loot
         uint32 randomSuffix = 0;             // randomSuffix - not used
         uint32 itemRandomPropId = 0;         // Item random property ID
         uint8 rollNumber = 0;                // 0: "Need for..." > 127: "you passed on..."
-        uint8 rollType = 0;                  // 0: need, 1: need roll, 2: greed roll
+        uint8 rollType = 0;                  // 0: need, 1: need roll, 2: greed roll, only sent since 1.7
 
         explicit LootRollResponse() : ServerPacket(SMSG_LOOT_ROLL) {}
         size_t EstimateFinalSize() const override;
@@ -153,8 +153,8 @@ namespace WorldPackets { namespace Loot
         uint32 randomSuffix = 0;             // randomSuffix - not used
         uint32 itemRandomPropId = 0;         // Item random property
         ObjectGuid winnerGuid;               // guid of the player who won
-        uint8 rollNumber = 0;                // rollnumber related to SMSG_LOOT_ROLL
-        uint8 rollType = 0;                  // Rolltype related to SMSG_LOOT_ROLL
+        uint8 rollNumber = 0;                // rollnumber related to SMSG_LOOT_ROLL, only sent since 1.9
+        uint8 rollType = 0;                  // Rolltype related to SMSG_LOOT_ROLL, only sent since 1.9
 
         explicit LootRollWon() : ServerPacket(SMSG_LOOT_ROLL_WON) {}
         size_t EstimateFinalSize() const override;

@@ -77,8 +77,10 @@ size_t WorldPackets::Loot::LootStartRoll::EstimateFinalSize() const
            sizeof(itemSlot) +
            sizeof(itemEntryId) +
            sizeof(randomSuffix) +
-           sizeof(itemRandomPropId) +
-           sizeof(countdownTime);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
+           sizeof(countdownTime) +
+#endif
+           sizeof(itemRandomPropId);
 }
 
 void WorldPackets::Loot::LootStartRoll::AppendBodyTo(ByteBuffer& buffer) const
@@ -88,7 +90,9 @@ void WorldPackets::Loot::LootStartRoll::AppendBodyTo(ByteBuffer& buffer) const
     buffer << itemEntryId;
     buffer << randomSuffix;
     buffer << itemRandomPropId;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     buffer << countdownTime;
+#endif
 }
 
 size_t WorldPackets::Loot::LootRollResponse::EstimateFinalSize() const
@@ -99,8 +103,10 @@ size_t WorldPackets::Loot::LootRollResponse::EstimateFinalSize() const
            sizeof(itemEntryId) +
            sizeof(randomSuffix) +
            sizeof(itemRandomPropId) +
-           sizeof(rollNumber) +
-           sizeof(rollType);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+           sizeof(rollType) +
+#endif
+           sizeof(rollNumber);
 }
 
 void WorldPackets::Loot::LootRollResponse::AppendBodyTo(ByteBuffer& buffer) const
@@ -112,7 +118,9 @@ void WorldPackets::Loot::LootRollResponse::AppendBodyTo(ByteBuffer& buffer) cons
     buffer << randomSuffix;
     buffer << itemRandomPropId;
     buffer << rollNumber;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
     buffer << rollType;
+#endif
 }
 
 size_t WorldPackets::Loot::LootRollWon::EstimateFinalSize() const
@@ -122,9 +130,11 @@ size_t WorldPackets::Loot::LootRollWon::EstimateFinalSize() const
            sizeof(itemEntryId) +
            sizeof(randomSuffix) +
            sizeof(itemRandomPropId) +
-           sizeof(winnerGuid) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
            sizeof(rollNumber) +
-           sizeof(rollType);
+           sizeof(rollType) +
+#endif
+           sizeof(winnerGuid);
 }
 
 void WorldPackets::Loot::LootRollWon::AppendBodyTo(ByteBuffer& buffer) const
@@ -135,8 +145,10 @@ void WorldPackets::Loot::LootRollWon::AppendBodyTo(ByteBuffer& buffer) const
     buffer << randomSuffix;
     buffer << itemRandomPropId;
     buffer << winnerGuid;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
     buffer << rollNumber;
     buffer << rollType;
+#endif
 }
 
 size_t WorldPackets::Loot::LootAllPassed::EstimateFinalSize() const

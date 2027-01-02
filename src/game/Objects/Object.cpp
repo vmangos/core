@@ -80,10 +80,15 @@ void MovementInfo::Read(ByteBuffer& data)
     if (HasMovementFlag(MOVEFLAG_SWIMMING))
         data >> s_pitch;
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     data >> fallTime;
+#endif
 
     if (HasMovementFlag(MOVEFLAG_JUMPING))
     {
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_2_4
+        data >> fallTime;
+#endif
         data >> jump.zspeed;
         data >> jump.cosAngle;
         data >> jump.sinAngle;
@@ -212,10 +217,15 @@ void MovementInfo::Write(ByteBuffer& data) const
     if (HasMovementFlag(MOVEFLAG_SWIMMING))
         data << s_pitch;
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     data << fallTime;
+#endif
 
     if (HasMovementFlag(MOVEFLAG_JUMPING))
     {
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_2_4
+        data << fallTime;
+#endif
         data << jump.zspeed;
         data << jump.cosAngle;
         data << jump.sinAngle;

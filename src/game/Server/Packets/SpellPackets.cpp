@@ -121,6 +121,22 @@ void WorldPackets::Spell::SpellLogMiss::AppendBodyTo(ByteBuffer& buffer) const
     }
 }
 
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_5_1
+size_t WorldPackets::Spell::SpellReflect::EstimateFinalSize() const
+{
+    return sizeof(casterGuid) +
+           sizeof(targetGuid) +
+           sizeof(spellId);
+}
+
+void WorldPackets::Spell::SpellReflect::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << casterGuid;
+    buffer << targetGuid;
+    buffer << spellId;
+}
+#endif
+
 size_t WorldPackets::Spell::ProcResist::EstimateFinalSize() const
 {
     return sizeof(casterGuid) +
@@ -261,19 +277,31 @@ void WorldPackets::Spell::SpellNonMeleeDamageLog::AppendBodyTo(ByteBuffer& buffe
 
 size_t WorldPackets::Spell::SpellCooldown::EstimateFinalSize() const
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     return sizeof(casterGuid) +
            cooldownEntries.size() * (sizeof(SpellCooldownEntry::spellId) +
                                      sizeof(SpellCooldownEntry::cooldown));
+#else
+    return sizeof(SpellCooldownEntry::spellId) +
+           sizeof(casterGuid) +
+           sizeof(SpellCooldownEntry::cooldown);
+#endif
 }
 
 void WorldPackets::Spell::SpellCooldown::AppendBodyTo(ByteBuffer& buffer) const
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     buffer << casterGuid;
     for (auto const& cooldownEntry : cooldownEntries)
     {
         buffer << cooldownEntry.spellId;
         buffer << cooldownEntry.cooldown;
     }
+#else
+    buffer << cooldownEntry.spellId;
+    buffer << casterGuid;
+    buffer << cooldownEntry.cooldown;
+#endif
 }
 
 size_t WorldPackets::Spell::ClearCooldown::EstimateFinalSize() const
@@ -433,11 +461,10 @@ void WorldPackets::Spell::SpellGo::AppendBodyTo(ByteBuffer& buffer) const
 #else
         // some types not supported by earlier clients
         uint8 missInfo = missTargets[i].missCondition;
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
         if (missInfo == SPELL_MISS_REFLECT)
-            missInfo = SPELL_MISS_DEFLECT;
-#else
-        if (missInfo > SPELL_MISS_IMMUNE2)
+            missInfo = SPELL_MISS_NONE; // shows no message, SMSG_SPELL_REFLECT does that
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_4_2
+        else if (missInfo > SPELL_MISS_IMMUNE2)
             missInfo = SPELL_MISS_RESIST;
 #endif
         buffer << missInfo;
@@ -506,8 +533,11 @@ void WorldPackets::Spell::SpellLogExecute::AppendBodyTo(ByteBuffer& buffer) cons
                     buffer << info.targetGuid;
                     buffer << info.powerDrain.amount;
                     buffer << info.powerDrain.power;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
                     buffer << info.powerDrain.multiplier;
+#endif
                     break;
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_9_4
                 case SPELL_EFFECT_HEAL:
                 case SPELL_EFFECT_HEAL_MAX_HEALTH:
                     buffer << info.targetGuid;
@@ -519,6 +549,7 @@ void WorldPackets::Spell::SpellLogExecute::AppendBodyTo(ByteBuffer& buffer) cons
                     buffer << info.energize.amount;
                     buffer << info.energize.powerType;
                     break;
+#endif
                 case SPELL_EFFECT_ADD_EXTRA_ATTACKS:
                     buffer << info.targetGuid;
                     buffer << info.extraAttacks.count;
@@ -549,8 +580,10 @@ void WorldPackets::Spell::SpellLogExecute::AppendBodyTo(ByteBuffer& buffer) cons
                 case SPELL_EFFECT_RESURRECT_NEW:
                 case SPELL_EFFECT_ATTACK_ME:
                 case SPELL_EFFECT_SKIN_PLAYER_CORPSE:
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
                 case SPELL_EFFECT_MODIFY_THREAT_PERCENT:
                 case SPELL_EFFECT_126:
+#endif
                 case SPELL_EFFECT_OPEN_LOCK:
                 case SPELL_EFFECT_OPEN_LOCK_ITEM:
                 case SPELL_EFFECT_DISMISS_PET:
@@ -575,6 +608,10 @@ void WorldPackets::Spell::SpellLogExecute::AppendBodyTo(ByteBuffer& buffer) cons
                 case SPELL_EFFECT_SUMMON_OBJECT_SLOT3:
                 case SPELL_EFFECT_SUMMON_OBJECT_SLOT4:
                 case SPELL_EFFECT_SUMMON_DEMON:
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_11_2
+                case SPELL_EFFECT_MODIFY_THREAT_PERCENT:
+                case SPELL_EFFECT_126:
+#endif
                     break;
                 // Every effect that can add execute log info is handled above.
                 // Bailing out here would send a half written effect block.
@@ -707,19 +744,31 @@ void WorldPackets::Spell::SpellUpdateChainTargets::AppendBodyTo(ByteBuffer& buff
 size_t WorldPackets::Spell::ResurrectRequest::EstimateFinalSize() const
 {
     return sizeof(casterGuid) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
            sizeof(uint32) + /*caster name length*/
            casterName.size() + sizeof(char) + /*null terminator*/
+#endif
            sizeof(uint8) + /*sickness*/
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
            sizeof(uint8) /*delayed*/;
+#else
+           sizeof(uint32) /*delayed*/;
+#endif
 }
 
 void WorldPackets::Spell::ResurrectRequest::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << casterGuid;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
     buffer << uint32(casterName.length() + 1);
     buffer << casterName;
+#endif
     buffer << uint8(sickness);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     buffer << uint8(delayed);
+#else
+    buffer << uint32(delayed);
+#endif
 }
 
 size_t WorldPackets::Spell::SpellDelayed::EstimateFinalSize() const

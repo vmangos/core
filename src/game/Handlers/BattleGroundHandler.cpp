@@ -73,9 +73,28 @@ void WorldSession::SendBattleGroundList(ObjectGuid guid, BattleGroundTypeId bgTy
     SendPacket(sBattleGroundMgr.BuildBattleGroundListPacket(guid, _player, bgTypeId));
 }
 
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_3_1
+// The client only tells which battlemaster it talks to, not which battleground it wants.
+static BattleGroundTypeId GetBattleGroundTypeIdByBattlemaster(Player const* player, ObjectGuid guid)
+{
+    Creature const* pCreature = player->GetMap()->GetCreature(guid);
+    return pCreature ? sBattleGroundMgr.GetBattleMasterBG(pCreature->GetEntry()) : BATTLEGROUND_TYPE_NONE;
+}
+#endif
+
 void WorldSession::HandleBattlefieldJoinOpcode(WorldPackets::Battleground::BattlefieldJoin const& packet)
 {
-    RequestBgJoinQueue(ObjectGuid{}, 0, packet.mapId, false);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+    RequestBgJoinQueue(ObjectGuid{}, packet.instanceId, packet.mapId, packet.joinAsGroup);
+#elif SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
+    RequestBgJoinQueue(ObjectGuid{}, packet.instanceId, packet.mapId, false);
+#else
+    BattleGroundTypeId bgTypeId = GetBattleGroundTypeIdByBattlemaster(_player, packet.battlemasterGuid);
+    if (bgTypeId == BATTLEGROUND_TYPE_NONE)
+        return;
+
+    RequestBgJoinQueue(packet.battlemasterGuid, packet.instanceId, GetBattleGrounMapIdByTypeId(bgTypeId), false);
+#endif
 }
 
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
@@ -341,8 +360,10 @@ void WorldSession::HandleBattlefieldListOpcode(WorldPackets::Battleground::Battl
 {
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
     BattleGroundTypeId bgTypeId = GetBattleGroundTypeIdByMapId(packet.mapId);
-#else
+#elif SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     BattleGroundTypeId bgTypeId = BattleGroundTypeId(_player->GetQueuedBattleground());
+#else
+    BattleGroundTypeId bgTypeId = GetBattleGroundTypeIdByBattlemaster(_player, packet.battlemasterGuid);
 #endif
 
     if (bgTypeId == BATTLEGROUND_TYPE_NONE)
@@ -351,7 +372,11 @@ void WorldSession::HandleBattlefieldListOpcode(WorldPackets::Battleground::Battl
         return;
     }
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     SendPacket(sBattleGroundMgr.BuildBattleGroundListPacket(_player->GetObjectGuid(), _player, BattleGroundTypeId(bgTypeId)));
+#else
+    SendPacket(sBattleGroundMgr.BuildBattleGroundListPacket(packet.battlemasterGuid, _player, bgTypeId));
+#endif
 }
 
 void WorldSession::HandleBattleFieldPortOpcode(WorldPackets::Battleground::BattleFieldPort const& packet)

@@ -362,7 +362,7 @@ namespace WorldPackets { namespace Item
         ObjectGuid vendorGuid;
         uint32 vendorSlot = 0;      // vendor slot, numbered from 1 at client
         uint32 newCount = 0;        // new stock count (0xFFFFFFFF if unlimited)
-        uint32 purchaseCount = 0;   // number of items purchased
+        uint32 purchaseCount = 0;   // number of items purchased, only sent since 1.12
 
         explicit BuyItemResponse() : ServerPacket(SMSG_BUY_ITEM) {}
         size_t EstimateFinalSize() const override;

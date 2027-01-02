@@ -217,7 +217,11 @@ size_t WorldPackets::Pet::PetSpells::EstimateFinalSize() const
            sizeof(enabledFlags) + 
            sizeof(actionButtons) +
            sizeof(uint8) /*actions.size*/ +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
            sizeof(uint32) * actions.size() +
+#else
+           sizeof(uint16) * actions.size() +
+#endif
            sizeof(uint8) /*cooldowns.size*/ + 
            (sizeof(PetSpellCooldown::spellId) +
             sizeof(PetSpellCooldown::category) +
@@ -242,7 +246,11 @@ void WorldPackets::Pet::PetSpells::AppendBodyTo(ByteBuffer& buffer) const
 
     buffer << uint8(actions.size());
     for (auto const& action : actions)
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
         buffer << action;
+#else
+        buffer << uint16(action); // only the spell id
+#endif
 
     buffer << uint8(cooldowns.size());
     for (auto const& itr : cooldowns)

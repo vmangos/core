@@ -76,12 +76,16 @@ void WorldPackets::Chat::ChatMessageNotification::AppendBodyTo(ByteBuffer& buffe
         case CHAT_MSG_SAY:
         case CHAT_MSG_PARTY:
         case CHAT_MSG_YELL:
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
             buffer << speechBubbleGuid;
+#endif
             buffer << senderGuid;
             break;
         case CHAT_MSG_MONSTER_SAY:
         case CHAT_MSG_MONSTER_YELL:
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
             buffer << speechBubbleGuid;
+#endif
             buffer << uint32(senderName.size() + 1); // length including null terminator
             buffer << senderName;
             buffer << targetGuid;

@@ -13,6 +13,8 @@ namespace WorldPackets { namespace Battleground
     public:
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
         uint32 mapId = 0;
+#elif SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_3_1
+        ObjectGuid battlemasterGuid;
 #endif
 
         explicit BattlefieldListRequest() : ClientPacket(CMSG_BATTLEFIELD_LIST) {}
@@ -92,7 +94,15 @@ namespace WorldPackets { namespace Battleground
     class BattlefieldJoin final : public ClientPacket
     {
     public:
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
         uint32 mapId = 0;
+#else
+        ObjectGuid battlemasterGuid;
+#endif
+        uint32 instanceId = 0;    // client-side battleground instance id, 0 for the first available one
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+        bool joinAsGroup = false;
+#endif
 
         explicit BattlefieldJoin() : ClientPacket(CMSG_BATTLEFIELD_JOIN) {}
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
@@ -110,7 +120,7 @@ namespace WorldPackets { namespace Battleground
     {
     public:
         std::vector<BattlegroundPlayerPosition> players; // team members outside of the own raid group, max 40 in the client
-        nonstd::optional<BattlegroundPlayerPosition> flagCarrier;
+        nonstd::optional<BattlegroundPlayerPosition> flagCarrier; // only sent since 1.6
 
         explicit BattlegroundPlayerPositions() : ServerPacket(MSG_BATTLEGROUND_PLAYER_POSITIONS) {}
         size_t EstimateFinalSize() const override;
@@ -135,16 +145,18 @@ namespace WorldPackets { namespace Battleground
         uint32 queueSlot = 0;        // queue id (0...2) - player can be in 3 queues in time
 #endif
         uint32 mapId = 0;
-        uint8  bracketId = 0;        // battleground bracket id
+        uint8  bracketId = 0;        // battleground bracket id, only sent since 1.5
         uint32 clientInstanceId = 0; // client-side battleground instance id
         uint32 statusId = 0;         // see enum BattleGroundStatus
 
         // Interpretation of time1/time2 depends on statusId:
-        //   STATUS_WAIT_QUEUE  : time1 = average wait time (ms), time2 = time in queue (ms)
+        //   STATUS_WAIT_QUEUE  : time1 = average wait time (ms), time2 = time in queue (ms), only sent since 1.5
         //   STATUS_WAIT_JOIN   : time1 = time to remove from queue (ms)
-        //   STATUS_IN_PROGRESS : time1 = time to auto-leave (ms), time2 = time since bg start (ms)
+        //   STATUS_IN_PROGRESS : time1 = time to auto-leave (ms), time2 = time since bg start (ms), only sent since 1.6
         uint32 time1 = 0;
         uint32 time2 = 0;
+
+        bool IsTime2Sent() const;
 
         explicit BattlefieldStatus() : ServerPacket(SMSG_BATTLEFIELD_STATUS) {}
         size_t EstimateFinalSize() const override;
@@ -216,12 +228,23 @@ namespace WorldPackets { namespace Battleground
     class BattlefieldList final : public ServerPacket
     {
     public:
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1 || SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_3_1
         ObjectGuid battlemasterGuid;
 #endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
         uint32 mapId = 0; // battleground map id
-        uint8  bracketId = 0;
+        uint8  bracketId = 0; // only sent since 1.5
         std::vector<uint32> instanceIds; // list of available bg instance ids
+#else
+        struct BattlefieldEntry
+        {
+            uint32 mapId = 0;
+            uint32 instanceId = 0;
+            bool unk = false; // last value that GetBattlefieldInfo returns to the UI
+        };
+
+        std::vector<BattlefieldEntry> battlefields;
+#endif
 
         explicit BattlefieldList() : ServerPacket(SMSG_BATTLEFIELD_LIST) {}
         size_t EstimateFinalSize() const override;

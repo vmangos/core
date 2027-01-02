@@ -221,7 +221,10 @@ void WorldPackets::Movement::MoveTeleport::AppendBodyTo(ByteBuffer& buffer) cons
 
 size_t WorldPackets::Movement::MoveKnockBack::EstimateFinalSize() const
 {
-    return sizeof(uint8) + sizeof(moverGuid) + /*packed*/
+    return
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
+           sizeof(uint8) + sizeof(moverGuid) + /*packed*/
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
            sizeof(movementCounter) +
 #endif
@@ -233,7 +236,9 @@ size_t WorldPackets::Movement::MoveKnockBack::EstimateFinalSize() const
 
 void WorldPackets::Movement::MoveKnockBack::AppendBodyTo(ByteBuffer& buffer) const
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     buffer << moverGuid.WriteAsPackedClientBuildAware();
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
     buffer << movementCounter;
 #endif

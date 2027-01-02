@@ -243,7 +243,7 @@ namespace WorldPackets { namespace Movement
     class MoveKnockBack final : public ServerPacket
     {
     public:
-        ObjectGuid moverGuid;
+        ObjectGuid moverGuid; // only sent since 1.4, older clients always move the own player
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
         uint32 movementCounter = 0; // sent back by the client in the ack
 #endif

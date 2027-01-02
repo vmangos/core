@@ -129,6 +129,20 @@ namespace WorldPackets { namespace Spell
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_5_1
+    class SpellReflect final : public ServerPacket
+    {
+    public:
+        ObjectGuid casterGuid;
+        ObjectGuid targetGuid; // unit that reflected the spell
+        uint32 spellId = 0;
+
+        explicit SpellReflect() : ServerPacket(SMSG_SPELL_REFLECT) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
+
     class ProcResist final : public ServerPacket
     {
     public:
@@ -233,7 +247,11 @@ namespace WorldPackets { namespace Spell
         };
 
         ObjectGuid casterGuid;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
         std::vector<SpellCooldownEntry> cooldownEntries;
+#else
+        SpellCooldownEntry cooldownEntry { 0, 0 };
+#endif
 
         explicit SpellCooldown() : ServerPacket(SMSG_SPELL_COOLDOWN) {}
         size_t EstimateFinalSize() const override;
@@ -529,7 +547,7 @@ namespace WorldPackets { namespace Spell
     {
     public:
         ObjectGuid casterGuid;
-        std::string casterName;
+        std::string casterName; // only sent since 1.7
         bool sickness = false; // warns it will cause ressurrection sickness
         bool delayed = false; // if false ignore delay sent with SMSG_CORPSE_RECLAIM_DELAY
 

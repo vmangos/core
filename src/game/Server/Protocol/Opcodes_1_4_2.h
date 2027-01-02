@@ -699,7 +699,7 @@ enum OpcodesList
     SMSG_AREA_TRIGGER_MESSAGE                  = 696,
     CMSG_TOGGLE_HELM                           = 697,
     CMSG_TOGGLE_CLOAK                          = 698,
-    SMSG_MEETINGSTONE_JOINFAILED               = 699,
+    SMSG_SPELL_REFLECT                         = 699,
     SMSG_PLAYER_SKINNED                        = 700,
     SMSG_DURABILITY_DAMAGE_DEATH               = 701,
     CMSG_SET_EXPLORATION                       = 702,

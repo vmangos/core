@@ -1560,6 +1560,7 @@ void Pet::_LoadSpellCooldowns()
 
     if (Player* owner = GetOwnerPlayer())
     {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
         auto packet = std::make_unique<WorldPackets::Spell::SpellCooldown>();
         packet->casterGuid = GetObjectGuid();
         packet->cooldownEntries = std::move(cooldownEntries);
@@ -1571,6 +1572,14 @@ void Pet::_LoadSpellCooldowns()
             pkt->WritePacket(packet);
             owner->GetSession()->SendPacket(&packet);
         }, 1);
+#else
+        // cooldown packet is ignored if create object is not received yet
+        owner->m_Events.AddLambdaEventAtOffset([owner, petGuid = GetObjectGuid(), entries = std::move(cooldownEntries)]()
+        {
+            for (auto const& entry : entries)
+                owner->SendSpellCooldown(entry.spellId, Milliseconds(entry.cooldown), petGuid);
+        }, 1);
+#endif
     }
 }
 

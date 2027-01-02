@@ -113,7 +113,11 @@ void WorldSession::HandleGMTicketCreateOpcode(WorldPackets::GmTicket::GmTicketCr
             return;
 
         ticket = new GmTicket(GetPlayer());
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
         ticket->SetPosition(packet.mapId, packet.x, packet.y, packet.z);
+#else
+        ticket->SetPosition(GetPlayer()->GetMapId(), packet.x, packet.y, packet.z);
+#endif
         ticket->SetMessage(packet.ticketText);
         ticket->SetTicketType(packet.ticketType);
 

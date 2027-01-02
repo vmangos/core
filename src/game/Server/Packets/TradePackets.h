@@ -69,7 +69,7 @@ namespace WorldPackets { namespace Trade
                             // EQUIP_ERR_CANT_CARRY_MORE_OF_THIS 0 = own, 1 = target's
                             // EQUIP_ERR_MISSING_REAGENT 0 = message, 1 = none
         uint32 closeItemLimitCategory = 0;
-        // ONLY_CONJURED extra field
+        // ONLY_CONJURED extra field, only sent since 1.12
         uint8 slot = 0;
 
         explicit TradeStatus() : ServerPacket(SMSG_TRADE_STATUS) {}

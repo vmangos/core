@@ -699,6 +699,6 @@ enum OpcodesList
     SMSG_AREA_TRIGGER_MESSAGE                  = 696,
     CMSG_TOGGLE_HELM                           = 697,
     CMSG_TOGGLE_CLOAK                          = 698,
-    SMSG_MEETINGSTONE_JOINFAILED               = 699,
+    SMSG_SPELL_REFLECT                         = 699,
     NUM_MSG_TYPES                              = 700
 };

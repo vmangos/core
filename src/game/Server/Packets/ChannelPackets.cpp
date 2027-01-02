@@ -137,7 +137,9 @@ void WorldPackets::Channel::ChannelNotify::AppendBodyTo(ByteBuffer& buffer) cons
             break;
         case CHAT_YOU_JOINED_NOTICE:
             buffer << channelFlags;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
             buffer << uint32(0); // the non-zero number will be appended to the channel name
+#endif
             if (!topic.empty())
                 buffer << topic;
             break;

@@ -8,7 +8,9 @@ void WorldPackets::GmTicket::GmTicketCreate::ReadFromWorldPacket(WorldPacket& re
     recv_data >> type;
     ticketType = static_cast<TicketType>(type);
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     recv_data >> mapId;
+#endif
     recv_data >> x;
     recv_data >> y;
     recv_data >> z;
@@ -90,12 +92,14 @@ size_t WorldPackets::GmTicket::GmTicketGetTicket::EstimateFinalSize() const
 
     return sizeof(status) +
            message.size() + sizeof(char) + /*null terminator*/
-           sizeof(ticketType) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
            sizeof(lastModifiedAge) +
            sizeof(oldestTicketAge) +
            sizeof(estimatedWaitTime) +
            sizeof(escalationStatus) +
-           sizeof(openedByGMStatus);
+           sizeof(openedByGMStatus) +
+#endif
+           sizeof(ticketType);
 }
 
 void WorldPackets::GmTicket::GmTicketGetTicket::AppendBodyTo(ByteBuffer& buffer) const
@@ -105,11 +109,13 @@ void WorldPackets::GmTicket::GmTicketGetTicket::AppendBodyTo(ByteBuffer& buffer)
     {
         buffer << message;
         buffer << ticketType;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
         buffer << lastModifiedAge;
         buffer << oldestTicketAge;
         buffer << estimatedWaitTime;
         buffer << escalationStatus;
         buffer << openedByGMStatus;
+#endif
     }
 }
 

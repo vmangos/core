@@ -599,6 +599,7 @@ void WorldSession::HandleRaidReadyCheckOpcode(WorldPackets::Group::RaidReadyChec
 }
 #endif
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
 static std::vector<WorldPackets::Group::PartyMemberAura> GetPartyMemberAuras(Unit const* unit, uint64 auraMask, uint8 firstSlot, uint8 endSlot)
 {
     std::vector<WorldPackets::Group::PartyMemberAura> auras;
@@ -660,9 +661,11 @@ static std::unique_ptr<ServerPacket> BuildPartyMemberStatsPacket(uint16 opcode, 
 
     return packet;
 }
+#endif
 
 std::unique_ptr<ServerPacket> WorldSession::BuildPartyMemberStatsChangedPacket(Player* player)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     uint32 mask = player->GetGroupUpdateFlag();
 
     if (mask & GROUP_UPDATE_FLAG_POWER_TYPE) // if update power type, update current/max power also
@@ -672,6 +675,30 @@ std::unique_ptr<ServerPacket> WorldSession::BuildPartyMemberStatsChangedPacket(P
         mask |= (GROUP_UPDATE_FLAG_PET_CUR_POWER | GROUP_UPDATE_FLAG_PET_MAX_POWER);
 
     return BuildPartyMemberStatsPacket(SMSG_PARTY_MEMBER_STATS, player, mask, false);
+#else
+    // always has all fields, no matter what changed
+    auto packet = std::make_unique<WorldPackets::Group::PartyMemberStats>(SMSG_PARTY_MEMBER_STATS);
+    Powers powerType = player->GetPowerType();
+    packet->playerGuid = player->GetObjectGuid();
+    packet->currentHealth = player->GetHealth();
+    packet->maxHealth = player->GetMaxHealth();
+    packet->powerType = uint8(powerType);
+    packet->currentPower = player->GetPower(powerType);
+    packet->maxPower = player->GetMaxPower(powerType);
+    packet->level = player->GetLevel();
+    packet->areaId = player->GetCachedAreaId();
+    packet->mapId = player->GetMapId();
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
+    packet->x = int16(player->GetPositionX());
+    packet->y = int16(player->GetPositionY());
+#else
+    packet->x = player->GetPositionX();
+    packet->y = player->GetPositionY();
+    packet->z = player->GetPositionZ();
+#endif
+    packet->status = GetGroupMemberStatus(player);
+    return packet;
+#endif
 }
 
 /*this procedure handles clients CMSG_REQUEST_PARTY_MEMBER_STATS request*/

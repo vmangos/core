@@ -12,12 +12,17 @@ void WorldPackets::Instance::InstanceReset::AppendBodyTo(ByteBuffer& buffer) con
 
 size_t WorldPackets::Instance::InstanceResetFailed::EstimateFinalSize() const
 {
-    return sizeof(reason) +
+    return
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+           sizeof(reason) +
+#endif
            sizeof(mapId);
 }
 void WorldPackets::Instance::InstanceResetFailed::AppendBodyTo(ByteBuffer& buffer) const
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
     buffer << reason;
+#endif
     buffer << mapId;
 }
 

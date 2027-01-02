@@ -1206,6 +1206,19 @@ void Spell::DoAllEffectOnTarget(TargetInfo *target)
 
     if (missInfo == SPELL_MISS_NONE)                        // In case spell hit target, do all effect on that target
         DoSpellHitOnUnit(unit, effectMask);
+
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_5_1
+    // combat log message, later clients get it from the miss condition in SMSG_SPELL_GO
+    if (missInfo == SPELL_MISS_REFLECT && m_casterUnit)
+    {
+        auto packet = std::make_unique<WorldPackets::Spell::SpellReflect>();
+        packet->casterGuid = m_casterUnit->GetObjectGuid();
+        packet->targetGuid = target->targetGUID;
+        packet->spellId = m_spellInfo->Id;
+        m_casterUnit->SendMessageToSet(std::move(packet), true);
+    }
+#endif
+
     if (missInfo == SPELL_MISS_REFLECT && target->reflectResult == SPELL_MISS_NONE)
     {
         if (m_casterUnit)

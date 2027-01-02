@@ -1434,17 +1434,28 @@ std::unique_ptr<ServerPacket> BattleGroundMgr::BuildBattleGroundListPacket(Objec
     uint32 mapId = GetBattleGrounMapIdByTypeId(bgTypeId);
 
     auto packet = std::make_unique<WorldPackets::Battleground::BattlefieldList>();
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1 || SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_3_1
     packet->battlemasterGuid = guid;
 #endif
-    packet->mapId = mapId;
-    packet->bracketId = player->GetBattleGroundBracketIdFromLevel(bgTypeId);
 
     uint32 bracketId = player->GetBattleGroundBracketIdFromLevel(bgTypeId);
     ClientBattleGroundIdSet const& ids = m_clientBattleGroundIds[bgTypeId][bracketId];
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
+    packet->mapId = mapId;
+    packet->bracketId = bracketId;
     packet->instanceIds.reserve(ids.size());
     for (auto const id : ids)
         packet->instanceIds.push_back(id);
+#else
+    packet->battlefields.reserve(ids.size());
+    for (auto const id : ids)
+    {
+        WorldPackets::Battleground::BattlefieldList::BattlefieldEntry battlefield;
+        battlefield.mapId = mapId;
+        battlefield.instanceId = id;
+        packet->battlefields.push_back(battlefield);
+    }
+#endif
 
     return packet;
 }

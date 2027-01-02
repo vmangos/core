@@ -809,7 +809,11 @@ Handlers BuildOpcodeList()
     INVALID_PACKET(SMSG_AREA_TRIGGER_MESSAGE,         UnhandleReason::SendByServer);
     DEFINE_HANDLER(CMSG_TOGGLE_HELM,                  STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleShowingHelmOpcode);
     DEFINE_HANDLER(CMSG_TOGGLE_CLOAK,                 STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleShowingCloakOpcode);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     INVALID_PACKET(SMSG_MEETINGSTONE_JOINFAILED,      UnhandleReason::SendByServer);
+#else
+    INVALID_PACKET(SMSG_SPELL_REFLECT,                UnhandleReason::SendByServer);
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     INVALID_PACKET(SMSG_PLAYER_SKINNED,               UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_DURABILITY_DAMAGE_DEATH,      UnhandleReason::SendByServer);

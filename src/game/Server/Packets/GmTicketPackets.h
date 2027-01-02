@@ -12,12 +12,14 @@ namespace WorldPackets { namespace GmTicket
     {
     public:
         TicketType ticketType;
-        uint32 mapId;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+        uint32 mapId = 0;
+#endif
         float x, y, z;
         std::string ticketText;
         std::string reservedForFutureUse;
 
-        explicit GmTicketCreate() : ClientPacket(CMSG_GMTICKET_CREATE), ticketType(), mapId(0), x(0), y(0), z(0) {}
+        explicit GmTicketCreate() : ClientPacket(CMSG_GMTICKET_CREATE), ticketType(), x(0), y(0), z(0) {}
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };
 
@@ -101,6 +103,8 @@ namespace WorldPackets { namespace GmTicket
         // following fields are only serialized when status == GMTICKET_STATUS_HASTEXT (0x06)
         std::string message;
         uint8 ticketType = 0;
+
+        // only sent since 1.11
         float lastModifiedAge = 0.0f;
         float oldestTicketAge = 0.0f;
         float estimatedWaitTime = 0.0f; // Estimated wait time ?

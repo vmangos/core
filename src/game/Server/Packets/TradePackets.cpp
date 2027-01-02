@@ -41,9 +41,11 @@ size_t WorldPackets::Trade::TradeStatus::EstimateFinalSize() const
                    sizeof(closeResult) +
                    sizeof(closeUnk) +
                    sizeof(closeItemLimitCategory);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
         case TRADE_STATUS_ONLY_CONJURED:
             return sizeof(status) +
                    sizeof(slot);
+#endif
         default:
             return sizeof(status);
     }
@@ -62,9 +64,11 @@ void WorldPackets::Trade::TradeStatus::AppendBodyTo(ByteBuffer& buffer) const
             buffer << closeUnk;
             buffer << closeItemLimitCategory;
             break;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
         case TRADE_STATUS_ONLY_CONJURED:
             buffer << slot;
             break;
+#endif
         default:
             break;
     }

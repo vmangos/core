@@ -539,6 +539,7 @@ void WorldPackets::Misc::ServerMessage::AppendBodyTo(ByteBuffer& buffer) const
     buffer << text;
 }
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
 size_t WorldPackets::Misc::MeetingstoneJoinFailed::EstimateFinalSize() const
 {
     return sizeof(reason);
@@ -548,6 +549,7 @@ void WorldPackets::Misc::MeetingstoneJoinFailed::AppendBodyTo(ByteBuffer& buffer
 {
     buffer << reason;
 }
+#endif
 
 size_t WorldPackets::Misc::MeetingstoneSetQueue::EstimateFinalSize() const
 {
@@ -574,7 +576,7 @@ void WorldPackets::Misc::MeetingstoneSetQueue::AppendBodyTo(ByteBuffer& buffer) 
 
 size_t WorldPackets::Misc::LookingForGroupResult::EstimateFinalSize() const
 {
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
     return sizeof(uint32) + /*listed players count*/
            sizeof(totalCount) +
            players.size() * 
@@ -590,7 +592,7 @@ size_t WorldPackets::Misc::LookingForGroupResult::EstimateFinalSize() const
 
 void WorldPackets::Misc::LookingForGroupResult::AppendBodyTo(ByteBuffer& buffer) const
 {
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
     buffer << uint32(players.size());
     buffer << totalCount;
     for (auto const& player : players)
@@ -637,16 +639,21 @@ void WorldPackets::Misc::MeetingstoneComplete::AppendBodyTo(ByteBuffer& /*buffer
 
 size_t WorldPackets::Misc::PvpCredit::EstimateFinalSize() const
 {
-    return sizeof(honor) +
+    return
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
            sizeof(victimGuid) +
-           sizeof(victimRank);
+           sizeof(victimRank) +
+#endif
+           sizeof(honor);
 }
 
 void WorldPackets::Misc::PvpCredit::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << honor;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     buffer << victimGuid;
     buffer << victimRank;
+#endif
 }
 
 size_t WorldPackets::Misc::SetForcedReactions::EstimateFinalSize() const
@@ -1085,14 +1092,19 @@ void WorldPackets::Misc::DismountResult::AppendBodyTo(ByteBuffer& buffer) const
 
 size_t WorldPackets::Misc::RaidGroupOnly::EstimateFinalSize() const
 {
-    return sizeof(timer) +
-           sizeof(errorCode);
+    return
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
+           sizeof(errorCode) +
+#endif
+           sizeof(timer);
 }
 
 void WorldPackets::Misc::RaidGroupOnly::AppendBodyTo(ByteBuffer& buffer) const
 {
     buffer << timer;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     buffer << errorCode;
+#endif
 }
 
 size_t WorldPackets::Misc::SetRestStart::EstimateFinalSize() const
@@ -1160,12 +1172,18 @@ void WorldPackets::Misc::LoginSetTimeSpeed::AppendBodyTo(ByteBuffer& buffer) con
 
 size_t WorldPackets::Misc::TransferAborted::EstimateFinalSize() const
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     return sizeof(reason);
+#else
+    return 0;
+#endif
 }
 
 void WorldPackets::Misc::TransferAborted::AppendBodyTo(ByteBuffer& buffer) const
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     buffer << reason;
+#endif
 }
 
 size_t WorldPackets::Misc::SummonRequest::EstimateFinalSize() const
@@ -1260,7 +1278,10 @@ void WorldPackets::Misc::UpdateWorldState::AppendBodyTo(ByteBuffer& buffer) cons
 
 size_t WorldPackets::Misc::InitWorldStates::EstimateFinalSize() const
 {
-    return sizeof(mapId) +
+    return
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+           sizeof(mapId) +
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
            sizeof(zoneId) +
 #endif
@@ -1274,7 +1295,9 @@ size_t WorldPackets::Misc::InitWorldStates::EstimateFinalSize() const
 
 void WorldPackets::Misc::InitWorldStates::AppendBodyTo(ByteBuffer& buffer) const
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     buffer << mapId;
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
     buffer << zoneId;
 #endif
@@ -1572,10 +1595,16 @@ void WorldPackets::Misc::ScriptMessage::AppendBodyTo(ByteBuffer& buffer) const
 
 size_t WorldPackets::Misc::StandStateChangeFailure::EstimateFinalSize() const
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+    return 0;
+#else
     return sizeof(standState);
+#endif
 }
 
 void WorldPackets::Misc::StandStateChangeFailure::AppendBodyTo(ByteBuffer& buffer) const
 {
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_10_2
     buffer << standState;
+#endif
 }

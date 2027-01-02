@@ -100,6 +100,7 @@ enum RollVote
 
 enum GroupMemberStatus
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     MEMBER_STATUS_ONLINE    = 0x0001,                       // Lua_UnitIsConnected
     MEMBER_STATUS_PVP       = 0x0002,                       // Lua_UnitIsPVP
     MEMBER_STATUS_DEAD      = 0x0004,                       // Lua_UnitIsDead
@@ -108,6 +109,12 @@ enum GroupMemberStatus
     MEMBER_STATUS_OFFLINE   = 0x0020,                       // used in calls from Lua_GetPlayerMapPosition/Lua_GetBattlefieldFlagPosition, while set they ignore the sent position
     MEMBER_STATUS_AFK       = 0x0040,                       // Lua_UnitIsAFK
     MEMBER_STATUS_DND       = 0x0080,                       // Lua_UnitIsDND
+#else
+    MEMBER_STATUS_ONLINE    = 0x0001,                       // Lua_UnitIsConnected
+    MEMBER_STATUS_GHOST     = 0x0004,                       // Lua_UnitIsGhost
+    MEMBER_STATUS_PVP       = 0x0008,                       // Lua_UnitIsPVP
+    MEMBER_STATUS_DEAD      = 0x0010,                       // Lua_GetRaidRosterInfo
+#endif
 };
 
 GroupMemberStatus GetGroupMemberStatus(Player const* member);

@@ -109,7 +109,7 @@ size_t WorldPackets::Query::CreatureQueryResponse::EstimateFinalSize() const
            sizeof(CreatureInfo::pet_spell_list_id) +
 #endif
            sizeof(uint32) + /*displayId*/
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
            sizeof(CreatureInfo::civilian) +
 #endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
@@ -164,7 +164,7 @@ void WorldPackets::Query::CreatureQueryResponse::AppendBodyTo(ByteBuffer& buffer
     buffer << creatureInfo->pet_spell_list_id;
 #endif
     buffer << creatureInfo->display_id[0];
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     buffer << creatureInfo->civilian;
 #endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
@@ -190,8 +190,10 @@ size_t WorldPackets::Query::GameObjectQueryResponse::EstimateFinalSize() const
 #if SUPPORTED_CLIENT_BUILD >= CLIENT_BUILD_1_12_1
            gameObjectInfo->icon.size() + sizeof(char) + /*null terminator*/
            RawDataSize_1_12_1;
-#else
+#elif SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
            RawDataSize_Legacy;
+#else
+           RawDataSize_1_2_4;
 #endif
 }
 
@@ -228,9 +230,11 @@ void WorldPackets::Query::GameObjectQueryResponse::AppendBodyTo(ByteBuffer& buff
     buffer << gameObjectInfo->icon;
     // The client interprets this as 24 int32 values (96 bytes) on 1.12.1+.
     buffer.append(reinterpret_cast<uint8 const*>(gameObjectInfo->raw.data), RawDataSize_1_12_1);
-#else
+#elif SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     // Legacy clients consume the same blob format but only the first 16 int32 values (64 bytes).
     buffer.append(reinterpret_cast<uint8 const*>(gameObjectInfo->raw.data), RawDataSize_Legacy);
+#else
+    buffer.append(reinterpret_cast<uint8 const*>(gameObjectInfo->raw.data), RawDataSize_1_2_4);
 #endif
 }
 

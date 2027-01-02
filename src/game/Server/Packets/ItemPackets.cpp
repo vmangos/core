@@ -304,8 +304,10 @@ size_t WorldPackets::Item::BuyItemResponse::EstimateFinalSize() const
 {
     return sizeof(vendorGuid) +
            sizeof(vendorSlot) +
-           sizeof(newCount) +
-           sizeof(purchaseCount);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+           sizeof(purchaseCount) +
+#endif
+           sizeof(newCount);
 }
 
 void WorldPackets::Item::BuyItemResponse::AppendBodyTo(ByteBuffer& buffer) const
@@ -313,7 +315,9 @@ void WorldPackets::Item::BuyItemResponse::AppendBodyTo(ByteBuffer& buffer) const
     buffer << vendorGuid;
     buffer << vendorSlot;
     buffer << newCount;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
     buffer << purchaseCount;
+#endif
 }
 
 size_t WorldPackets::Item::InventoryChangeFailure::EstimateFinalSize() const

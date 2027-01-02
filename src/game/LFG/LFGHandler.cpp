@@ -122,9 +122,11 @@ void WorldSession::HandleMeetingStoneInfoOpcode(NullClientPacket const& /*packet
 
 void WorldSession::SendMeetingstoneFailed(uint8 status)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     auto packet = std::make_unique<WorldPackets::Misc::MeetingstoneJoinFailed>();
     packet->reason = status;
     SendPacket(std::move(packet));
+#endif
 }
 
 void WorldSession::SendMeetingstoneSetqueue(uint32 areaid, uint8 status, ObjectGuid meetingStoneGuid)

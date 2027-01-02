@@ -171,7 +171,9 @@ void PacketBuilder::WriteCreate(MoveSpline const& move_spline, ByteBuffer& data)
         else
             data.append<Vector3>(&move_spline.getPath()[0], nodes);
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
         data << (move_spline.isCyclic() ? Vector3::zero() : move_spline.FinalDestination());
+#endif
     }
 }
 }

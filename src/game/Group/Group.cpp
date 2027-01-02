@@ -55,12 +55,14 @@ GroupMemberStatus GetGroupMemberStatus(Player const* member = nullptr)
             flags |= MEMBER_STATUS_GHOST;
         else if (member->IsDead())
             flags |= MEMBER_STATUS_DEAD;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
         if (member->IsFFAPvP())
             flags |= MEMBER_STATUS_PVP_FFA;
         if (member->IsAFK())
             flags |= MEMBER_STATUS_AFK;
         if (member->IsDND())
             flags |= MEMBER_STATUS_DND;
+#endif
     }
 
     return GroupMemberStatus(flags);

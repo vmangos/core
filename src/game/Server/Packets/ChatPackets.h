@@ -71,7 +71,7 @@ namespace WorldPackets { namespace Chat
         uint8 chatTag = 0; // PlayerChatTag
 
         // Which of the fields below are sent depends on the type.
-        ObjectGuid speechBubbleGuid; // unit that shows the speech bubble, only SAY, PARTY, YELL, MONSTER_SAY and MONSTER_YELL
+        ObjectGuid speechBubbleGuid; // unit that shows the speech bubble, only SAY, PARTY, YELL, MONSTER_SAY and MONSTER_YELL since 1.3
         ObjectGuid senderGuid;       // author of the message, not sent for monster and raid boss types
         std::string senderName;      // only monster and raid boss types
         ObjectGuid targetGuid;       // only monster and raid boss types

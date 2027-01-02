@@ -21118,7 +21118,11 @@ void Player::SendSpellCooldown(uint32 spellId, Milliseconds cooldown, ObjectGuid
 {
     auto packet = std::make_unique<WorldPackets::Spell::SpellCooldown>();
     packet->casterGuid = target;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     packet->cooldownEntries.emplace_back(spellId, uint32(cooldown.count()));
+#else
+    packet->cooldownEntry = { spellId, uint32(cooldown.count()) };
+#endif
     GetSession()->SendPacket(std::move(packet));
 }
 
@@ -22431,8 +22435,10 @@ void Player::RemoveAllCooldowns(bool sendOnly /*= false*/)
 void Player::LockOutSpells(SpellSchoolMask schoolMask, uint32 duration)
 {
     TimePoint lockoutExpireTime = std::chrono::milliseconds(duration) + sWorld.GetCurrentClockTime();
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     auto packet = std::make_unique<WorldPackets::Spell::SpellCooldown>();
     packet->casterGuid = GetObjectGuid();
+#endif
 
     // Send CD to clients
     for (auto ownerSpellItr : GetSpellMap())
@@ -22452,11 +22458,19 @@ void Player::LockOutSpells(SpellSchoolMask schoolMask, uint32 duration)
         bool spellCDFound = GetExpireTime(spellEntry, expireTime, isInfinite);
 
         if ((schoolMask & spellEntry->GetSpellSchoolMask()) && (!spellCDFound || expireTime < lockoutExpireTime))
+        {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
             packet->cooldownEntries.emplace_back(spellId, duration);
+#else
+            SendSpellCooldown(spellId, Milliseconds(duration), GetObjectGuid());
+#endif
+        }
     }
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     if (!packet->cooldownEntries.empty())
         GetSession()->SendPacket(std::move(packet));
+#endif
 
     // store lockout
     SpellCaster::LockOutSpells(schoolMask, duration);

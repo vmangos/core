@@ -21,7 +21,7 @@ namespace WorldPackets { namespace Instance
     class InstanceResetFailed final : public ServerPacket
     {
     public:
-        uint32 reason = 0; // InstanceResetFailReason enum value
+        uint32 reason = 0; // InstanceResetFailReason enum value, only sent since 1.12
         uint32 mapId = 0;
 
         explicit InstanceResetFailed() : ServerPacket(SMSG_INSTANCE_RESET_FAILED) {}
