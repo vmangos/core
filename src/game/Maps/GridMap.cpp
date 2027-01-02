@@ -1226,12 +1226,10 @@ class GridTerrain : public Pathing::TerrainSource
         float GetHeight(float x, float y) const override { return m_grid.getHeight(x, y); }
         float GetSteepest(float x, float y) const override { return m_grid.getSteepest(x, y); }
 
-        uint32 GetLiquid(Vector3 const& position, bool inObject) const override
+        uint32 GetLiquid(Vector3 const& place, bool inObject) const override
         {
-            // This is asked while the grid loads: no other one may be loaded for it.
-            int x, y;
-            Pathing::Graph::GetTileAt(position.x, position.y, x, y);
-            if (x != m_x || y != m_y)
+            Vector3 position = place;
+            if (!MoveInside(position))
                 return 0;
 
             GridMapLiquidData data;
@@ -1255,10 +1253,7 @@ class GridTerrain : public Pathing::TerrainSource
             Vector3 places[] = { from, to };
             for (Vector3& place : places)
             {
-                // As in GetLiquid
-                int x, y;
-                Pathing::Graph::GetTileAt(place.x, place.y, x, y);
-                if (x != m_x || y != m_y)
+                if (!MoveInside(place))
                     return false;
                 float const floor = m_owner.GetHeightStatic(place.x, place.y, place.z + 0.3f);
                 if (std::fabs(floor - place.z) > FLOOR_TOLERANCE)
@@ -1278,6 +1273,22 @@ class GridTerrain : public Pathing::TerrainSource
         }
 
     private:
+        // False for a place in another grid. This one is asked while it loads, and holds the lock for that: when another one
+        // is loaded for it, it waits for itself forever. On the border it is down to rounding which one a place is in, so it
+        // is moved off there.
+        bool MoveInside(Vector3& place) const
+        {
+            static constexpr float MARGIN = 0.05f;
+            int x, y;
+            Pathing::Graph::GetTileAt(place.x, place.y, x, y);
+            if (x != m_x || y != m_y)
+                return false;
+            float const highX = (32 - m_y) * SIZE_OF_GRIDS, highY = (32 - m_x) * SIZE_OF_GRIDS;
+            place.x = std::min(std::max(place.x, highX - SIZE_OF_GRIDS + MARGIN), highX - MARGIN);
+            place.y = std::min(std::max(place.y, highY - SIZE_OF_GRIDS + MARGIN), highY - MARGIN);
+            return true;
+        }
+
         TerrainInfo const& m_owner;
         GridMap& m_grid;
         int m_x, m_y;
