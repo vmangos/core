@@ -153,15 +153,15 @@ static bool IsOver(std::vector<Plane> const& walls, Vec3 const& p)
 }
 
 // Where a swimmer gets out: halfway along the line in which a floor meets the surface. Only the part near the leaf counts.
-static Maybe<Vec3> LandingPlace(Floor const& floor, Box const& reach, float surface)
+static nonstd::optional<Vec3> LandingPlace(Floor const& floor, Box const& reach, float surface)
 {
     Box water = reach.Column();
     water.high.z = surface;
     Outline part = floor.shape;
     if (!KeepInside(part, water))
-        return Nothing;
+        return nonstd::nullopt;
     part.erase(std::remove_if(part.begin(), part.end(), [=](Vec3 const& p) { return std::fabs(p.z - surface) > Limits::CLIP_THICKNESS; }), part.end());
-    return part.empty() ? Nothing : Maybe<Vec3>((part.front() + part.back()) * 0.5f);
+    return part.empty() ? nonstd::nullopt : nonstd::optional<Vec3>((part.front() + part.back()) * 0.5f);
 }
 
 // Whether the straight way between two points gets into the space over a floor
@@ -200,7 +200,7 @@ static bool IsBetween(Scene const& scene, uint32_t floorIndex, Vec3 from, Vec3 t
 }
 
 // The edge that one gets to from outside a floor, and the point there. The last edge that is possible is taken.
-static Maybe<Foothold> AtEdge(Scene const& scene, uint32_t floorIndex, Vec3 const& from)
+static nonstd::optional<Foothold> AtEdge(Scene const& scene, uint32_t floorIndex, Vec3 const& from)
 {
     Floor const& floor = *scene.floors[floorIndex];
     std::vector<Plane> const& walls = scene.walls[floorIndex];
@@ -217,49 +217,49 @@ static Maybe<Foothold> AtEdge(Scene const& scene, uint32_t floorIndex, Vec3 cons
         position.z = std::max(level, ground);
         // Nothing is said about x: the shipped files have steps of any length that way.
         if (std::fabs(level - from.z) > HIGHEST_CLIMB || position.z - from.z > HIGHEST_CLIMB || std::fabs(position.y - from.y) > 2.0f)
-            return Nothing;
+            return nonstd::nullopt;
         return Foothold{ position, &floor, uint32_t(edge), 0 };
     }
-    return Nothing;
+    return nonstd::nullopt;
 }
 
-static Maybe<Step> StepOnto(Scene const& scene, uint32_t node, uint32_t floorIndex, std::vector<uint32_t> const& nearby)
+static nonstd::optional<Step> StepOnto(Scene const& scene, uint32_t node, uint32_t floorIndex, std::vector<uint32_t> const& nearby)
 {
     GroundNode const& leaf = scene.tree.nodes[node];
     Floor const& floor = *scene.floors[floorIndex];
     std::vector<Plane> const& walls = scene.walls[floorIndex];
     Box const square = SquareOf(scene, leaf);
-    Maybe<Foothold> foothold;
+    nonstd::optional<Foothold> foothold;
     std::vector<uint32_t> between;
 
-    Maybe<Vec3> const landing = leaf.traits & CELL_SWIM ? LandingPlace(floor, square.Grown(REACH), leaf.liquidLevel) : Nothing;
+    nonstd::optional<Vec3> const landing = leaf.traits & CELL_SWIM ? LandingPlace(floor, square.Grown(REACH), leaf.liquidLevel) : nonstd::nullopt;
     if (landing)
-        foothold = Foothold{ *landing, &floor, Nothing, node };
+        foothold = Foothold{ *landing, &floor, nonstd::nullopt, node };
     else
     {
         if (std::fabs(floor.result.plane.normal.z) <= 1e-9f || std::any_of(walls.begin(), walls.end(), [](Plane const& wall) { return !wall.IsValid(); }))
-            return Nothing;
+            return nonstd::nullopt;
         Vec3 const from = NearestCell(scene, leaf, floor.result.middle);
         if (IsOver(walls, from))
         {
             // The ground and the floor lie on each other.
             float const level = floor.result.plane.LevelAt(from);
             if (!(std::fabs(from.z - level) <= 1.0f))
-                return Nothing;
-            foothold = Foothold{ { from.x, from.y, std::max(from.z, level) }, &floor, Nothing, node };
+                return nonstd::nullopt;
+            foothold = Foothold{ { from.x, from.y, std::max(from.z, level) }, &floor, nonstd::nullopt, node };
         }
         else
         {
             foothold = AtEdge(scene, floorIndex, from);
             if (!foothold)
-                return Nothing;
+                return nonstd::nullopt;
             foothold->node = node;
             Vec3 const aim = foothold->position + Vec3(0.0f, 0.0f, 1.0f);
             for (uint32_t other : nearby)
                 if (other != floorIndex && IsBetween(scene, other, from, aim))
                     between.push_back(other);
             if (between.size() > MOST_FLOORS_BETWEEN || scene.isHidden(from, aim))
-                return Nothing;
+                return nonstd::nullopt;
         }
     }
 
@@ -329,7 +329,7 @@ static std::vector<Step> WithoutDetours(std::vector<Step> steps)
     std::sort(byFloor.begin(), byFloor.end());
 
     std::vector<bool> isGone(steps.size()), hasToStay(steps.size());
-    auto const substituteFor = [&](Step const& step) -> Maybe<uint32_t>
+    auto const substituteFor = [&](Step const& step) -> nonstd::optional<uint32_t>
     {
         for (uint32_t floor : step.between)
             for (auto it = std::lower_bound(byFloor.begin(), byFloor.end(), std::make_pair(floor, 0u)); it != byFloor.end() && it->first == floor; ++it)
@@ -338,13 +338,13 @@ static std::vector<Step> WithoutDetours(std::vector<Step> steps)
                 if (!isGone[it->second] && step.x * other.x + step.y * other.y > 0.8660254f)        // within 30 degrees
                     return it->second;
             }
-        return Nothing;
+        return nonstd::nullopt;
     };
     for (uint32_t i = 0; i < steps.size(); ++i)
     {
         if (hasToStay[i] || !hasDirection(steps[i]))
             continue;
-        if (Maybe<uint32_t> const other = substituteFor(steps[i]))
+        if (nonstd::optional<uint32_t> const other = substituteFor(steps[i]))
         {
             isGone[i] = true;
             hasToStay[*other] = true;
@@ -369,7 +369,7 @@ std::vector<Foothold> Pathing::FindFootholds(int x, int y, GroundTree const& tre
     std::vector<Step> steps;
     for (uint32_t leaf = 0; leaf < nearby.size(); ++leaf)
         for (uint32_t floor : nearby[leaf])
-            if (Maybe<Step> step = StepOnto(scene, tree.leaves[leaf], floor, nearby[leaf]))
+            if (nonstd::optional<Step> step = StepOnto(scene, tree.leaves[leaf], floor, nearby[leaf]))
                 steps.push_back(std::move(*step));
 
     std::vector<Foothold> footholds;

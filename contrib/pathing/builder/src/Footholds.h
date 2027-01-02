@@ -52,7 +52,7 @@ namespace Pathing
     {
         Vec3 position;
         Floor const* onto;
-        Maybe<uint32_t> edge;                               // of the floor, if one steps over it there
+        nonstd::optional<uint32_t> edge;                               // of the floor, if one steps over it there
         uint32_t node;                                      // of the tree, a leaf
     };
 

@@ -215,7 +215,7 @@ void Room::Descend(uint32_t index, Vec3 const& from, Vec3 const& to, std::vector
     Descend(far, between, to, found);
 }
 
-Maybe<float> Room::LiquidAt(Vec3 const& p) const
+nonstd::optional<float> Room::LiquidAt(Vec3 const& p) const
 {
     // Negative ones become too large.
     auto const tileOf = [](float yards) { return uint32_t(int32_t(std::floor(yards / LIQUID_TILE))); };
@@ -223,16 +223,16 @@ Maybe<float> Room::LiquidAt(Vec3 const& p) const
     uint32_t const row = tileOf(p.y - m_poolOrigin.y);
     if (column < m_liquidColumns && row < m_liquidRows && m_isWet[row * m_liquidColumns + column])
         return m_liquidLevels[row * (m_liquidColumns + 1) + column];
-    return Nothing;
+    return nonstd::nullopt;
 }
 
-Maybe<float> Room::SurfaceOver(Outline const& polygon) const
+nonstd::optional<float> Room::SurfaceOver(Outline const& polygon) const
 {
     for (Vec3 const& corner : polygon)
-        if (Maybe<float> const level = LiquidAt(corner))
+        if (nonstd::optional<float> const level = LiquidAt(corner))
             if (*level - corner.z > Limits::WADING_DEPTH)
                 return level;
-    return Nothing;
+    return nonstd::nullopt;
 }
 
 // ---- Where the rooms are
@@ -333,7 +333,7 @@ Doodad const* ModelStore::LoadedDoodad(std::string const& name)
 
 std::unique_ptr<Building> ModelStore::LoadBuilding(std::string const& name)
 {
-    Maybe<Bytes> const root = m_files.Read(name);
+    nonstd::optional<Bytes> const root = m_files.Read(name);
     if (!root || !IsWmo(*root))
     {
         m_files.Complain("%s: %s", name.c_str(), root ? "has the wrong format: a WMO of version 17 is needed" : "is missing");
@@ -372,7 +372,7 @@ std::unique_ptr<Building> ModelStore::LoadBuilding(std::string const& name)
         char number[16];
         snprintf(number, sizeof(number), "_%03u.wmo", i);
         std::string const partName = WithExtension(name, number);
-        Maybe<Bytes> const part = m_files.Read(partName);
+        nonstd::optional<Bytes> const part = m_files.Read(partName);
         if (!part)
         {
             ++absent;
@@ -404,7 +404,7 @@ std::unique_ptr<Building> ModelStore::LoadBuilding(std::string const& name)
 
 std::unique_ptr<Doodad> ModelStore::LoadDoodad(std::string const& name)
 {
-    Maybe<Bytes> const file = m_files.Read(name);
+    nonstd::optional<Bytes> const file = m_files.Read(name);
     View const view = file ? View(*file) : View();
     if (!view.Has(0, 0xE8) || view.U32(0) != 0x3032444D || view.U32(4) != 0x108)
     {

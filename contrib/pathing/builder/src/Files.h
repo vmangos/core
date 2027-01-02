@@ -24,7 +24,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
-#include "Maybe.h"
+#include "nonstd/optional.hpp"
 #include "Geometry.h"
 
 namespace Pathing
@@ -130,8 +130,8 @@ namespace Pathing
             FileStore(std::vector<std::string> const& sources, std::string const& output, Log log);
 
             // From the first source that has it. Nothing without a file, or for an empty one
-            Maybe<Bytes> Read(std::string const& name) const;
-            Maybe<Bytes> ReadOutput(std::string const& name) const;
+            nonstd::optional<Bytes> Read(std::string const& name) const;
+            nonstd::optional<Bytes> ReadOutput(std::string const& name) const;
             // A reader never sees half a file.
             bool Write(std::string const& name, Bytes const& bytes);
             bool Append(std::string const& name, std::string const& line);

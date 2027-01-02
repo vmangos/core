@@ -26,12 +26,12 @@
 namespace Pathing
 {
     // tree: gets the footholds that go with its leaves
-    Maybe<Bytes> WriteTileFile(int x, int y, FloorSet& floors, Box const& area, GroundTree& tree, std::vector<Foothold> const& footholds);
+    nonstd::optional<Bytes> WriteTileFile(int x, int y, FloorSet& floors, Box const& area, GroundTree& tree, std::vector<Foothold> const& footholds);
 
     // stamp: says what it was made from
     Bytes WriteModelFile(FloorSet& floors, Box const& area, uint32_t stamp);
     // The floors, when it is whole and has the stamp
-    Maybe<std::vector<ModelFloor>> ReadModelFile(Bytes const& bytes, uint32_t stamp);
+    nonstd::optional<std::vector<ModelFloor>> ReadModelFile(Bytes const& bytes, uint32_t stamp);
 
     // How links name a tile
     uint32_t PackTile(int x, int y);

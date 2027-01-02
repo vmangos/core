@@ -50,10 +50,10 @@ namespace Pathing
             // The solid triangles that a line may meet, by the file's tree, nearer ones first. One can come more than once.
             void Query(Vec3 const& from, Vec3 const& to, std::vector<uint16_t>& found) const;
             // The surface of the liquid that a polygon is under, deep enough to swim
-            Maybe<float> SurfaceOver(Outline const& polygon) const;
+            nonstd::optional<float> SurfaceOver(Outline const& polygon) const;
 
         private:
-            Maybe<float> LiquidAt(Vec3 const& p) const;
+            nonstd::optional<float> LiquidAt(Vec3 const& p) const;
             struct Node
             {
                 int axis;                                   // -1: a leaf

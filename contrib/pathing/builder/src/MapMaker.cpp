@@ -68,7 +68,7 @@ bool MapMaker::PlaceBuilding()
     for (Room const& room : building->rooms)
         for (Vec3 const& point : room.points)
             extents.Add(place.ToWorld<X, X>(point));
-    m_onlyBuilding.Make(building, place, extents, spawn.id);
+    m_onlyBuilding.emplace(building, place, extents, spawn.id);
     auto const isUnder = [](float low, float high, int tile) { return TileEnds(tile).first <= high && low <= TileEnds(tile).second; };
     for (int y = 0; y < TILES; ++y)
     {
@@ -92,7 +92,7 @@ std::string MapMaker::FileName(Place const& place) const
 }
 
 // file: nothing for a tile without floors, which has none
-std::string MapMaker::Note(uint32_t sources, Maybe<Bytes> const& file)
+std::string MapMaker::Note(uint32_t sources, nonstd::optional<Bytes> const& file)
 {
     char text[64];
     if (file)
@@ -108,7 +108,7 @@ std::string MapMaker::Note(uint32_t sources, Maybe<Bytes> const& file)
 
 void MapMaker::ReadJournal()
 {
-    Maybe<Bytes> const bytes = m_files.ReadOutput(JournalName());
+    nonstd::optional<Bytes> const bytes = m_files.ReadOutput(JournalName());
     if (!bytes)
         return;
     std::string const text(bytes->begin(), bytes->end());
@@ -127,7 +127,7 @@ bool MapMaker::IsUpToDate(Order const& order) const
 {
     auto const entry = m_journal.find(order.place);
     return entry != m_journal.end()
-        && (entry->second == Note(order.sources, Nothing) || entry->second == Note(order.sources, m_files.ReadOutput(FileName(order.place))));
+        && (entry->second == Note(order.sources, nonstd::nullopt) || entry->second == Note(order.sources, m_files.ReadOutput(FileName(order.place))));
 }
 
 // ---- Planning
@@ -147,7 +147,7 @@ void MapMaker::ReadSources(Draft& draft)
 
     std::string const name = TilePath(m_mapName, draft.place.second, draft.place.first, ".adt", 1);
     TileFile file;
-    Maybe<Bytes> const bytes = m_files.Read(name);
+    nonstd::optional<Bytes> const bytes = m_files.Read(name);
     draft.hasFile = bool(bytes);
     if (!bytes || !file.Parse(m_files, name, *bytes))
         return;
@@ -377,7 +377,7 @@ std::unique_ptr<TileMaker> MapMaker::MakeTile(Draft const& draft)
         return std::make_unique<TileMaker>(x, y, *m_onlyBuilding);
     std::string const name = TilePath(m_mapName, x, y, ".adt", 1);
     TileFile file;
-    Maybe<Bytes> const bytes = draft.sources ? m_files.Read(name) : Nothing;
+    nonstd::optional<Bytes> const bytes = draft.sources ? m_files.Read(name) : nonstd::nullopt;
     if (!bytes || !file.Parse(m_files, name, *bytes))
         return nullptr;
     return std::make_unique<TileMaker>(x, y, std::move(file), m_store);
@@ -394,7 +394,7 @@ MapMaker::Outcome MapMaker::Fill(Order const& order)
     }
 
     // Where a map is one building, its box covers many tiles that have no floor. Those get no file.
-    Maybe<Bytes> bytes;
+    nonstd::optional<Bytes> bytes;
     bool const isEmpty = m_onlyBuilding && !tile->CountFloors();
     if (!isEmpty)
     {
@@ -413,7 +413,7 @@ MapMaker::Outcome MapMaker::Fill(Order const& order)
         uint32_t sources;
         std::string const& note = m_journal.at(order.place);
         if (sscanf(note.c_str(), "from %x", &sources) == 1)
-            if (Maybe<Bytes> const old = m_files.ReadOutput(name))
+            if (nonstd::optional<Bytes> const old = m_files.ReadOutput(name))
                 if (note == Note(sources, old))
                     m_files.Remove(name);
     }

@@ -51,13 +51,13 @@ static void ForFan(Outline const& polygon, Use use)
 }
 
 template <Axis Offset>
-Maybe<Plane> Pathing::PlaneOf(Outline const& polygon, bool isWorked)
+nonstd::optional<Plane> Pathing::PlaneOf(Outline const& polygon, bool isWorked)
 {
     if (!isWorked)
     {
         Vec3 const cross = Cross(polygon[0], polygon[1], polygon[2]);
         if (!(Dot<Z>(cross, cross) > 0.0f))
-            return Nothing;
+            return nonstd::nullopt;
         Plane plane = Plane::Through(polygon[0], polygon[1], polygon[2]);
         plane.offset = -Dot<Offset>(plane.normal, polygon[0]);
         return plane;
@@ -71,7 +71,7 @@ Maybe<Plane> Pathing::PlaneOf(Outline const& polygon, bool isWorked)
             total += size;
     });
     if (!(total > 0.0f))
-        return Nothing;
+        return nonstd::nullopt;
 
     float const share = 1.0f / total;
     Vec3 mean;
@@ -83,7 +83,7 @@ Maybe<Plane> Pathing::PlaneOf(Outline const& polygon, bool isWorked)
     });
     float const length = Length<Y>(mean);
     if (!(length > 0.0f))
-        return Nothing;
+        return nonstd::nullopt;
 
     Plane plane;
     plane.normal = mean * (1.0f / length);
@@ -91,10 +91,10 @@ Maybe<Plane> Pathing::PlaneOf(Outline const& polygon, bool isWorked)
     return plane;
 }
 
-template Maybe<Plane> Pathing::PlaneOf<Y>(Outline const&, bool);
-template Maybe<Plane> Pathing::PlaneOf<Z>(Outline const&, bool);
+template nonstd::optional<Plane> Pathing::PlaneOf<Y>(Outline const&, bool);
+template nonstd::optional<Plane> Pathing::PlaneOf<Z>(Outline const&, bool);
 
-Maybe<Vec3> Pathing::MiddleOf(Outline const& polygon, bool isWorked)
+nonstd::optional<Vec3> Pathing::MiddleOf(Outline const& polygon, bool isWorked)
 {
     if (!isWorked)
         return (polygon[0] + polygon[1] + polygon[2]) * 0.33333f;       // not 1/3
@@ -102,7 +102,7 @@ Maybe<Vec3> Pathing::MiddleOf(Outline const& polygon, bool isWorked)
     float total = 0.0f;
     ForFan(polygon, [&](size_t, Vec3 const& cross) { total += Length<Y>(cross); });
     if (!(total > 0.0f))
-        return Nothing;
+        return nonstd::nullopt;
 
     float const third = 1.0f / 3.0f;
     float const share = 1.0f / total;

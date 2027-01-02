@@ -20,7 +20,7 @@ find_package(Threads REQUIRED)
 
 file(GLOB PATHING_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 add_library(pathing STATIC Pathing.cpp ${PATHING_SOURCES})
-target_include_directories(pathing PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(pathing PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../../src/shared)
 target_link_libraries(pathing PUBLIC Threads::Threads)
 # The project's flags may allow faster maths. Here that would change the output.
 if(MSVC)

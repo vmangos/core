@@ -143,10 +143,10 @@ static void WriteFloors(Writer& out, FloorSet& set, Box const& area)
     out.Chunk("MSUR", [&] { out.Raw(floors.GetBytes()); });
 }
 
-Maybe<Bytes> Pathing::WriteTileFile(int x, int y, FloorSet& floors, Box const& area, GroundTree& tree, std::vector<Foothold> const& footholds)
+nonstd::optional<Bytes> Pathing::WriteTileFile(int x, int y, FloorSet& floors, Box const& area, GroundTree& tree, std::vector<Foothold> const& footholds)
 {
     if (footholds.size() > 0xFFFF)                          // a cell has 16 bits for the first one of its own
-        return Nothing;
+        return nonstd::nullopt;
 
     Writer out;
     out.Chunk("MVER", [&] { out.U32(VERSION_TILE); });
@@ -206,7 +206,7 @@ Bytes Pathing::WriteModelFile(FloorSet& floors, Box const& area, uint32_t stamp)
     return out.GetBytes();
 }
 
-Maybe<std::vector<ModelFloor>> Pathing::ReadModelFile(Bytes const& bytes, uint32_t stamp)
+nonstd::optional<std::vector<ModelFloor>> Pathing::ReadModelFile(Bytes const& bytes, uint32_t stamp)
 {
     View version, mark, corners, numbers, rows;
     if (!ForChunks(bytes, [&](std::string const& name, View chunk)
@@ -222,9 +222,9 @@ Maybe<std::vector<ModelFloor>> Pathing::ReadModelFile(Bytes const& bytes, uint32
             else if (name == "MSUR")
                 rows = chunk;
         }))
-        return Nothing;
+        return nonstd::nullopt;
     if (version.U32(0) != VERSION_MODEL || mark.Size() != 4 || mark.U32(0) != stamp)
-        return Nothing;
+        return nonstd::nullopt;
 
     std::vector<ModelFloor> floors;
     for (size_t at = 0; at < rows.Size(); at += 32)
@@ -232,13 +232,13 @@ Maybe<std::vector<ModelFloor>> Pathing::ReadModelFile(Bytes const& bytes, uint32
         View const row = rows.From(at);
         size_t const first = row.U32(20), count = row.U8(1);
         if (!row.Has(0, 32) || !numbers.Has(first * 4, count * 4))
-            return Nothing;
+            return nonstd::nullopt;
         ModelFloor floor = { row.U8(0), row.F32(28), {} };
         for (size_t i = first; i < first + count; ++i)
         {
             size_t const corner = size_t(numbers.U32(i * 4)) * 12;
             if (!corners.Has(corner, 12))
-                return Nothing;
+                return nonstd::nullopt;
             floor.corners.push_back(corners.Vector(corner));
         }
         floors.push_back(std::move(floor));

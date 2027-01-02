@@ -82,7 +82,7 @@ namespace Pathing
     {
         uint32_t checksum = 0;
         std::array<std::array<bool, TILES>, TILES> hasTile = {};    // [y][x]
-        Maybe<Spawn> building;                      // the whole map is this one
+        nonstd::optional<Spawn> building;                      // the whole map is this one
 
         bool Load(FileStore const& files, std::string const& map);
     };

@@ -262,12 +262,12 @@ static bool IsUnderTriangle(Vec3 const& from, float up, Vec3 const& a, Vec3 cons
 }
 
 // Looks straight up from a point at the first face of a building. True if that turns its back. Nothing under the open sky
-static Maybe<bool> SeesBackOfBuilding(Object const& object, Vec3 const& from)
+static nonstd::optional<bool> SeesBackOfBuilding(Object const& object, Vec3 const& from)
 {
     Placement const& place = object.place;
     Vec3 const foot = place.ToModelForRoof(from);
     Vec3 const sky = place.ToModelForRoof({ from.x, from.y, from.z + SKY });
-    Maybe<bool> isBack;
+    nonstd::optional<bool> isBack;
     float nearest = 1.0f;
     Vec3 const up = place.UpInModel();
     bool const isUpright = up.x == 0.0f && up.y == 0.0f;    // most buildings do not lean
@@ -301,11 +301,11 @@ static Maybe<bool> SeesBackOfBuilding(Object const& object, Vec3 const& from)
     return isBack;
 }
 
-static Maybe<bool> SeesBackOfDoodad(Thing const& thing, Vec3 const& from)
+static nonstd::optional<bool> SeesBackOfDoodad(Thing const& thing, Vec3 const& from)
 {
     // The sums go as if the height were the second number, which it is in an ADT.
     auto const turned = [](Vec3 const& p) { return Vec3(p.y, p.z, p.x); };
-    Maybe<bool> isBack;
+    nonstd::optional<bool> isBack;
     float nearest = SKY;
     for (Face const* face : thing.faces)
     {
@@ -332,7 +332,7 @@ static bool IsInside(Thing const& thing, Box const& space)
         return false;
     Vec3 const middle = space.Middle();
     Vec3 const ground(middle.x, middle.y, space.low.z);
-    Maybe<bool> const isBack = object.building ? SeesBackOfBuilding(object, ground) : SeesBackOfDoodad(thing, ground);
+    nonstd::optional<bool> const isBack = object.building ? SeesBackOfBuilding(object, ground) : SeesBackOfDoodad(thing, ground);
     return isBack && *isBack;
 }
 

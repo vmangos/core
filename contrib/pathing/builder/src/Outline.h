@@ -19,7 +19,7 @@
 #define PATHING_OUTLINE_H
 
 #include <vector>
-#include "Maybe.h"
+#include "nonstd/optional.hpp"
 #include "Geometry.h"
 
 namespace Pathing
@@ -41,8 +41,8 @@ namespace Pathing
     // Otherwise it is a model's triangle, perhaps trimmed at a tile's border, and three corners are enough.
     // Offset: the order of the sum for a triangle's offset. Nothing without an area
     template <Axis Offset>
-    Maybe<Plane> PlaneOf(Outline const& polygon, bool isWorked);
-    Maybe<Vec3> MiddleOf(Outline const& polygon, bool isWorked);
+    nonstd::optional<Plane> PlaneOf(Outline const& polygon, bool isWorked);
+    nonstd::optional<Vec3> MiddleOf(Outline const& polygon, bool isWorked);
 
     // Upright planes through the edges, facing in. An edge that goes straight up, or nowhere, has none: an invalid one.
     // isSecondRaised: the plane is made with the edge's second end instead of its first, which rounds otherwise.

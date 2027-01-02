@@ -100,7 +100,7 @@ static bool ReadLiquid(View chunk, uint32_t flags, Terrain& terrain, int topRow,
         }
 
     // A corner belongs to the quad on its lower right, if there is one. The last layer that has liquid there counts.
-    auto const levelAt = [&](int row, int column) -> Maybe<float>
+    auto const levelAt = [&](int row, int column) -> nonstd::optional<float>
     {
         for (std::pair<uint32_t, View> const& layer : layers)
         {
@@ -108,14 +108,14 @@ static bool ReadLiquid(View chunk, uint32_t flags, Terrain& terrain, int topRow,
             if (use != 0xF && (use & 3) == layer.first)
                 return layer.second.F32(firstCorner + (row * 9 + column) * 8 + 4);
         }
-        return Nothing;
+        return nonstd::nullopt;
     };
     for (int i = 0; !layers.empty() && i < 64; ++i)
     {
         int const row = i / 8, column = i % 8;
         float sum = 0.0f;
         int count = 0;
-        for (Maybe<float> const& level : { levelAt(row, column), levelAt(row, column + 1), levelAt(row + 1, column), levelAt(row + 1, column + 1) })
+        for (nonstd::optional<float> const& level : { levelAt(row, column), levelAt(row, column + 1), levelAt(row + 1, column), levelAt(row + 1, column + 1) })
             if (level)
             {
                 sum += *level;
@@ -210,7 +210,7 @@ bool TileFile::Parse(FileStore const& files, std::string const& name, Bytes cons
 bool MapFile::Load(FileStore const& files, std::string const& map)
 {
     std::string const name = "World\\Maps\\" + map + "\\" + map + ".wdt";
-    Maybe<Bytes> const bytes = files.Read(name);
+    nonstd::optional<Bytes> const bytes = files.Read(name);
     if (!bytes)
     {
         files.Complain("%s: is missing", name.c_str());

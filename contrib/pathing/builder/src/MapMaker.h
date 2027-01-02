@@ -64,7 +64,7 @@ namespace Pathing
 
                 Place place;
                 bool hasFile = true;                        // an ADT
-                Maybe<uint32_t> sources;                    // the checksum of all that goes into it, if it can be read
+                nonstd::optional<uint32_t> sources;                    // the checksum of all that goes into it, if it can be read
                 std::vector<Model const*> models;           // that stand there, until their checksums are in sources
                 State state = State::Waiting;
                 std::unique_ptr<TileMaker> tile;
@@ -86,7 +86,7 @@ namespace Pathing
             uint32_t m_threads;
             Seats& m_seats;
             MapFile m_file;
-            Maybe<Object> m_onlyBuilding;                   // instead of tiles, in some instances
+            nonstd::optional<Object> m_onlyBuilding;                   // instead of tiles, in some instances
             std::map<Place, std::string> m_journal;         // what was noted about each tile when it was made
 
             std::mutex m_mutex;                             // for the rest, the drafts' states and their tiles
@@ -99,7 +99,7 @@ namespace Pathing
             bool PlaceBuilding();
             std::string JournalName() const;
             void ReadJournal();
-            static std::string Note(uint32_t sources, Maybe<Bytes> const& file);
+            static std::string Note(uint32_t sources, nonstd::optional<Bytes> const& file);
             std::string FileName(Place const& place) const;
             void ReadSources(Draft& draft);
             void LoadModel(Model& model);

@@ -98,8 +98,8 @@ void FloorSet::Settle()
             m_index.Update(floor->id, floor->bounds);
         }
 
-        Maybe<Plane> const plane = PlaneOf<Z>(floor->shape, floor->isWorked);
-        Maybe<Vec3> const middle = MiddleOf(floor->shape, floor->isWorked);
+        nonstd::optional<Plane> const plane = PlaneOf<Z>(floor->shape, floor->isWorked);
+        nonstd::optional<Vec3> const middle = MiddleOf(floor->shape, floor->isWorked);
         bool const isFine = plane && middle;
         floor->result.plane = isFine ? *plane : Plane{ { 0.0f, 0.0f, 1.0f }, -floor->shape[0].z };
         floor->result.middle = isFine ? *middle : floor->shape[0];
@@ -151,15 +151,15 @@ static Outline WithoutStraight(Outline const& corners, Outline const& laid, Vec3
 
 // Makes one polygon of two with a common edge, which begins at corner i of a and at corner k of b. Nothing if the result
 // would not be a fair floor
-static Maybe<Outline> Unite(Outline const& a, size_t i, Outline const& b, size_t k, Plane const& plane)
+static nonstd::optional<Outline> Unite(Outline const& a, size_t i, Outline const& b, size_t k, Plane const& plane)
 {
     if (std::any_of(b.begin(), b.end(), [&](Vec3 const& p) { return std::fabs(plane.DistanceTo(p)) > 1.0f / 6.0f; }))
-        return Nothing;
+        return nonstd::nullopt;
     size_t common = 0;
     for (Vec3 const& p : a)
         common += std::any_of(b.begin(), b.end(), [&](Vec3 const& q) { return IsSameCorner(p, q); });
     if (common != 2)
-        return Nothing;
+        return nonstd::nullopt;
 
     // All of a, with the rest of b where the edge was
     Outline both = a;
@@ -173,9 +173,9 @@ static Maybe<Outline> Unite(Outline const& a, size_t i, Outline const& b, size_t
         laid.push_back({ p.x, p.y, plane.LevelAt(p) });
     for (size_t seam : { i, (i + detour.size() + 1) % both.size() })
         if (BendAt(Before(laid, seam), laid[seam], After(laid, seam), plane.normal) < -0.001f)     // it would be hollow there
-            return Nothing;
+            return nonstd::nullopt;
     both = WithoutStraight(both, laid, plane.normal);
-    return both.size() <= MOST_CORNERS ? Maybe<Outline>(std::move(both)) : Nothing;
+    return both.size() <= MOST_CORNERS ? nonstd::optional<Outline>(std::move(both)) : nonstd::nullopt;
 }
 
 // Joins a floor with the first one around that fits. That is a matter of its own edges first and of age second.
@@ -210,13 +210,13 @@ bool FloorSet::Join(Spot& floor)
     }
     if (chances.empty())
         return false;
-    Maybe<Plane> const plane = PlaneOf<Z>(shape, floor->isWorked);
+    nonstd::optional<Plane> const plane = PlaneOf<Z>(shape, floor->isWorked);
     if (!plane)
         return false;
 
     std::sort(chances.begin(), chances.end(), [](Chance const& a, Chance const& b) { return std::tie(a.edge, a.id) < std::tie(b.edge, b.id); });
     for (Chance const& chance : chances)
-        if (Maybe<Outline> both = Unite(shape, chance.edge, chance.other->shape, chance.edgeOfOther, *plane))
+        if (nonstd::optional<Outline> both = Unite(shape, chance.edge, chance.other->shape, chance.edgeOfOther, *plane))
         {
             Spot const joined = Put(floor, Remake(*floor, std::move(*both)));
             Remove(chance.other->spot);
@@ -254,7 +254,7 @@ void FloorSet::JoinAll()
 static std::vector<Plane> SpaceOver(Floor const& floor)
 {
     std::vector<Plane> sides;
-    Maybe<Plane> const ground = PlaneOf<Y>(floor.shape, floor.isWorked);
+    nonstd::optional<Plane> const ground = PlaneOf<Y>(floor.shape, floor.isWorked);
     if (ground)
     {
         WallsAround(floor.shape, sides);
@@ -268,24 +268,24 @@ static std::vector<Plane> SpaceOver(Floor const& floor)
 static float const CUT_THICKNESS = 0.05f;
 
 // The part of a polygon in a space, unless it is a mere splinter
-static Maybe<Outline> PartInside(Outline const& polygon, std::vector<Plane> const& space)
+static nonstd::optional<Outline> PartInside(Outline const& polygon, std::vector<Plane> const& space)
 {
     Outline part = polygon;
     for (Plane const& side : space)
         if (!KeepFront(part, side, CUT_THICKNESS, false))
-            return Nothing;
+            return nonstd::nullopt;
     for (size_t i = 0; i < part.size(); ++i)
     {
         Vec3 const edge = part[i] - Before(part, i);
         if (Dot<Z>(edge, edge) < 0.001f)
-            return Nothing;
+            return nonstd::nullopt;
     }
     return part;
 }
 
 // Cuts out of a floor what lies under an obstacle. The rest comes in pieces, one for each side of the obstacle where there
 // is any. Nothing if the obstacle does not lie over it after all
-static Maybe<std::vector<Outline>> CutOut(Outline const& shape, Outline const& obstacle)
+static nonstd::optional<std::vector<Outline>> CutOut(Outline const& shape, Outline const& obstacle)
 {
     std::vector<Outline> pieces;
     std::vector<Plane> sides;
@@ -298,12 +298,12 @@ static Maybe<std::vector<Outline>> CutOut(Outline const& shape, Outline const& o
             continue;
         slicer.Lay(under, side, CUT_THICKNESS);
         if (!slicer.HasFront())
-            return Nothing;
+            return nonstd::nullopt;
         if (!slicer.HasBack())
             continue;
         Outline inside, piece;
         if (!slicer.Front(inside))
-            return Nothing;
+            return nonstd::nullopt;
         if (slicer.Back(piece) && Tidy(piece, true))
             pieces.push_back(std::move(piece));
         under = std::move(inside);
@@ -323,17 +323,17 @@ bool FloorSet::Cut(Spot floor)
     reach.low.z -= spare;
     reach.high.z = std::max(around.high.z, floor->bounds.high.z + Limits::HEADROOM) + spare;
     std::vector<Plane> space;
-    auto const cutBy = [&](FloorIndex::Hit const& hit) -> Maybe<std::vector<Outline>>
+    auto const cutBy = [&](FloorIndex::Hit const& hit) -> nonstd::optional<std::vector<Outline>>
     {
         if (hit.floor == &*floor || !hit.floor->bounds.Overlaps(reach))
-            return Nothing;
+            return nonstd::nullopt;
         if (space.empty() && (space = SpaceOver(*floor)).empty())
-            return Nothing;
-        Maybe<Outline> const obstacle = PartInside(hit.floor->shape, space);
-        return obstacle ? CutOut(floor->shape, *obstacle) : Nothing;
+            return nonstd::nullopt;
+        nonstd::optional<Outline> const obstacle = PartInside(hit.floor->shape, space);
+        return obstacle ? CutOut(floor->shape, *obstacle) : nonstd::nullopt;
     };
 
-    Maybe<std::vector<Outline>> pieces;
+    nonstd::optional<std::vector<Outline>> pieces;
     // If there is too much around to see all of it, it has to be looked at again.
     floor->isToCut = m_index.IsCrowded(around) && !m_index.Search(around, m_hits);
     if (floor->isToCut)

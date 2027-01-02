@@ -35,7 +35,8 @@ PathingBuilder runs with `--steepest 50`: inside buildings this client walks on 
 ## The library
 
 `builder` is a C++14 library, `pathing`, and the program `PathingBuilder` on top of it. It builds within this project or
-alone (`cmake -S builder -B build`), and needs nothing but a compiler. `Pathing.h` is all that another program needs:
+alone (`cmake -S builder -B build`), and needs only a compiler and `src/shared/nonstd` of this project. `Pathing.h` is all
+that another program needs:
 
     Pathing::Settings settings;
     settings.clientDirectories = { "client" };     // from PathingPrepare
@@ -58,5 +59,6 @@ It is under the GPL, version 2 or later.
 
 The two programs use no Windows function that XP lacks, and the script runs with Python 3.4, the last one for XP. The
 compiler's own runtime has to support XP as well: with Visual Studio that is the toolset `v141_xp`, with MinGW one that
-links `msvcrt.dll`. The processor needs SSE2. A 32 bit PathingBuilder makes one map at a time, to get by with its memory;
+links `msvcrt.dll` and whose thread library supports XP. Some versions of winpthreads call `GetTickCount64`, which XP lacks:
+if `objdump -p PathingBuilder.exe` lists it, the program does not start there. The processor needs SSE2. A 32 bit PathingBuilder makes one map at a time, to get by with its memory;
 if that is not enough, lower `--threads`.

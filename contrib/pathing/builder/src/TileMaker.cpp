@@ -46,7 +46,7 @@ static void CutAtLevel(Outline const& triangle, float level, Outline& upper, Out
 static void AddTriangles(Room const& room, float steepest, FloorSet& floors)
 {
     uint8_t const traits = (room.allowsMounts ? FLOOR_MOUNTS : 0) | (room.isOutdoor ? FLOOR_OUTDOOR : 0);
-    auto const add = [&](Outline const& shape, Maybe<float> level)
+    auto const add = [&](Outline const& shape, nonstd::optional<float> level)
     {
         Outline copy = shape;
         if (!(Steepness(shape) >= (level ? Limits::STEEPEST_SUBMERGED : steepest)) || !Tidy(copy, false))
@@ -61,16 +61,16 @@ static void AddTriangles(Room const& room, float steepest, FloorSet& floors)
     for (uint16_t index : room.solid)
     {
         Outline const triangle = { room.Corner(index, 0), room.Corner(index, 1), room.Corner(index, 2) };
-        Maybe<float> const level = Steepness(triangle) > 0.0f ? room.SurfaceOver(triangle) : Nothing;
+        nonstd::optional<float> const level = Steepness(triangle) > 0.0f ? room.SurfaceOver(triangle) : nonstd::nullopt;
         if (!level)
         {
-            add(triangle, Nothing);
+            add(triangle, nonstd::nullopt);
             continue;
         }
         Outline dry, wet;
         CutAtLevel(triangle, *level, dry, wet);
         if (dry.size() >= 3)
-            add(dry, Nothing);
+            add(dry, nonstd::nullopt);
         if (wet.size() >= 3)
             add(wet, level);
     }
@@ -82,8 +82,8 @@ void Pathing::MakeBuildingFloors(Building& building, FileStore& files, float ste
     Checksum checksum;
     checksum.Add(MODEL_RULES);
     checksum.Add(building.checksum);
-    if (Maybe<Bytes> const old = files.ReadOutput(name))
-        if (Maybe<std::vector<ModelFloor>> floors = ReadModelFile(*old, checksum.Get()))
+    if (nonstd::optional<Bytes> const old = files.ReadOutput(name))
+        if (nonstd::optional<std::vector<ModelFloor>> floors = ReadModelFile(*old, checksum.Get()))
         {
             building.floors = std::move(*floors);
             return;
@@ -252,7 +252,7 @@ bool TileMaker::CutToTile(Outline& polygon) const
     return true;
 }
 
-Maybe<Bytes> TileMaker::Finish(Around const& around)
+nonstd::optional<Bytes> TileMaker::Finish(Around const& around)
 {
     Box const reach = SquareOfTile(m_tileX, m_tileY).Grown(2.0f);      // as far as links can lead
 

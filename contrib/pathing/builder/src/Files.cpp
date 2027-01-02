@@ -124,17 +124,17 @@ static std::string Locate(std::string path, std::string const& name)
     return path;
 }
 
-static Maybe<Bytes> ReadAll(std::string const& path)
+static nonstd::optional<Bytes> ReadAll(std::string const& path)
 {
     if (!Disk::IsFile(path))
-        return Nothing;
+        return nonstd::nullopt;
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     std::streamoff const size = file.tellg();
     if (size <= 0)
-        return Nothing;
+        return nonstd::nullopt;
     Bytes bytes = Bytes(size_t(size));
     if (!file.seekg(0) || !file.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size())))
-        return Nothing;
+        return nonstd::nullopt;
     return bytes;
 }
 
@@ -143,15 +143,15 @@ FileStore::FileStore(std::vector<std::string> const& sources, std::string const&
 {
 }
 
-Maybe<Bytes> FileStore::Read(std::string const& name) const
+nonstd::optional<Bytes> FileStore::Read(std::string const& name) const
 {
     for (std::string const& source : m_sources)
-        if (Maybe<Bytes> bytes = ReadAll(Locate(source, name)))
+        if (nonstd::optional<Bytes> bytes = ReadAll(Locate(source, name)))
             return bytes;
-    return Nothing;
+    return nonstd::nullopt;
 }
 
-Maybe<Bytes> FileStore::ReadOutput(std::string const& name) const
+nonstd::optional<Bytes> FileStore::ReadOutput(std::string const& name) const
 {
     return ReadAll(Locate(m_output, name));
 }

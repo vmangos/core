@@ -223,7 +223,7 @@ static void LinkFloor(Floor& floor, std::vector<FloorIndex::Hit> const& around, 
                 continue;
             Vec3 const& a = floor.shape[edge];
             Vec3 const& b = After(floor.shape, edge);
-            Maybe<Exit> exit;
+            nonstd::optional<Exit> exit;
             for (size_t i = nearFrom[edge]; i < nearFrom[edge + 1]; ++i)
             {
                 FloorIndex::Hit const& other = near[i];
@@ -242,7 +242,7 @@ static void LinkFloor(Floor& floor, std::vector<FloorIndex::Hit> const& around, 
                 if (floor.LeadsTo(other.floor))
                     continue;
                 if (!exit)
-                    exit.Make(MakeExit(floor, walls, edge, kind));
+                    exit.emplace(MakeExit(floor, walls, edge, kind));
                 for (Outline& opening : OpeningsTo(*exit, *other.floor, wallsById[other.id]))
                 {
                     Vec3 const center = Average(opening.rbegin(), opening.rend());

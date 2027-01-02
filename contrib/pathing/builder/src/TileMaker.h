@@ -41,7 +41,7 @@ namespace Pathing
 
             typedef std::array<TileMaker const*, 9> Around;  // north-west to south-east, this one in the middle; the map may lack some
             // Nothing when there is more in it than the file can hold
-            Maybe<Bytes> Finish(Around const& around);
+            nonstd::optional<Bytes> Finish(Around const& around);
 
             size_t CountFloors() const { return m_set->All().size(); }
             bool IsOverfull() const { return m_set->Index().WasOverrun(); }
