@@ -203,11 +203,6 @@ void ChaseMovementGenerator<T>::_setTargetLocation(T &owner)
     if (!m_bReachable && !!(pathType & PATHFIND_INCOMPLETE) && owner.HasUnitState(UNIT_STATE_ALLOW_INCOMPLETE_PATH))
         m_bReachable = true;
 
-    // The target stands where no path leads, like between things on the ground, but can be hit from where this one ends.
-    bool const endsInReach = !m_bReachable && !transport && !m_fOffset && EndsInReach(owner, path);
-    if (endsInReach)
-        m_bReachable = true;
-
     m_bRecalculateTravel = false;
     if (!transport && owner.HasDistanceCasterMovement() &&
         path.UpdateForCaster(i_target.getTarget(), owner.GetMinChaseDistance()))
@@ -238,7 +233,7 @@ void ChaseMovementGenerator<T>::_setTargetLocation(T &owner)
     // Prevent redundant moves
     if ((path.Length() < 4.0f && (i_target->GetPositionZ() - owner.GetPositionZ()) > 10.0f) || // He is flying too high for me. Moving a few meters wont change anything.
         (pathType & PATHFIND_NOPATH) ||
-        (pathType & PATHFIND_INCOMPLETE && !endsInReach && !owner.HasUnitState(UNIT_STATE_ALLOW_INCOMPLETE_PATH)) ||
+        (pathType & PATHFIND_INCOMPLETE && !owner.HasUnitState(UNIT_STATE_ALLOW_INCOMPLETE_PATH)) ||
         !m_bReachable)
     {
         if (!losChecked)
@@ -272,32 +267,6 @@ void ChaseMovementGenerator<T>::_setTargetLocation(T &owner)
         if ((player->GetPositionZ() - allowed_dist - 5.0f) > dest.z)
             player->GetCheatData()->OnUnreachable(&owner);
     }
-}
-
-template<class T>
-bool ChaseMovementGenerator<T>::EndsInReach(T &owner, PathFinder const& path) const
-{
-    if (!(path.getPathType() & PATHFIND_INCOMPLETE))
-        return false;
-
-    Movement::PointsArray const& points = path.getPath();
-    G3D::Vector3 const end = points.back();
-    if (!owner.CanReachWithMeleeAutoAttackAtPosition(i_target.getTarget(), end.x, end.y, end.z))
-        return false;
-
-    // At an edge the last step can be one down to the floor below.
-    G3D::Vector3 const lastStep = end - points[points.size() - 2];
-    int const samples = int(lastStep.length()) + 1;
-    for (int i = 1; i < samples; ++i)
-    {
-        G3D::Vector3 const point = end - lastStep * (float(i) / samples);
-        if (point.z > owner.GetMap()->GetHeight(point.x, point.y, point.z + 0.5f) + 1.5f)
-            return false;
-    }
-
-    float x, y, z;
-    i_target->GetLosCheckPosition(x, y, z);
-    return owner.IsWithinLOSAtPosition(end.x, end.y, end.z, x, y, z, true, 0.0f);
 }
 
 template<class T>
