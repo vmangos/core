@@ -121,7 +121,7 @@ namespace WorldPackets { namespace Query
     {
     public:
         static constexpr uint32 RawDataSize_1_12_1 = 24 * sizeof(int32);
-        static constexpr uint32 RawDataSize_Legacy = 16 * sizeof(int32);
+        static constexpr uint32 RawDataSize_1_3_1 = 16 * sizeof(int32);
         static constexpr uint32 RawDataSize_1_2_4 = 10 * sizeof(int32);
 
         int sessionDbLocaleIndex = -1;

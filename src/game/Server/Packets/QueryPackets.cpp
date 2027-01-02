@@ -191,7 +191,7 @@ size_t WorldPackets::Query::GameObjectQueryResponse::EstimateFinalSize() const
            gameObjectInfo->icon.size() + sizeof(char) + /*null terminator*/
            RawDataSize_1_12_1;
 #elif SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
-           RawDataSize_Legacy;
+           RawDataSize_1_3_1;
 #else
            RawDataSize_1_2_4;
 #endif
@@ -231,8 +231,8 @@ void WorldPackets::Query::GameObjectQueryResponse::AppendBodyTo(ByteBuffer& buff
     // The client interprets this as 24 int32 values (96 bytes) on 1.12.1+.
     buffer.append(reinterpret_cast<uint8 const*>(gameObjectInfo->raw.data), RawDataSize_1_12_1);
 #elif SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
-    // Legacy clients consume the same blob format but only the first 16 int32 values (64 bytes).
-    buffer.append(reinterpret_cast<uint8 const*>(gameObjectInfo->raw.data), RawDataSize_Legacy);
+    // Clients from 1.3.1 to 1.11.2 consume the same blob format but only the first 16 int32 values (64 bytes).
+    buffer.append(reinterpret_cast<uint8 const*>(gameObjectInfo->raw.data), RawDataSize_1_3_1);
 #else
     buffer.append(reinterpret_cast<uint8 const*>(gameObjectInfo->raw.data), RawDataSize_1_2_4);
 #endif
