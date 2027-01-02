@@ -327,6 +327,70 @@ namespace WorldPackets { namespace Misc
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+    class LookingForGroup final : public ClientPacket
+    {
+    public:
+        uint32 slot = 0;    // what to search for, (type << 24) | entry. Always 0 from the original client, it combines type and entry incorrectly
+        uint32 classId = 0; // 0 for any class
+
+        explicit LookingForGroup() : ClientPacket(MSG_LOOKING_FOR_GROUP) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+#endif
+
+    class SetLookingForGroup final : public ClientPacket
+    {
+    public:
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+        static constexpr uint32 MAX_SLOTS_COUNT = 3;
+
+        std::array<uint32, MAX_SLOTS_COUNT> slots {}; // (type << 24) | entry, 0 if the slot is empty
+        std::string comment;                          // at most 128 bytes, including null terminator
+#else
+        uint32 isLookingForGroup = 0;
+#endif
+
+        explicit SetLookingForGroup() : ClientPacket(CMSG_SET_LOOKING_FOR_GROUP) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+
+    class ZoneMap final : public ClientPacket
+    {
+    public:
+        uint8 enabled = 0; // console command zoneBoundary
+
+        explicit ZoneMap() : ClientPacket(CMSG_ZONE_MAP) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
+    class MinigameMove final : public ClientPacket
+    {
+    public:
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
+        ObjectGuid gameGuid;
+#endif
+        uint8 moveType = 0;
+        uint32 param = 0; // board cell for TicTacToe
+
+        explicit MinigameMove() : ClientPacket(CMSG_MINIGAME_MOVE) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+#endif
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+    class BuyLotteryTicket final : public ClientPacket
+    {
+    public:
+        uint32 randomTicketsCount = 0; // 0 if the player chose the numbers
+        uint32 numbersMask = 0;        // the 4 chosen numbers, bit 0 is number 1. 0 for random tickets
+
+        explicit BuyLotteryTicket() : ClientPacket(CMSG_BUY_LOTTERY_TICKET_OBSOLETE) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+#endif
+
     // --- Server Packets ---
 
     // SMSG_MEETINGSTONE_MEMBER_ADDED: notifies group members that a new player was added via LFG
@@ -1179,6 +1243,169 @@ namespace WorldPackets { namespace Misc
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
+
+    class RWhoisResponse final : public ServerPacket
+    {
+    public:
+        struct Account
+        {
+            std::string name;                        // client reads at most 64 bytes, including null terminator
+            uint32 currentCharacterIndex = 0;        // index in characterNames
+            std::vector<std::string> characterNames; // client reads at most 48 bytes each, including null terminator
+        };
+
+        bool failed = false; // accounts are not sent if set
+        std::vector<Account> accounts;
+
+        explicit RWhoisResponse() : ServerPacket(SMSG_RWHOIS) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class BindZoneReply final : public ServerPacket
+    {
+    public:
+        uint32 mapId = 0;
+        uint32 areaId = 0; // not used by the client
+
+        explicit BindZoneReply() : ServerPacket(SMSG_BINDZONEREPLY) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class ForceActionShow final : public ServerPacket
+    {
+    public:
+        uint32 unk1 = 0; // read but not used by the client
+        uint32 unk2 = 0; // read but not used by the client
+
+        explicit ForceActionShow() : ServerPacket(SMSG_FORCEACTIONSHOW) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class GodMode final : public ServerPacket
+    {
+    public:
+        uint8 enabled = 0;
+
+        explicit GodMode() : ServerPacket(SMSG_GODMODE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class GameSpeedSet final : public ServerPacket
+    {
+    public:
+        float gameSpeedMinutesPerSecond = 0.0f;
+
+        explicit GameSpeedSet() : ServerPacket(SMSG_GAMESPEED_SET) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class GameTimeSet final : public ServerPacket
+    {
+    public:
+        uint32 gameTime = 0;
+
+        explicit GameTimeSet() : ServerPacket(SMSG_GAMETIME_SET) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class GameTimeUpdate final : public ServerPacket
+    {
+    public:
+        uint32 gameTime = 0;
+
+        explicit GameTimeUpdate() : ServerPacket(SMSG_GAMETIME_UPDATE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class ServerTime final : public ServerPacket
+    {
+    public:
+        uint32 gameTime = 0; // client only prints it to the console
+
+        explicit ServerTime() : ServerPacket(SMSG_SERVERTIME) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
+    class MinigameSetup final : public ServerPacket
+    {
+    public:
+        static constexpr uint8 STATUS_ENDED = 2;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
+        static constexpr uint32 BOARD_SIZE = 64;
+        static constexpr uint8 EMPTY_CELL = 0xFF;
+#endif
+
+        ObjectGuid gameGuid;
+        uint8 gameType = 1; // 1: TicTacToe, the client crashes on any other type
+        uint8 status = 0;
+        std::array<ObjectGuid, 2> playerGuids;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
+        std::array<uint8, BOARD_SIZE> board {}; // index of the player who owns the cell or EMPTY_CELL. TicTacToe uses the first 9 cells
+#endif
+        uint8 winner = 0; // only sent if status is STATUS_ENDED
+
+        explicit MinigameSetup() : ServerPacket(SMSG_MINIGAME_SETUP) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
+    class MinigameState final : public ServerPacket
+    {
+    public:
+        static constexpr uint32 CELLS_COUNT = 9;
+
+        std::array<uint8, CELLS_COUNT> cells {}; // index of the player who owns the cell or 0xFF if it is empty
+        uint8 currentPlayer = 0;                 // index of the player whose turn it is
+
+        explicit MinigameState() : ServerPacket(SMSG_MINIGAME_STATE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+    class LotteryQueryResult final : public ServerPacket
+    {
+    public:
+        static constexpr uint32 NUMBERS_PER_DRAW = 4;
+
+        struct Prize
+        {
+            uint32 money = 0;
+            uint32 itemId = 0;
+            uint32 itemDisplayId = 0;
+        };
+
+        struct Draw
+        {
+            std::array<uint32, NUMBERS_PER_DRAW> numbers {};
+            uint32 age = 0; // seconds since the draw
+        };
+
+        uint32 isVendorActive = 0;
+        uint32 vendorTimeLeft = 0; // in seconds, nothing after this field is sent if 0
+        uint32 timeToNextDraw = 0; // in seconds
+        uint32 unk1 = 0;
+        uint32 unk2 = 0;
+        std::array<Prize, 4> prizes; // the last one is the jackpot
+        std::array<Draw, 4> draws;
+
+        explicit LotteryQueryResult() : ServerPacket(SMSG_LOTTERY_QUERY_RESULT_OBSOLETE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
 
 }} // namespace WorldPackets::Misc
 

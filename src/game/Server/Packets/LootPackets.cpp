@@ -31,6 +31,18 @@ void WorldPackets::Loot::LootMasterGive::ReadFromWorldPacket(WorldPacket& recv_d
     recv_data >> playerGuid;
 }
 
+void WorldPackets::Loot::StoreLootInSlot::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> dstBag;
+    recv_data >> dstSlot;
+    recv_data >> lootSlot;
+}
+
+void WorldPackets::Loot::AutoStoreGroundItem::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> itemGuid;
+}
+
 // --- Server Packets ---
 
 size_t WorldPackets::Loot::LootClearMoney::EstimateFinalSize() const
@@ -213,4 +225,22 @@ void WorldPackets::Loot::LootResponse::AppendBodyTo(ByteBuffer& buffer) const
     }
     else
         buffer << lootError;
+}
+
+size_t WorldPackets::Loot::LootItemNotify::EstimateFinalSize() const
+{
+    return sizeof(guid) +
+           sizeof(unk1) +
+           sizeof(unk2) +
+           sizeof(unk3) +
+           unk4.size() + sizeof(char) /*null terminator*/;
+}
+
+void WorldPackets::Loot::LootItemNotify::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << guid;
+    buffer << unk1;
+    buffer << unk2;
+    buffer << unk3;
+    buffer << unk4;
 }

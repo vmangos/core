@@ -81,3 +81,15 @@ void WorldPackets::Instance::InstanceSaveCreated::AppendBodyTo(ByteBuffer& buffe
 {
     buffer << debugLock;
 }
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+size_t WorldPackets::Instance::SetDungeonDifficultyResponse::EstimateFinalSize() const
+{
+    return sizeof(success);
+}
+
+void WorldPackets::Instance::SetDungeonDifficultyResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << success;
+}
+#endif

@@ -602,6 +602,70 @@ namespace WorldPackets { namespace Spell
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    class SpellFailure final : public ServerPacket
+    {
+    public:
+        ObjectGuid casterGuid;
+        uint32 spellId = 0;
+        uint8 reason = 0; // SpellCastResult
+
+        explicit SpellFailure() : ServerPacket(SMSG_SPELL_FAILURE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+    class SpellStealLog final : public ServerPacket
+    {
+    public:
+        ObjectGuid victimGuid;
+        ObjectGuid casterGuid;
+        std::vector<uint32> stolenSpellIds;
+
+        explicit SpellStealLog() : ServerPacket(SMSG_SPELLSTEALLOG) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
+
+    class ResistLog final : public ServerPacket
+    {
+    public:
+        ObjectGuid casterGuid;
+        ObjectGuid targetGuid;
+        uint32 spellId = 0;
+        float rolled = 0.0f;
+        float needed = 0.0f;
+        uint32 flags = 0; // 0x1: resisted, 0x2: check was caused by damage, otherwise by the heartbeat
+        uint32 castLevel = 0;
+
+        explicit ResistLog() : ServerPacket(SMSG_RESISTLOG) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class DamageCalcLog final : public ServerPacket
+    {
+    public:
+        struct Step
+        {
+            std::string name;  // client reads at most 30 bytes, including null terminator
+            uint32 stepId = 0; // index in the client's list of calculation steps
+            float value = 0.0f;
+            float total = 0.0f;
+        };
+
+        ObjectGuid attackerGuid;
+        ObjectGuid targetGuid;
+        uint32 sourceType = 0;
+        uint32 spellId = 0;
+        std::vector<Step> steps;
+
+        explicit DamageCalcLog() : ServerPacket(SMSG_DAMAGE_CALC_LOG) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
 }} // namespace WorldPackets::Spell
 
 #endif // MANGOS_PACKETS_SPELL_H

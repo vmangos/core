@@ -4,6 +4,7 @@
 #include "Packet.h"
 #include "SharedDefines.h"
 #include "ObjectGuid.h"
+#include <vector>
 
 namespace WorldPackets { namespace Skill
 {
@@ -35,6 +36,31 @@ namespace WorldPackets { namespace Skill
         explicit TalentWipeConfirm() : ClientPacket(MSG_TALENT_WIPE_CONFIRM) {}
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };
+
+    class SkillBuyStep final : public ClientPacket
+    {
+    public:
+        uint32 skillId = 0;
+
+        explicit SkillBuyStep() : ClientPacket(CMSG_SKILL_BUY_STEP) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+
+    class SkillBuyRank final : public ClientPacket
+    {
+    public:
+        struct SkillRanks
+        {
+            uint32 skillId = 0;
+            uint32 ranksToBuy = 0;
+        };
+
+        std::vector<SkillRanks> skills;
+
+        explicit SkillBuyRank() : ClientPacket(CMSG_SKILL_BUY_RANK) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+
     // --- Server Packets ---
 
     class TalentWipeConfirmResponse final : public ServerPacket

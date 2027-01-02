@@ -135,6 +135,16 @@ namespace WorldPackets { namespace Quest
         explicit QuestPushResult() : ClientPacket(MSG_QUEST_PUSH_RESULT) {}
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };
+
+    class QuestgiverCancel final : public ClientPacket
+    {
+    public:
+        ObjectGuid guid;
+
+        explicit QuestgiverCancel() : ClientPacket(CMSG_QUESTGIVER_CANCEL) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+
     // --- Server Packets ---
 
     class QuestPushResultResponse final : public ServerPacket

@@ -819,3 +819,91 @@ void WorldPackets::Spell::PeriodicAuraLog::AppendBodyTo(ByteBuffer& buffer) cons
         }
     }
 }
+
+size_t WorldPackets::Spell::SpellFailure::EstimateFinalSize() const
+{
+    return sizeof(casterGuid) +
+           sizeof(spellId) +
+           sizeof(reason);
+}
+
+void WorldPackets::Spell::SpellFailure::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << casterGuid;
+    buffer << spellId;
+    buffer << reason;
+}
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+size_t WorldPackets::Spell::SpellStealLog::EstimateFinalSize() const
+{
+    return sizeof(uint8) + sizeof(victimGuid) + /*packed*/
+           sizeof(uint8) + sizeof(casterGuid) + /*packed*/
+           sizeof(uint32) + /*stolen spells count*/
+           stolenSpellIds.size() * sizeof(uint32);
+}
+
+void WorldPackets::Spell::SpellStealLog::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << victimGuid.WriteAsPacked();
+    buffer << casterGuid.WriteAsPacked();
+    buffer << uint32(stolenSpellIds.size());
+    for (uint32 spellId : stolenSpellIds)
+        buffer << spellId;
+}
+#endif
+
+size_t WorldPackets::Spell::ResistLog::EstimateFinalSize() const
+{
+    return sizeof(casterGuid) +
+           sizeof(targetGuid) +
+           sizeof(spellId) +
+           sizeof(rolled) +
+           sizeof(needed) +
+           sizeof(flags) +
+           sizeof(castLevel);
+}
+
+void WorldPackets::Spell::ResistLog::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << casterGuid;
+    buffer << targetGuid;
+    buffer << spellId;
+    buffer << rolled;
+    buffer << needed;
+    buffer << flags;
+    buffer << castLevel;
+}
+
+size_t WorldPackets::Spell::DamageCalcLog::EstimateFinalSize() const
+{
+    size_t size = sizeof(attackerGuid) +
+                  sizeof(targetGuid) +
+                  sizeof(sourceType) +
+                  sizeof(spellId) +
+                  sizeof(uint32); /*steps count*/
+    for (auto const& step : steps)
+    {
+        size += step.name.size() + sizeof(char) + /*null terminator*/
+                sizeof(step.stepId) +
+                sizeof(step.value) +
+                sizeof(step.total);
+    }
+    return size;
+}
+
+void WorldPackets::Spell::DamageCalcLog::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << attackerGuid;
+    buffer << targetGuid;
+    buffer << sourceType;
+    buffer << spellId;
+    buffer << uint32(steps.size());
+    for (auto const& step : steps)
+    {
+        buffer << step.name;
+        buffer << step.stepId;
+        buffer << step.value;
+        buffer << step.total;
+    }
+}

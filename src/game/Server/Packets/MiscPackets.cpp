@@ -231,6 +231,49 @@ void WorldPackets::Misc::Bug::ReadFromWorldPacket(WorldPacket& recv_data)
 // NOTE: WardenData (CMSG) / WardenDataServer (SMSG) serialization lives in `Packets/Warden.cpp`.
 #endif
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+void WorldPackets::Misc::LookingForGroup::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> slot;
+    recv_data >> classId;
+}
+#endif
+
+void WorldPackets::Misc::SetLookingForGroup::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+    for (uint32& slot : slots)
+        recv_data >> slot;
+    recv_data >> comment;
+#else
+    recv_data >> isLookingForGroup;
+#endif
+}
+
+void WorldPackets::Misc::ZoneMap::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> enabled;
+}
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
+void WorldPackets::Misc::MinigameMove::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
+    recv_data >> gameGuid;
+#endif
+    recv_data >> moveType;
+    recv_data >> param;
+}
+#endif
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+void WorldPackets::Misc::BuyLotteryTicket::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> randomTicketsCount;
+    recv_data >> numbersMask;
+}
+#endif
+
 // --- Server Packets ---
 
 size_t WorldPackets::Misc::LogoutComplete::EstimateFinalSize() const
@@ -1247,3 +1290,191 @@ void WorldPackets::Misc::InitWorldStates::AppendBodyTo(ByteBuffer& buffer) const
     }
 }
 
+size_t WorldPackets::Misc::RWhoisResponse::EstimateFinalSize() const
+{
+    size_t size = sizeof(uint32); /*accounts count*/
+    if (failed)
+        return size;
+
+    for (auto const& account : accounts)
+    {
+        size += account.name.size() + sizeof(char) + /*null terminator*/
+                sizeof(uint32) + /*characters count*/
+                sizeof(account.currentCharacterIndex);
+        for (auto const& characterName : account.characterNames)
+            size += characterName.size() + sizeof(char); /*null terminator*/
+    }
+    return size;
+}
+
+void WorldPackets::Misc::RWhoisResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    if (failed)
+    {
+        buffer << uint32(-1);
+        return;
+    }
+
+    buffer << uint32(accounts.size());
+    for (auto const& account : accounts)
+    {
+        buffer << account.name;
+        buffer << uint32(account.characterNames.size());
+        buffer << account.currentCharacterIndex;
+        for (auto const& characterName : account.characterNames)
+            buffer << characterName;
+    }
+}
+
+size_t WorldPackets::Misc::BindZoneReply::EstimateFinalSize() const
+{
+    return sizeof(mapId) +
+           sizeof(areaId);
+}
+
+void WorldPackets::Misc::BindZoneReply::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << mapId;
+    buffer << areaId;
+}
+
+size_t WorldPackets::Misc::ForceActionShow::EstimateFinalSize() const
+{
+    return sizeof(unk1) +
+           sizeof(unk2);
+}
+
+void WorldPackets::Misc::ForceActionShow::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << unk1;
+    buffer << unk2;
+}
+
+size_t WorldPackets::Misc::GodMode::EstimateFinalSize() const
+{
+    return sizeof(enabled);
+}
+
+void WorldPackets::Misc::GodMode::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << enabled;
+}
+
+size_t WorldPackets::Misc::GameSpeedSet::EstimateFinalSize() const
+{
+    return sizeof(gameSpeedMinutesPerSecond);
+}
+
+void WorldPackets::Misc::GameSpeedSet::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << gameSpeedMinutesPerSecond;
+}
+
+size_t WorldPackets::Misc::GameTimeSet::EstimateFinalSize() const
+{
+    return sizeof(decltype(secsToTimeBitFields(0)));
+}
+
+void WorldPackets::Misc::GameTimeSet::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << secsToTimeBitFields(gameTime);
+}
+
+size_t WorldPackets::Misc::GameTimeUpdate::EstimateFinalSize() const
+{
+    return sizeof(decltype(secsToTimeBitFields(0)));
+}
+
+void WorldPackets::Misc::GameTimeUpdate::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << secsToTimeBitFields(gameTime);
+}
+
+size_t WorldPackets::Misc::ServerTime::EstimateFinalSize() const
+{
+    return sizeof(decltype(secsToTimeBitFields(0)));
+}
+
+void WorldPackets::Misc::ServerTime::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << secsToTimeBitFields(gameTime);
+}
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
+size_t WorldPackets::Misc::MinigameSetup::EstimateFinalSize() const
+{
+    return sizeof(gameGuid) +
+           sizeof(gameType) +
+           sizeof(status) +
+           sizeof(playerGuids) +
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
+           sizeof(board) +
+#endif
+           sizeof(winner);
+}
+
+void WorldPackets::Misc::MinigameSetup::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << gameGuid;
+    buffer << gameType;
+    buffer << status;
+    for (ObjectGuid const& playerGuid : playerGuids)
+        buffer << playerGuid;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
+    buffer.append(board);
+#endif
+    if (status == STATUS_ENDED)
+        buffer << winner;
+}
+#endif
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_7_1
+size_t WorldPackets::Misc::MinigameState::EstimateFinalSize() const
+{
+    return sizeof(cells) +
+           sizeof(currentPlayer);
+}
+
+void WorldPackets::Misc::MinigameState::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer.append(cells);
+    buffer << currentPlayer;
+}
+#endif
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+size_t WorldPackets::Misc::LotteryQueryResult::EstimateFinalSize() const
+{
+    return sizeof(isVendorActive) +
+           sizeof(vendorTimeLeft) +
+           sizeof(timeToNextDraw) +
+           sizeof(unk1) +
+           sizeof(unk2) +
+           sizeof(prizes) +
+           sizeof(draws);
+}
+
+void WorldPackets::Misc::LotteryQueryResult::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << isVendorActive;
+    buffer << vendorTimeLeft;
+    if (!vendorTimeLeft)
+        return;
+
+    buffer << timeToNextDraw;
+    buffer << unk1;
+    buffer << unk2;
+    for (auto const& prize : prizes)
+    {
+        buffer << prize.money;
+        buffer << prize.itemId;
+        buffer << prize.itemDisplayId;
+    }
+    for (auto const& draw : draws)
+    {
+        for (uint32 number : draw.numbers)
+            buffer << number;
+        buffer << draw.age;
+    }
+}
+#endif

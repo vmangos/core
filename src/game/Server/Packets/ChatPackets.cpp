@@ -11,6 +11,13 @@ void WorldPackets::Chat::ChatMessage::ReadFromWorldPacket(WorldPacket& recv_data
     recv_data >> message;
 }
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+void WorldPackets::Chat::ChatFiltered::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> senderGuid;
+}
+#endif
+
 // --- Server Packets ---
 
 size_t WorldPackets::Chat::ChatWrongFaction::EstimateFinalSize() const
@@ -105,3 +112,20 @@ void WorldPackets::Chat::ChatMessageNotification::AppendBodyTo(ByteBuffer& buffe
     buffer << message;
     buffer << chatTag;
 }
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+size_t WorldPackets::Chat::ExpectedSpamRecords::EstimateFinalSize() const
+{
+    size_t size = sizeof(uint32); /*patterns count*/
+    for (auto const& pattern : patterns)
+        size += pattern.size() + sizeof(char); /*null terminator*/
+    return size;
+}
+
+void WorldPackets::Chat::ExpectedSpamRecords::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << uint32(patterns.size());
+    for (auto const& pattern : patterns)
+        buffer << pattern;
+}
+#endif

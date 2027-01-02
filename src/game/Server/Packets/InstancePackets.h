@@ -90,6 +90,18 @@ namespace WorldPackets { namespace Instance
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+    class SetDungeonDifficultyResponse final : public ServerPacket
+    {
+    public:
+        uint8 success = 0; // client shows an error if 0
+
+        explicit SetDungeonDifficultyResponse() : ServerPacket(MSG_SET_DUNGEON_DIFFICULTY) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
+
 }} // namespace WorldPackets::Instance
 
 #endif // MANGOS_PACKETS_INSTANCE_H

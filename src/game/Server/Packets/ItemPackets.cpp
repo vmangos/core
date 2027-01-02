@@ -399,7 +399,7 @@ void WorldPackets::Item::EnchantmentLog::AppendBodyTo(ByteBuffer& buffer) const
     buffer << uint8(showAffiliation ? 1 : 0);
 }
 
-size_t WorldPackets::Item::ItemQuerySingleResponse::EstimateFinalSize() const
+static size_t EstimateItemInfoSize(nonstd::expected<ItemPrototype const*, uint32> const& maybeItemPrototype)
 {
     if (!maybeItemPrototype.has_value())
         return sizeof(uint32);
@@ -476,7 +476,7 @@ size_t WorldPackets::Item::ItemQuerySingleResponse::EstimateFinalSize() const
            0;
 }
 
-void WorldPackets::Item::ItemQuerySingleResponse::AppendBodyTo(ByteBuffer& buffer) const
+static void AppendItemInfo(ByteBuffer& buffer, nonstd::expected<ItemPrototype const*, uint32> const& maybeItemPrototype, int sessionDbLocaleIndex)
 {
     if (!maybeItemPrototype.has_value())
     {
@@ -611,4 +611,29 @@ void WorldPackets::Item::ItemQuerySingleResponse::AppendBodyTo(ByteBuffer& buffe
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
     buffer << itemPrototype->BagFamily;
 #endif
+}
+
+size_t WorldPackets::Item::ItemQuerySingleResponse::EstimateFinalSize() const
+{
+    return EstimateItemInfoSize(maybeItemPrototype);
+}
+
+void WorldPackets::Item::ItemQuerySingleResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    AppendItemInfo(buffer, maybeItemPrototype, sessionDbLocaleIndex);
+}
+
+size_t WorldPackets::Item::ItemQueryMultipleResponse::EstimateFinalSize() const
+{
+    size_t size = sizeof(uint8); /*items count*/
+    for (auto const& item : items)
+        size += EstimateItemInfoSize(item);
+    return size;
+}
+
+void WorldPackets::Item::ItemQueryMultipleResponse::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << uint8(items.size());
+    for (auto const& item : items)
+        AppendItemInfo(buffer, item, sessionDbLocaleIndex);
 }

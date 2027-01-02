@@ -1,5 +1,63 @@
 #include "AuthPackets.h"
+#include "Compression/ZLib.h"
 #include "SharedDefines.h"
+
+void WorldPackets::Auth::AuthSession::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> clientBuild;
+    recv_data >> serverId;
+    recv_data >> account;
+    recv_data >> clientSeed;
+    recv_data.read(digest.data(), digest.size());
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
+    if (recv_data.rpos() == recv_data.size())
+        return;
+
+    static constexpr uint32 MAX_ADDON_DATA_SIZE = 0xFFFFF;
+
+    uint32 decompressedSize;
+    recv_data >> decompressedSize;
+
+    std::vector<uint8> compressedData(recv_data.size() - recv_data.rpos());
+    if (!compressedData.empty())
+        recv_data.read(compressedData.data(), compressedData.size());
+
+    if (!decompressedSize || decompressedSize > MAX_ADDON_DATA_SIZE)
+        return;
+
+    nonstd::optional<std::vector<uint8>> const decompressedData = Compression::ZLib::Decompress(compressedData, decompressedSize);
+    if (!decompressedData)
+        return;
+
+    ByteBuffer buffer;
+    buffer.append(*decompressedData);
+
+    AddonData data;
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_10_2
+    buffer >> data.defaultPublicKeyVersion;
+    buffer >> data.defaultPublicKeyCrc;
+#endif
+    while (buffer.rpos() < buffer.size())
+    {
+        SecureAddon addon;
+        buffer >> addon.name;
+        buffer >> addon.publicKeyVersion;
+        buffer >> addon.publicKeyCrc;
+        buffer >> addon.urlCrc;
+        data.addons.push_back(std::move(addon));
+    }
+    addonData = std::move(data);
+#endif
+}
+
+void WorldPackets::Auth::Ping::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> ping;
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+    recv_data >> latency;
+#endif
+}
 
 size_t WorldPackets::Auth::AuthChallenge::EstimateFinalSize() const
 {

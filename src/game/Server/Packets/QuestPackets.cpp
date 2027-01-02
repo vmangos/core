@@ -77,6 +77,11 @@ void WorldPackets::Quest::QuestPushResult::ReadFromWorldPacket(WorldPacket& recv
     recv_data >> msg;
 }
 
+void WorldPackets::Quest::QuestgiverCancel::ReadFromWorldPacket(WorldPacket& recv_data)
+{
+    recv_data >> guid;
+}
+
 // --- Server Packets ---
 
 size_t WorldPackets::Quest::QuestPushResultResponse::EstimateFinalSize() const

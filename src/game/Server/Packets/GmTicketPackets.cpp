@@ -113,4 +113,14 @@ void WorldPackets::GmTicket::GmTicketGetTicket::AppendBodyTo(ByteBuffer& buffer)
     }
 }
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+size_t WorldPackets::GmTicket::GmTicketStatusUpdate::EstimateFinalSize() const
+{
+    return sizeof(status);
+}
 
+void WorldPackets::GmTicket::GmTicketStatusUpdate::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << status;
+}
+#endif

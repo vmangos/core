@@ -428,6 +428,17 @@ namespace WorldPackets { namespace Item
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    class ItemQueryMultipleResponse final : public ServerPacket
+    {
+    public:
+        int sessionDbLocaleIndex = -1;
+        std::vector<nonstd::expected<ItemPrototype const*, uint32>> items; // at most 255, each is the item prototype OR if not found, the queried entry id
+
+        explicit ItemQueryMultipleResponse() : ServerPacket(SMSG_ITEM_QUERY_MULTIPLE_RESPONSE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
 }} // namespace WorldPackets::Item
 
 #endif // MANGOS_PACKETS_ITEM_H

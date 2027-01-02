@@ -5,6 +5,7 @@
 #include "ObjectGuid.h"
 #include "SharedDefines.h"
 
+#include <string>
 #include <vector>
 
 struct LootItem;
@@ -59,6 +60,27 @@ namespace WorldPackets { namespace Loot
         explicit LootMasterGive() : ClientPacket(CMSG_LOOT_MASTER_GIVE) {}
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };
+
+    class StoreLootInSlot final : public ClientPacket
+    {
+    public:
+        uint8 dstBag = 0;
+        uint8 dstSlot = 0;
+        uint8 lootSlot = 0;
+
+        explicit StoreLootInSlot() : ClientPacket(CMSG_STORE_LOOT_IN_SLOT) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+
+    class AutoStoreGroundItem final : public ClientPacket
+    {
+    public:
+        ObjectGuid itemGuid;
+
+        explicit AutoStoreGroundItem() : ClientPacket(CMSG_AUTOSTORE_GROUND_ITEM) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+
     // --- Server Packets ---
 
     class LootClearMoney final : public ServerPacket
@@ -185,6 +207,20 @@ namespace WorldPackets { namespace Loot
         void AddItem(uint8 idx, LootItem const& item, uint8 slotType);
 
         explicit LootResponse() : ServerPacket(SMSG_LOOT_RESPONSE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
+    class LootItemNotify final : public ServerPacket
+    {
+    public:
+        ObjectGuid guid; // the client reads the whole packet but uses nothing of it, so the meaning of the fields is unknown
+        uint8 unk1 = 0;
+        uint8 unk2 = 0;
+        uint32 unk3 = 0;
+        std::string unk4; // client reads at most 64 bytes, including null terminator
+
+        explicit LootItemNotify() : ServerPacket(SMSG_LOOT_ITEM_NOTIFY) {}
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };

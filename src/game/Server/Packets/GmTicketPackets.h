@@ -112,6 +112,18 @@ namespace WorldPackets { namespace GmTicket
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_10_2
+    class GmTicketStatusUpdate final : public ServerPacket
+    {
+    public:
+        uint32 status = 0; // 1: ticket was updated, client requests it again, 2: ticket was closed, 3: show the survey
+
+        explicit GmTicketStatusUpdate() : ServerPacket(SMSG_GM_TICKET_STATUS_UPDATE) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
+
 }} // namespace WorldPackets::GmTicket
 
 #endif // MANGOS_PACKETS_GMTICKET_H

@@ -374,6 +374,16 @@ namespace WorldPackets { namespace Group
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
+    class GroupCancel final : public ServerPacket
+    {
+    public:
+        std::string playerName; // client reads at most 48 bytes, including null terminator
+
+        explicit GroupCancel() : ServerPacket(SMSG_GROUP_CANCEL) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+
 }} // namespace WorldPackets::Group
 
 #endif // MANGOS_PACKETS_GROUP_H

@@ -429,3 +429,13 @@ void WorldPackets::Group::PartyMemberStats::AppendBodyTo(ByteBuffer& buffer) con
     if (updateMask & GROUP_UPDATE_FLAG_PET_AURAS_NEGATIVE)
         WriteNegativeAuras(buffer, petNegativeAuras);
 }
+
+size_t WorldPackets::Group::GroupCancel::EstimateFinalSize() const
+{
+    return playerName.size() + sizeof(char) /*null terminator*/;
+}
+
+void WorldPackets::Group::GroupCancel::AppendBodyTo(ByteBuffer& buffer) const
+{
+    buffer << playerName;
+}

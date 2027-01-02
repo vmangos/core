@@ -5,6 +5,7 @@
 #include "ObjectGuid.h"
 #include "SharedDefines.h"
 #include <string>
+#include <vector>
 
 namespace WorldPackets { namespace Chat
 {
@@ -19,6 +20,18 @@ namespace WorldPackets { namespace Chat
         explicit ChatMessage() : ClientPacket(CMSG_MESSAGECHAT), type(0), lang(0) {}
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+    class ChatFiltered final : public ClientPacket
+    {
+    public:
+        ObjectGuid senderGuid; // author of the whisper that matched a pattern from SMSG_EXPECTED_SPAM_RECORDS
+
+        explicit ChatFiltered() : ClientPacket(CMSG_CHAT_FILTERED) {}
+        void ReadFromWorldPacket(WorldPacket& recv_data) override;
+    };
+#endif
+
     // --- Server Packets ---
 
     class ChatWrongFaction final : public ServerPacket
@@ -69,6 +82,18 @@ namespace WorldPackets { namespace Chat
         size_t EstimateFinalSize() const override;
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
+
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+    class ExpectedSpamRecords final : public ServerPacket
+    {
+    public:
+        std::vector<std::string> patterns; // regular expressions, client reads at most 512 bytes each, including null terminator
+
+        explicit ExpectedSpamRecords() : ServerPacket(SMSG_EXPECTED_SPAM_RECORDS) {}
+        size_t EstimateFinalSize() const override;
+        void AppendBodyTo(ByteBuffer& buffer) const override;
+    };
+#endif
 
 }} // namespace WorldPackets::Chat
 
