@@ -137,12 +137,13 @@ mkdir -p "$output"
 
 # Lines of: map id, name. On Windows the tables have its line ends.
 tab=$(printf '\t')
-names=()
+names=() ids=()
 while IFS=$tab read -r number name; do
     lower=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
     case " $maps " in '  '|*" $number "*) ;; *) continue ;; esac
     [ -e "$unpacked/world/maps/$lower/$lower.wdt" ] || continue
     names+=("$name")
+    ids+=("$number")
     printf '%s\t%s\n' "$number" "$name"
 done < <(tr -d '\r' < "$unpacked/maps.txt" | sort -n) > "$temporary/maps"
 
@@ -160,22 +161,52 @@ while IFS=$tab read -r display name; do
 done < <(tr -d '\r' < "$unpacked/gameobjects.txt") > "$temporary/models"
 cut -f 2 "$temporary/models" | awk '!seen[$0]++' > "$work/models.txt"
 
+# Gives each tile to the server's directory as soon as PathingBuilder says that it is there, and shows its output
+copy_tiles()
+{
+    local wrote='^Wrote (.+)\\((.+)_([0-9]+)_([0-9]+)\.pm4) \(([0-9]+/[0-9]+)\)$' line file map x y count i at name folders=()
+    shopt -s nocasematch
+    while IFS= read -r line; do
+        line=${line%$'\r'}
+        if [[ $line =~ $wrote ]]; then
+            file=${BASH_REMATCH[2]} map=${BASH_REMATCH[3]} x=${BASH_REMATCH[4]} y=${BASH_REMATCH[5]} count=${BASH_REMATCH[6]}
+            at=
+            for i in "${!names[@]}"; do
+                [[ ${names[i]} == "$map" ]] && at=$i        # the last one: some maps share a directory
+            done
+            if [ -n "$at" ]; then
+                # The case of the directories is that of whichever file came first.
+                [ -n "${folders[at]}" ] || folders[at]=$(find "$project" -type d -ipath "*/world/maps/$map" | head -n 1)
+                printf -v name '%03d_%02d_%02d.pm4' "$((10#${ids[at]}))" "$((10#$x))" "$((10#$y))"
+                if cp "${folders[at]}/$file" "$output/$name"; then
+                    printf '%s\n' "$name" >> "$temporary/copied"
+                    line="Wrote $name ($map, $count)"
+                fi
+            fi
+        fi
+        printf '%s\n' "$line"
+    done
+}
+
 # All in one run, where one map has work for the threads that another one cannot use.
 # The steepest floor is the limit that suits this client, inside buildings. Later clients have 53.
 arguments=("${names[@]}" --buildings "$work/models.txt" --to "$project" --from "$unpacked" --steepest 50)
 [ -z "$threads" ] || arguments+=(--threads "$threads")
+: > "$temporary/copied"
 set +e
-"$builder" "${arguments[@]}" 2>&1 | tee "$temporary/log"
+"$builder" "${arguments[@]}" 2>&1 | tee "$temporary/log" | copy_tiles
 code=${PIPESTATUS[0]}
 set -e
 [ "$code" -le 1 ] || fail "PathingBuilder ended with $code"
 
-# Lines of: path of a finished file, its name for the server, and for a building without a file nothing and its name
+# Lines of: path of a finished file, its name for the server. In place of the path, + for a tile that is already there and
+# - for a building without a file
 cd "$project"
 find . -name '*.p[md]4' | sed 's/^\.\///' > "$temporary/written"
 awk -F '\t' '
     FILENAME == ARGV[1] { ids[tolower($2)] = $1; next }
-    FILENAME == ARGV[2] {
+    FILENAME == ARGV[2] { copied[$0] = 1; next }
+    FILENAME == ARGV[3] {
         path = tolower($0)
         written[path] = $0
         name = path
@@ -184,7 +215,9 @@ awk -F '\t' '
         sub(/\.pm4$/, "", name)
         count = split(name, parts, "_")
         map = substr(name, 1, length(name) - length(parts[count - 1]) - length(parts[count]) - 2)
-        if (map in ids) printf "%s\t%03d_%02d_%02d.pm4\n", $0, ids[map], parts[count - 1], parts[count]
+        if (!(map in ids)) next
+        name = sprintf("%03d_%02d_%02d.pm4", ids[map], parts[count - 1], parts[count])
+        printf "%s\t%s\n", name in copied ? "+" : $0, name
         next
     }
     {
@@ -193,13 +226,14 @@ awk -F '\t' '
         sub(/\.wmo$/, ".pd4", key)
         if (key in written) printf "%s\tgo%04d.pd4\n", written[key], $1
         else printf "-\t%s\n", $2
-    }' "$temporary/maps" "$temporary/written" "$temporary/models" > "$temporary/results"
+    }' "$temporary/maps" "$temporary/copied" "$temporary/written" "$temporary/models" > "$temporary/results"
 
-echo "Copying the files to $output"
+echo "Copying the rest to $output"
 tiles=0 objects=0
 while IFS=$tab read -r path name; do
     case $path in
         -) echo "$name: no floors" >&2 ;;
+        +) tiles=$((tiles + 1)) ;;
         *.[pP][mM]4) cp "$path" "$output/$name"; tiles=$((tiles + 1)) ;;
         *) if has_floors "$path"; then cp "$path" "$output/$name"; objects=$((objects + 1)); fi ;;
     esac

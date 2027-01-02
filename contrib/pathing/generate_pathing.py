@@ -46,19 +46,57 @@ def absolute(path):
     return os.path.abspath(str(path))
 
 
-def run_tool(tool, arguments):
+def run_tool(tool, arguments, use):
     process = subprocess.Popen([absolute(tool)] + arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines = []
-    for line in process.stdout:
-        lines.append(line.decode('utf-8', 'replace').rstrip('\r\n'))
-        print(lines[-1], flush=True)                        # at once: it shows how far it is
-    process.stdout.close()
+    try:
+        for line in process.stdout:
+            lines.append(line.decode('utf-8', 'replace').rstrip('\r\n'))
+            print(use(lines[-1]), flush=True)               # at once: it shows how far it is
+    except BaseException:
+        process.kill()                                      # or it goes on writing where the temporary files are deleted
+        process.wait()
+        raise
+    finally:
+        process.stdout.close()
     return process.wait(), '\n'.join(lines)
 
 
 def read_table(path):
     with open(str(path), encoding='utf-8', errors='replace') as file:
         return {int(number): name for number, name in (line.rstrip('\n').split('\t', 1) for line in file)}
+
+
+class TileCopier:
+    """Gives each tile to the server's directory as soon as PathingBuilder says that it is there."""
+
+    def __init__(self, project, output, maps):
+        self.project, self.output, self.folders, self.copied = project, output, {}, set()
+        self.numbers = {name.lower(): number for number, name in maps.items()}
+
+    def server_name(self, file_name):
+        match = re.fullmatch(r'(.+)_(\d+)_(\d+)\.pm4', file_name.lower())
+        if match and match.group(1) in self.numbers:
+            return '{:03}_{:02}_{:02}.pm4'.format(self.numbers[match.group(1)], int(match.group(2)), int(match.group(3)))
+
+    def folder(self, name):
+        # The case of the directories is that of whichever file came first.
+        if name not in self.folders:
+            self.folders[name] = next(path for path in self.project.glob('*/*/*') if str(path.relative_to(self.project)).lower() == name)
+        return self.folders[name]
+
+    def use(self, line):
+        match = re.match(r'Wrote (.+)\\(.+\.pm4) \((\d+/\d+)\)$', line)
+        name = match and self.server_name(match.group(2))
+        if not name:
+            return line
+        try:
+            folder = self.folder(match.group(1).lower().replace('\\', os.sep))
+            shutil.copyfile(str(folder / match.group(2)), str(self.output / name))
+        except (OSError, StopIteration):
+            return line                                     # tried again in the end
+        self.copied.add(name)
+        return 'Wrote {} ({}, {})'.format(name, folder.name, match.group(3))
 
 
 def has_floors(path):
@@ -117,7 +155,9 @@ def main():
             file.writelines(name + '\n' for name in models)
 
         # All in one run, where one map has work for the threads that another one cannot use.
-        code, output = run_tool(options.builder, [name for _, name in sorted(maps.items())] + ['--buildings', absolute(names)] + shared + threads)
+        copier = TileCopier(project, options.output, maps)
+        arguments = [name for _, name in sorted(maps.items())] + ['--buildings', absolute(names)] + shared + threads
+        code, output = run_tool(options.builder, arguments, copier.use)
         complete = set()
         for line in output.splitlines():
             match = re.match(r'(.+): finished after .* files, 0 failures;', line)
@@ -133,7 +173,7 @@ def main():
         keys = {name: name.lower().replace('\\', os.sep)[:-4] + '.pd4' for name in models}
         written = {str(path.relative_to(project)).lower(): path for path in project.rglob('*.p[md]4')}
 
-        print('Copying the files to {}'.format(options.output), flush=True)
+        print('Copying the rest to {}'.format(options.output), flush=True)
         objects = 0
         for name, displays in models.items():
             for display in displays:
@@ -143,12 +183,11 @@ def main():
                 elif name.lower().endswith('.wmo') and keys[name] not in written:
                     print(name + ': no floors', file=sys.stderr)
         tiles = 0
-        numbers = {name.lower(): number for number, name in maps.items()}
         for path in project.rglob('*.pm4'):
-            match = re.fullmatch(r'(.+)_(\d+)_(\d+)\.pm4', path.name.lower())
-            if match and match.group(1) in numbers:
-                tile = '{:03}_{:02}_{:02}.pm4'.format(numbers[match.group(1)], int(match.group(2)), int(match.group(3)))
-                shutil.copyfile(str(path), str(options.output / tile))
+            tile = copier.server_name(path.name)
+            if tile:
+                if tile not in copier.copied:               # kept from an earlier run
+                    shutil.copyfile(str(path), str(options.output / tile))
                 tiles += 1
 
         print('{} tiles and {} game objects in {}'.format(tiles, objects, options.output))
