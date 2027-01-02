@@ -25,8 +25,6 @@ include_directories(
     ../../src/shared
     ../../src/game
     ../../src/game/vmap
-    ../../dep/recastnavigation/Detour/Include
-    ../../dep/recastnavigation/Recast/Include
     ../../dep/src/zlib
 )
 

@@ -41,8 +41,6 @@
 #include "DynamicTree.h"
 #include "RegularGrid.h"
 #include "PathFinder.h"
-#include "Detour/Include/DetourNavMesh.h"
-#include "Detour/Include/DetourNavMeshQuery.h"
 #include "MoveMap.h"
 #include "SocialMgr.h"
 #include "Chat.h"
@@ -3197,90 +3195,59 @@ bool Map::GetWalkHitPosition(GenericTransport* transport, float srcX, float srcY
     }
 
     MMAP::MMapManager* mmap = MMAP::MMapFactory::createOrGetMMapManager();
-    dtNavMeshQuery const* navMeshQuery = transport ? mmap->GetModelNavMeshQuery(transport->GetDisplayId()) : mmap->GetNavMeshQuery(GetId());
-    if (!navMeshQuery)
+    Pathing::Graph const* graph = transport ? mmap->GetModelGraph(transport->GetDisplayId()) : mmap->GetGraph(GetId());
+    if (!graph)
     {
-        sLog.Out(LOG_BASIC, LOG_LVL_DETAIL, "WalkHitPos: No nav mesh loaded !");
+        sLog.Out(LOG_BASIC, LOG_LVL_DETAIL, "WalkHitPos: No path graph loaded !");
         return false;
     }
 
-    // Find navmesh position near source
-    float point[3] = {srcY, srcZ, srcX};
-    // Warning : Coord order is Y,Z,X
-    float closestPoint[3] = {0.0f, 0.0f, 0.0f};
-    float endPosition[3] = {destY, destZ, destX};
+    Vector3 point(srcX, srcY, srcZ);
+    Vector3 endPosition(destX, destY, destZ);
     if (transport)
     {
-        transport->CalculatePassengerOffset(point[2], point[0], point[1]);
-        transport->CalculatePassengerOffset(endPosition[2], endPosition[0], endPosition[1]);
+        transport->CalculatePassengerOffset(point.x, point.y, point.z);
+        transport->CalculatePassengerOffset(endPosition.x, endPosition.y, endPosition.z);
     }
-    dtQueryFilter filter;
-    filter.setIncludeFlags(moveAllowedFlags);
 
+    Pathing::Filter filter;
+    filter.include = moveAllowedFlags;
     if (!locatedOnSteepSlope)
-        filter.setExcludeFlags(NAV_STEEP_SLOPES);
+        filter.exclude = NAV_STEEP_SLOPES;
 
-    dtPolyRef startRef = PathInfo::FindWalkPoly(navMeshQuery, point, filter, closestPoint, zSearchDist);
-    if (!startRef)
+    Vector3 closestPoint;
+    Pathing::NodeRef const startNode = PathInfo::FindWalkNode(*graph, point, filter, closestPoint, zSearchDist);
+    if (!startNode)
     {
-        sLog.Out(LOG_BASIC, LOG_LVL_DETAIL, "WalkHitPos: Start poly not found");
+        sLog.Out(LOG_BASIC, LOG_LVL_DETAIL, "WalkHitPos: Start node not found");
         return false;
     }
-    filter.setExcludeFlags(NAV_STEEP_SLOPES);
+    filter.exclude = NAV_STEEP_SLOPES;
 
-    // Walk on the surface found
-    dtPolyRef visited[50] = {0};
-    int visitedCount = 0;
-    float t = 0.0f;
-    float hitNormal[3] = {0}; // Normal of wall hit. Not always defined by raycast (if no wall hit)
-    dtStatus result = navMeshQuery->raycast(startRef, closestPoint, endPosition, &filter, &t, hitNormal, visited, &visitedCount, 50);
-    if (dtStatusFailed(result) || !visitedCount)
-    {
-        sLog.Out(LOG_BASIC, LOG_LVL_DETAIL, "WalkHitPos: Navmesh raycast failed");
-        return false;
-    }
-
-    if (t == 0)
-    {
-        return false;
-    }
-
-    // We hit a wall - calculate new endposition
-    if ((t < 1) && (t > 0))
-    {
-        for (int i = 0; i < 3; ++i)
-            endPosition[i] = point[i] + (endPosition[i] - point[i]) * t;
-    }
-
-    if (dtStatusFailed(navMeshQuery->closestPointOnPoly(visited[visitedCount - 1], endPosition, endPosition, nullptr)))
+    // Walk on the surface found, up to a wall
+    Pathing::Way way;
+    Pathing::Waypoint hit;
+    if (!graph->Walk(startNode, closestPoint, endPosition, filter, hit, &way) &&
+        (hit.position - closestPoint).squaredLength() < 0.01f)
         return false;
 
-    // Compute complete path, and at each path step, check for dynamic LoS collision
-    // Rq: This is non-sense on Transports, since we are using position offsets ...
-    float pathPoints[MAX_POINT_PATH_LENGTH * VERTEX_SIZE];
-    int pointCount = 0;
-    result = navMeshQuery->findStraightPath(
-        closestPoint,         // start position
-        endPosition,          // end position
-        visited,              // current path
-        visitedCount,         // length of current path
-        pathPoints,           // [out] path corner points
-        nullptr,
-        nullptr,
-        (int*)&pointCount,
-        20,                  // maximum number of points/polygons to use
-        DT_STRAIGHTPATH_ALL_CROSSINGS);
-    if (dtStatusFailed(result))
-        return false;
-    // Add 1y height, because navmesh height is not very precise.
+    // At each step, check for dynamic LoS collision. Not on transports: these are offsets there.
+    // Add 1y height, to pass over small bumps.
     Vector3 dstPos = Vector3(srcX, srcY, srcZ + 1.0f);
-    for (int i = 0; i < pointCount; ++i)
+    if (transport)
+        dstPos = hit.position;
+    else
     {
-        Vector3 startPos = dstPos;
-        dstPos = Vector3(pathPoints[i * VERTEX_SIZE + 2], pathPoints[i * VERTEX_SIZE], pathPoints[i * VERTEX_SIZE + 1]);
-        dstPos.z += 1.0f;
-        if (!transport && GetDynamicObjectHitPos(startPos, dstPos, dstPos, -0.1f))
-            break;
+        for (Pathing::Waypoint const& waypoint : way)
+        {
+            Vector3 const startPos = dstPos;
+            dstPos = waypoint.position;
+            dstPos.z += 1.0f;
+            if ((dstPos - startPos).squaredLength() < 0.0001f)
+                continue;
+            if (GetDynamicObjectHitPos(startPos, dstPos, dstPos, -0.1f))
+                break;
+        }
     }
     if (transport)
         transport->CalculatePassengerPosition(dstPos.x, dstPos.y, dstPos.z);
@@ -3290,9 +3257,10 @@ bool Map::GetWalkHitPosition(GenericTransport* transport, float srcX, float srcY
     if (!MaNGOS::IsValidMapCoord(destX, destY, destZ))
         return false;
 
-    // Finalize Z-position using vmaps (more accurate)
+    // Finalize Z-position using vmaps (more accurate). On transports it is on the floor already. Any higher, and who is
+    // forced to go there stands in the air.
     if (transport)
-        destZ += 0.5f;
+        destZ += 0.05f;
     else
         destZ = GetHeight(destX, destY, destZ);
     return true;
@@ -3338,67 +3306,61 @@ bool Map::GetWalkRandomPosition(GenericTransport* transport, float &x, float &y,
 {
     ASSERT(MaNGOS::IsValidMapCoord(x, y, z));
 
-    // Find the navMeshQuery.
     MMAP::MMapManager* mmap = MMAP::MMapFactory::createOrGetMMapManager();
-    dtNavMeshQuery const* navMeshQuery = transport ? mmap->GetModelNavMeshQuery(transport->GetDisplayId()) : mmap->GetNavMeshQuery(GetId());
-    float radius = maxRadius * rand_norm_f();
+    Pathing::Graph const* graph = transport ? mmap->GetModelGraph(transport->GetDisplayId()) : mmap->GetGraph(GetId());
+    float const radius = maxRadius * rand_norm_f();
 
     // Find a valid position nearby.
-    float endPosition[3];
-    float point[3] = { y, z, x };
+    Vector3 endPosition;
+    Vector3 point(x, y, z);
     if (transport)
-        transport->CalculatePassengerOffset(point[2], point[0], point[1]);
+        transport->CalculatePassengerOffset(point.x, point.y, point.z);
 
-    if (navMeshQuery)
+    if (graph)
     {
-        // ATTENTION : Positions are Y,Z,X
-        float closestPoint[3] = { 0.0f, 0.0f, 0.0f };
-        dtQueryFilter filter;
-        filter.setIncludeFlags(moveAllowedFlags);
-        filter.setExcludeFlags(NAV_STEEP_SLOPES);
-        dtPolyRef startRef = PathInfo::FindWalkPoly(navMeshQuery, point, filter, closestPoint);
-        if (!startRef)
+        Pathing::Filter filter;
+        filter.include = moveAllowedFlags;
+        filter.exclude = NAV_STEEP_SLOPES;
+        Vector3 closestPoint;
+        Pathing::NodeRef const startNode = PathInfo::FindWalkNode(*graph, point, filter, closestPoint);
+        if (!startNode)
             return false;
 
-        dtPolyRef randomPosRef = 0;
-        dtStatus result = navMeshQuery->findRandomPointAroundCircle(startRef, closestPoint, maxRadius, &filter, rand_norm_f, &randomPosRef, point);
-        if (dtStatusFailed(result) || !MaNGOS::IsValidMapCoord(point[2], point[0], point[1]))
-            return false;
+        // Straight on in some direction, up to a wall. When that is right here, try another one.
+        Pathing::Waypoint hit;
+        for (int i = 0; i < 4; ++i)
+        {
+            float const angle = frand(0, M_PI_F * 2);
+            Vector3 const target = closestPoint + Vector3(cos(angle), sin(angle), 0.0f) * radius;
+            if (graph->Walk(startNode, closestPoint, target, filter, hit))
+                break;
 
-        // Random point may be at a bigger distance than allowed
-        float d = sqrt(pow(x - point[2], 2) + pow(y - point[0], 2));
-        endPosition[0] = y + radius*(y - point[0]) / d;
-        endPosition[1] = z;
-        endPosition[2] = x + radius*(x - point[2]) / d;
-        float t = 0.0f;
-        dtPolyRef visited[10] = { 0 };
-        int visitedCount = 0;
-        float hitNormal[3] = { 0 }; // Normal of wall hit.
-        result = navMeshQuery->raycast(startRef, closestPoint, endPosition, &filter, &t, hitNormal, visited, &visitedCount, 10);
-        if (dtStatusFailed(result) || !visitedCount)
-            return false;
-        for (int i = 0; i < 3; ++i)
-            endPosition[i] += hitNormal[i] * 0.5f;
-        result = navMeshQuery->closestPointOnPoly(visited[visitedCount - 1], endPosition, endPosition, nullptr);
-        if (dtStatusFailed(result) || !MaNGOS::IsValidMapCoord(endPosition[2], endPosition[0], endPosition[1]))
-            return false;
+            // Keep off the wall
+            Vector3 back = closestPoint - hit.position;
+            back.z = 0.0f;
+            float const distance = back.length();
+            graph->Walk(startNode, closestPoint, hit.position + back * (distance > 0.5f ? 0.5f / distance : 1.0f), filter, hit);
+            if (distance > radius * 0.5f)
+                break;
+        }
+        endPosition = hit.position;
     }
     else
     {
-        Geometry::GetNearPoint2DAroundPosition(point[2], point[0], endPosition[2], endPosition[0], radius, frand(0, M_PI_F * 2));
-        endPosition[1] = point[1];
+        Geometry::GetNearPoint2DAroundPosition(point.x, point.y, endPosition.x, endPosition.y, radius, frand(0, M_PI_F * 2));
+        endPosition.z = point.z;
     }
 
     if (transport)
-        transport->CalculatePassengerPosition(endPosition[2], endPosition[0], endPosition[1]);
-    if (!MaNGOS::IsValidMapCoord(endPosition[2], endPosition[0], endPosition[1]))
+        transport->CalculatePassengerPosition(endPosition.x, endPosition.y, endPosition.z);
+    if (!MaNGOS::IsValidMapCoord(endPosition.x, endPosition.y, endPosition.z))
         return false;
-    x = endPosition[2];
-    y = endPosition[0];
-    z = endPosition[1];
+    x = endPosition.x;
+    y = endPosition.y;
+    z = endPosition.z;
     // 2. We specify with the vmaps (the first step basically allows you to select the floor)
     if (transport)
-        z += 0.5f; // Allow us a little error (mmaps not very precise regarding height computations)
+        z += 0.5f; // Allow us a little error (the floors are not very precise regarding height)
     else
     {
         float vmapH = GetHeight(x, y, z);

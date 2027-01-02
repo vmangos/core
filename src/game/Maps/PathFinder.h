@@ -21,8 +21,7 @@
 
 #include "Path.h"
 #include "MoveMapSharedDefines.h"
-#include "../recastnavigation/Detour/Include/DetourNavMesh.h"
-#include "../recastnavigation/Detour/Include/DetourNavMeshQuery.h"
+#include "PathGraph.h"
 #include "MoveSplineInitArgs.h"
 
 
@@ -32,15 +31,6 @@ using Movement::PointsArray;
 class Unit;
 class GenericTransport;
 struct GridMapLiquidData;
-
-// 64*6.0f=384y  number_of_points*interval = max_path_len
-// this is way more than actual evade range
-// I think we can safely cut those down even more
-#define MAX_PATH_LENGTH         256
-#define MAX_POINT_PATH_LENGTH   256
-
-#define VERTEX_SIZE       3
-#define INVALID_POLYREF   0
 
 enum PathType
 {
@@ -85,68 +75,48 @@ class PathInfo
         bool UpdateForMelee(Unit* pTarget, float meleeReach);
         void CutPathWithDynamicLoS();
         float Length() const;
-        void ExcludeSteepSlopes() { m_filter.setExcludeFlags(NAV_STEEP_SLOPES); }
-        static dtPolyRef FindWalkPoly(dtNavMeshQuery const* query, float const* pointYZX, dtQueryFilter const& filter, float* closestPointYZX, float zSearchDist = 10.0f);
+        void ExcludeSteepSlopes() { m_filter.exclude = NAV_STEEP_SLOPES; }
+        // The node that a unit at this place stands on
+        static Pathing::NodeRef FindWalkNode(Pathing::Graph const& graph, Vector3 const& point, Pathing::Filter const& filter, Vector3& closestPoint, float zSearchDist = 10.0f);
         void SetTransport(GenericTransport* t) { m_transport = t; }
         GenericTransport* GetTransport() const { return m_transport; }
         void FillTargetAllowedFlags(Unit* target);
     private:
-
-        dtPolyRef       m_pathPolyRefs[MAX_PATH_LENGTH];   // array of detour polygon references
-        uint32          m_polyLength;                      // number of polygons in the path
 
         PointsArray     m_pathPoints;       // our actual (x,y,z) path to the target
         uint32          m_type;             // tells what kind of path this is
 
         bool           m_useStraightPath;  // type of path will be generated
         bool           m_forceDestination; // when set, we will always arrive at given point
-        uint32         m_pointPathLimit;   // limit point path size; min(this, MAX_POINT_PATH_LENGTH)
+        float          m_pathLengthLimit;  // the path is cut at this length, 0 for none
 
         Vector3        m_startPosition;    // {x, y, z} of current location
         Vector3        m_endPosition;      // {x, y, z} of the destination
         Vector3        m_actualEndPosition;  // {x, y, z} of the closest possible point to given destination
         GenericTransport*       m_transport;
         Unit const* const       m_sourceUnit;       // the unit that is moving
-        dtNavMesh const*        m_navMesh;          // the nav mesh
-        dtNavMeshQuery const*   m_navMeshQuery;     // the nav mesh query used to find the path
         uint32          m_targetAllowedFlags;
 
-        dtQueryFilter m_filter;                     // use single filter for all movements, update it when needed
+        Pathing::Filter m_filter;           // use single filter for all movements, update it when needed
 
         inline void setStartPosition(Vector3 const& point) { m_startPosition = point; }
         inline void setEndPosition(Vector3 const& point) { m_actualEndPosition = point; m_endPosition = point; }
         inline void setActualEndPosition(Vector3 const& point) { m_actualEndPosition = point; }
 
-        inline void clear()
-        {
-            m_polyLength = 0;
-            m_pathPoints.clear();
-        }
+        inline void clear() { m_pathPoints.clear(); }
         static bool inRange(Vector3 const& p1, Vector3 const& p2, float r, float h);
         static float dist3DSqr(Vector3 const& p1, Vector3 const& p2);
-        static bool inRangeYZX(float const* v1, float const* v2, float r, float h);
 
-        dtPolyRef getPolyByLocation(float const* point, float *distance, uint32 flags = 0);
-        bool HaveTiles(Vector3 const& p) const;
-
-        void BuildPolyPath(Vector3 const& startPos, Vector3 const& endPos);
-        void BuildPointPath(float const* startPoint, float const* endPoint, float distToStartPoly, float distToEndPoly);
+        void BuildGraphPath(Pathing::Graph const& graph, Vector3 const& startPos, Vector3 const& dest);
+        bool FindBottom(Vector3& point) const;
+        void WalkOnBottom();
+        void SwimAtDepth(bool fromStart, bool toEnd);
+        void SetPathPoints(bool isComplete);
         void BuildShortcut();
         void BuildUnderwaterPath();
         void BuildPathWithoutMMaps(Vector3 const& start, Vector3 const& dest); // build path using only maps following terrain (no vmap or mmap)
 
         void createFilter();
-        void updateFilter();
-
-        // smooth path functions
-        static uint32 fixupCorridor(dtPolyRef* path, uint32 const npath, uint32 const maxPath,
-                                    dtPolyRef const* visited, uint32 const nvisited);
-        bool getSteerTarget(float const* startPos, float const* endPos, float const minTargetDist,
-                            dtPolyRef const* path, uint32 const pathSize, float* steerPos,
-                            unsigned char& steerPosFlag, dtPolyRef& steerPosRef) const;
-        dtStatus findSmoothPath(float const* startPos, float const* endPos,
-                                dtPolyRef const* polyPath, uint32 polyPathSize,
-                                float* smoothPath, int* smoothPathSize, uint32 maxSmoothPathSize);
 };
 
 typedef PathInfo PathFinder;

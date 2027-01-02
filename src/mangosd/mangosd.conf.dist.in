@@ -204,7 +204,8 @@ BindIP = "0.0.0.0"
 #                 0 (Disabled)
 #
 #    mmap.enabled
-#        Enable/Disable pathfinding using mmaps
+#        Enable/Disable pathfinding. Needs the files that contrib/pathing makes, in the "pathing"
+#        folder of the data directory.
 #        Default: 1 (Enabled)
 #                 0 (Disabled)
 #

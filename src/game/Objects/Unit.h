@@ -1391,6 +1391,8 @@ class Unit : public SpellCaster
         virtual bool CanWalk() const = 0;
         virtual bool CanFly() const = 0;
         virtual bool CanSwim() const = 0;
+        // Goes into water, but walks on the ground there. Pets are let swim, to stay with their owner.
+        bool WalksUnderWater() const;
 
         void SetInFront(Unit const* pTarget);
         void SetFacingTo(float ori);

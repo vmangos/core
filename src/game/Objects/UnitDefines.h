@@ -33,6 +33,9 @@ enum UnitMoveType
 
 extern float baseMoveSpeed[MAX_MOVE_TYPE];
 
+// The speed that applies with these movement flags
+UnitMoveType GetMoveTypeForFlags(uint32 moveFlags);
+
 #define MOVEMENT_PACKET_TIME_DELAY 0
 
 enum MovementChangeType

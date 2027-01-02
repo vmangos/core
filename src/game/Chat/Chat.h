@@ -256,7 +256,6 @@ class ChatHandler
 
         // Mmaps
         bool HandleMmap(char* args);
-        bool HandleMmapConnection(char* args);
         bool HandleMmapTestArea(char* args);
         bool HandleMmapUnload(char *args);
         bool HandleMmapLoad(char* args);

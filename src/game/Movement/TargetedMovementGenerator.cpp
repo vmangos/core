@@ -212,15 +212,36 @@ void ChaseMovementGenerator<T>::_setTargetLocation(T &owner)
         return;
     }
 
+    // It is right under the target, which swims too high above the bottom that it walks on.
+    if (!m_fOffset && !transport && owner.WalksUnderWater() && i_target->IsInWater() &&
+        !owner.CanReachWithMeleeAutoAttack(i_target.getTarget()) &&
+        owner.CanReachWithMeleeAutoAttackAtPosition(i_target.getTarget(), owner.GetPositionX(), owner.GetPositionY(), i_target->GetPositionZ()) &&
+        !owner.CanReachWithMeleeAutoAttackAtPosition(i_target.getTarget(), path.getActualEndPosition().x, path.getActualEndPosition().y, path.getActualEndPosition().z))
+    {
+        // Let it get down first
+        float bottom = owner.GetPositionZ();
+        owner.UpdateGroundPositionZ(owner.GetPositionX(), owner.GetPositionY(), bottom);
+        if (owner.GetPositionZ() < bottom + 1.0f)
+        {
+            m_bReachable = false;
+            if (!owner.movespline->Finalized())
+                owner.StopMoving();
+            return;
+        }
+    }
+
     // Prevent redundant moves
     if ((path.Length() < 4.0f && (i_target->GetPositionZ() - owner.GetPositionZ()) > 10.0f) || // He is flying too high for me. Moving a few meters wont change anything.
         (pathType & PATHFIND_NOPATH) ||
         (pathType & PATHFIND_INCOMPLETE && !owner.HasUnitState(UNIT_STATE_ALLOW_INCOMPLETE_PATH)) ||
         !m_bReachable)
     {
-        if (!losChecked)
+        // Creatures stay where they are when no path leads to the target, whether they see it or not. Else they would come
+        // near enough to hit who stands behind something.
+        bool const staysAway = (pathType & PATHFIND_INCOMPLETE) && !m_bReachable && owner.IsCreature() && !owner.GetCharmerOrOwnerGuid().IsPlayer();
+        if (!staysAway && !losChecked)
             losResult = owner.IsWithinLOSInMap(i_target.getTarget());
-        if (losResult)
+        if (staysAway || losResult)
         {
             if (!owner.movespline->Finalized())
                 owner.StopMoving();
@@ -421,6 +442,25 @@ bool ChaseMovementGenerator<T>::TargetWithinBoundsPercentDistance(T &owner, Unit
     return owner.GetDistanceSqr(target->GetPositionX(), target->GetPositionY(), target->GetPositionZ()) < radius;
 }
 
+// A few steps beside the target. False when there is no short way: who reaches the target from a floor above it would walk
+// down through the air.
+template<class T>
+bool ChaseMovementGenerator<T>::MoveBeside(T &owner, float x, float y, float z)
+{
+    Movement::MoveSplineInit init(owner, "ChaseMovementGenerator<T>::MoveBeside");
+    PathFinder path(&owner);
+    path.SetTransport(owner.GetTransport());
+    path.calculate(x, y, z, false);
+    if (!(path.getPathType() & PATHFIND_NORMAL) || path.Length() > owner.GetDistance(x, y, z, SizeFactor::None) * 1.5f + 1.0f)
+        return false;
+
+    m_bIsSpreading = true;
+    init.Move(&path);
+    init.SetWalk(true);
+    init.Launch();
+    return true;
+}
+
 template<class T>
 void ChaseMovementGenerator<T>::DoBackMovement(T &owner, Unit* target)
 {
@@ -431,11 +471,7 @@ void ChaseMovementGenerator<T>::DoBackMovement(T &owner, Unit* target)
     if (!owner.CanReachWithMeleeAutoAttackAtPosition(target, x, y, z, 0.0f))
         return;
 
-    m_bIsSpreading = true;
-    Movement::MoveSplineInit init(owner, "ChaseMovementGenerator<T>::DoBackMovement");
-    init.MoveTo(x, y, z, MOVE_WALK_MODE);
-    init.SetWalk(true);
-    init.Launch();
+    MoveBeside(owner, x, y, z);
 }
 
 #define MAX_SPREAD_ATTEMPTS 3
@@ -477,17 +513,13 @@ void ChaseMovementGenerator<T>::DoSpreadIfNeeded(T &owner, Unit* target)
     if (!owner.CanReachWithMeleeAutoAttackAtPosition(target, x, y, z, 0.0f))
         return;
 
-    m_bIsSpreading = true;
     m_uiSpreadAttempts++;
 
     // Don't circle target infinitely if too many attackers.
     if (m_uiSpreadAttempts >= MAX_SPREAD_ATTEMPTS)
         m_bCanSpread = false;
 
-    Movement::MoveSplineInit init(owner, "ChaseMovementGenerator<T>::DoSpreadIfNeeded");
-    init.MoveTo(x, y, z, MOVE_WALK_MODE);
-    init.SetWalk(true);
-    init.Launch();
+    MoveBeside(owner, x, y, z);
 }
 
 //-----------------------------------------------//

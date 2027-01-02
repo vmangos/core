@@ -2850,27 +2850,31 @@ bool Unit::IsInAccessablePlaceFor(Creature const* c) const
     return c->CanWalk() || c->CanFly();
 }
 
+bool Unit::WalksUnderWater() const
+{
+    return IsCreature() && CanSwim() && CanWalk() && !CanFly() && !HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_USE_SWIM_ANIMATION) &&
+        !IsCharmerOrOwnerPlayerOrPlayerItself() && !IsPet() && !HasAuraType(SPELL_AURA_WATER_WALK);
+}
+
 bool Unit::CanSwimAtPosition(float x, float y, float z) const
 {
     return GetTerrain()->IsSwimmable(x, y, z, GetMinSwimDepth());
 }
 
-float Unit::GetSpeedForMovementInfo(MovementInfo const& movementInfo) const
+UnitMoveType GetMoveTypeForFlags(uint32 moveFlags)
 {
-    float speed = 0.0f;
-    if (movementInfo.HasMovementFlag(MOVEFLAG_SWIMMING))
-        speed = GetSpeed(movementInfo.HasMovementFlag(MOVEFLAG_BACKWARD) ? MOVE_SWIM_BACK : MOVE_SWIM);
-    else if (movementInfo.HasMovementFlag(MOVEFLAG_WALK_MODE))
-        speed = GetSpeed(MOVE_WALK);
-    else if (movementInfo.HasMovementFlag(MOVEFLAG_MASK_MOVING))
-        speed = GetSpeed(movementInfo.HasMovementFlag(MOVEFLAG_BACKWARD) ? MOVE_RUN_BACK : MOVE_RUN);
-
-    return speed;
+    static_assert(int(Motion::Gait::Walk) == MOVE_WALK && int(Motion::Gait::Run) == MOVE_RUN &&
+        int(Motion::Gait::RunBack) == MOVE_RUN_BACK && int(Motion::Gait::Swim) == MOVE_SWIM &&
+        int(Motion::Gait::SwimBack) == MOVE_SWIM_BACK, "The speeds are in another order");
+    return UnitMoveType(Motion::PickGait(GetSteering(moveFlags)));
 }
 
-namespace Movement
+float Unit::GetSpeedForMovementInfo(MovementInfo const& movementInfo) const
 {
-    extern float computeFallElevation(float time, bool safeFall, float initialSpeed);
+    if (!movementInfo.HasMovementFlag(MOVEFLAG_SWIMMING | MOVEFLAG_WALK_MODE | MOVEFLAG_MASK_MOVING))
+        return 0.0f;
+
+    return GetSpeed(GetMoveTypeForFlags(movementInfo.moveFlags));
 }
 
 bool Unit::ExtrapolateMovement(MovementInfo const& mi, uint32 diffMs, float &x, float &y, float &z, float &outOrientation) const
@@ -2898,89 +2902,40 @@ bool Unit::ExtrapolateMovement(MovementInfo const& mi, uint32 diffMs, float &x, 
     y = mi.pos.y;
     z = mi.pos.z;
     outOrientation = mi.pos.o;
-    float o = outOrientation;
 
     if (mi.moveFlags & MOVEFLAG_ROOT)
         return true;
 
-    float speed = GetSpeedForMovementInfo(mi);
-
-    if (mi.moveFlags & MOVEFLAG_BACKWARD)
-        o += M_PI_F;
-    else if (mi.moveFlags & MOVEFLAG_STRAFE_LEFT)
-    {
-        if (mi.moveFlags & MOVEFLAG_FORWARD)
-            o += M_PI_F / 4;
-        else
-            o += M_PI_F / 2;
-    }
-    else if (mi.moveFlags & MOVEFLAG_STRAFE_RIGHT)
-    {
-        if (mi.moveFlags & MOVEFLAG_FORWARD)
-            o -= M_PI_F / 4;
-        else
-            o -= M_PI_F / 2;
-    }
+    Motion::Steering const steering = GetSteering(mi.moveFlags);
+    Motion::Place place;
     if (mi.moveFlags & MOVEFLAG_JUMPING)
     {
-        float diffT = WorldTimer::getMSTimeDiff(mi.jump.startClientTime, diffMs + mi.ctime) / 1000.0f;
-        x = mi.jump.start.x;
-        y = mi.jump.start.y;
-        z = mi.jump.start.z;
+        float const seconds = WorldTimer::getMSTimeDiff(mi.jump.startClientTime, diffMs + mi.ctime) / 1000.0f;
+        Position const& start = mi.jump.start;
         // Fatal error. Avoid crashing here ...
-        if (!x || !y || !z || diffT > 10000.0f)
+        if (!start.x || !start.y || !start.z || seconds > 10000.0f)
             return false;
-        x += mi.jump.cosAngle * mi.jump.xyspeed * diffT;
-        y += mi.jump.sinAngle * mi.jump.xyspeed * diffT;
-        z -= Movement::computeFallElevation(diffT, mi.moveFlags & MOVEFLAG_SAFE_FALL, -m_jumpInitialSpeed);
-    }
-    else if (mi.moveFlags & (MOVEFLAG_TURN_LEFT | MOVEFLAG_TURN_RIGHT))
-    {
-        if (mi.moveFlags & MOVEFLAG_MASK_MOVING)
-        {
-            // Every 2 sec
-            float T = 0.75f * (GetSpeed(MOVE_TURN_RATE)) * (diffMs / 1000.0f);
-            float R = 1.295f * speed / M_PI * cos(mi.s_pitch);
-            z += diffMs * speed / 1000.0f * sin(mi.s_pitch);
-            // Find the center of the circle we are moving on
-            if (mi.moveFlags & MOVEFLAG_TURN_LEFT)
-            {
-                x += R * cos(o + M_PI / 2);
-                y += R * sin(o + M_PI / 2);
-                outOrientation += T;
-                T = T - M_PI / 2.0f;
-            }
-            else
-            {
-                x += R * cos(o - M_PI / 2);
-                y += R * sin(o - M_PI / 2);
-                outOrientation -= T;
-                T = -T + M_PI / 2.0f;
-            }
-            x += R * cos(o + T);
-            y += R * sin(o + T);
-        }
-        else
-        {
-            float diffO = GetSpeed(MOVE_TURN_RATE) * diffMs / 1000.0f;
-            if (mi.moveFlags & MOVEFLAG_TURN_LEFT)
-                outOrientation += diffO;
-            else
-                outOrientation -= diffO;
-            return true;
-        }
-    }
-    else if (mi.moveFlags & MOVEFLAG_MASK_MOVING)
-    {
-        float dist = speed * diffMs / 1000.0f;
-        x += dist * cos(o) * cos(mi.s_pitch);
-        y += dist * sin(o) * cos(mi.s_pitch);
-        z += dist * sin(mi.s_pitch);
-    }
-    else // If we reach here, we did not move
-        return true;
 
-    if (!MaNGOS::IsValidMapCoord(x, y, z, o))
+        Motion::Leap leap;
+        leap.start = { start.x, start.y, start.z, mi.pos.o };
+        leap.directionX = mi.jump.cosAngle;
+        leap.directionY = mi.jump.sinAngle;
+        leap.speed = mi.jump.xyspeed;
+        leap.rise = m_jumpInitialSpeed;
+        leap.isSlow = mi.HasMovementFlag(MOVEFLAG_SAFE_FALL);
+        place = Motion::InLeap(leap, seconds);
+    }
+    else
+        place = Motion::AfterSteering({ x, y, z, mi.pos.o }, steering, mi.s_pitch, GetSpeedForMovementInfo(mi), GetSpeed(MOVE_TURN_RATE), diffMs / 1000.0f);
+
+    outOrientation = place.facing;
+    if (!steering.IsGoing() && !(mi.moveFlags & MOVEFLAG_JUMPING))
+        return true;                                        // did not leave the place
+
+    x = place.x;
+    y = place.y;
+    z = place.z;
+    if (!MaNGOS::IsValidMapCoord(x, y, z, outOrientation))
         return false;
 
     if (!(mi.moveFlags & (MOVEFLAG_JUMPING | MOVEFLAG_FALLINGFAR | MOVEFLAG_SWIMMING)))

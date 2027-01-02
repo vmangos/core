@@ -19,99 +19,45 @@
 #ifndef _MOVE_MAP_H
 #define _MOVE_MAP_H
 
-
-#include "Platform/CompilerDefs.h"
 #include "Platform/Define.h"
-#include <unordered_map>
+#include "PathGraph.h"
+
+#include <memory>
 #include <set>
+#include <unordered_map>
 
-#include "Detour/Include/DetourAlloc.h"
-#include "Detour/Include/DetourNavMesh.h"
-#include "Detour/Include/DetourNavMeshQuery.h"
-
-#include <thread>
-#include "nonstd/shared_mutex.hpp"
-
-//  memory management
-inline void* dtCustomAlloc(size_t size, dtAllocHint /*hint*/)
-{
-    return (void*)new unsigned char[size];
-}
-
-inline void dtCustomFree(void* ptr)
-{
-    delete [] (unsigned char*)ptr;
-}
-
-//  move map related classes
 namespace MMAP
 {
-    typedef std::unordered_map<uint32, dtTileRef> MMapTileSet;
-    typedef std::unordered_map<std::thread::id, dtNavMeshQuery*> NavMeshQuerySet;
-
-    // dummy struct to hold map's mmap data
-    struct MMapData
-    {
-        MMapData(dtNavMesh* mesh) : navMesh(mesh) {}
-        ~MMapData()
-        {
-            for (const auto& itr : navMeshQueries)
-                dtFreeNavMeshQuery(itr.second);
-
-            if (navMesh)
-                dtFreeNavMesh(navMesh);
-        }
-
-        dtNavMesh* navMesh;
-
-        // we have to use single dtNavMeshQuery for every instance, since those are not thread safe
-        NavMeshQuerySet navMeshQueries;     // threadId to query
-        nonstd::shared_mutex navMeshQueries_lock;
-        MMapTileSet mmapLoadedTiles;        // maps [map grid coords] to [dtTile]
-        std::mutex tilesLoading_lock;
-    };
-
-    typedef std::unordered_map<uint32, MMapData*> MMapDataSet;
-
-    // singelton class
-    // holds all all access to mmap loading unloading and meshes
+    // Holds the path graphs of all maps and of the game objects that units ride on. Their files are in the data
+    // directory's "pathing", contrib/pathing makes them.
     class MMapManager
     {
         public:
-            MMapManager() : loadedTiles(0) {}
-            ~MMapManager();
-
-            bool loadMap(uint32 mapId, int32 x, int32 y);
-            bool loadGameObject(uint32 displayId);
-            void loadAllGameObjectModels(std::set<uint32> const& displayIds);
+            // x and y are the grid's, and the numbers in the file's name.
+            bool loadMap(uint32 mapId, int32 x, int32 y, std::unique_ptr<Pathing::TerrainSource> terrain);
             bool unloadMap(uint32 mapId, int32 x, int32 y);
             bool unloadMap(uint32 mapId);
-            bool unloadMapInstance(uint32 mapId, std::thread::id instanceId);
+            void loadAllGameObjectModels(std::set<uint32> const& displayIds);
 
-            // The returned [dtNavMeshQuery const*] is NOT threadsafe
-            // Returns a NavMeshQuery valid for current thread only.
-            dtNavMeshQuery const* GetNavMeshQuery(uint32 mapId);
-            dtNavMeshQuery const* GetModelNavMeshQuery(uint32 displayId);
-            dtNavMesh const* GetNavMesh(uint32 mapId);
-            dtNavMesh const* GetGONavMesh(uint32 displayId);
+            // Null for a map or model without files. Graphs may be used by all threads.
+            Pathing::Graph const* GetGraph(uint32 mapId) const;
+            Pathing::Graph const* GetModelGraph(uint32 displayId) const;
 
-            uint32 getLoadedTilesCount() const { return loadedTiles; }
-            uint32 getLoadedMapsCount() const { return loadedMMaps.size(); }
+            uint32 getLoadedTilesCount() const;
+            uint32 getLoadedMapsCount() const;
+
         private:
-            bool loadMapData(uint32 mapId);
-            static uint32 packTileID(int32 x, int32 y);
+            typedef std::unordered_map<uint32, std::unique_ptr<Pathing::Graph>> GraphMap;
 
-            MMapDataSet loadedMMaps;
-            nonstd::shared_mutex loadedMMaps_lock;
-            MMapDataSet loadedModels;
+            bool loadGameObject(uint32 displayId);
+            // Graphs stay until the end: what it returns can be used without the lock.
+            Pathing::Graph* FindGraph(uint32 mapId) const;
 
-            uint32 loadedTiles;
-            std::mutex lockForModels;
+            GraphMap m_maps;
+            GraphMap m_byDisplay;                              // filled at startup only
+            mutable Pathing::ReadLock m_lock;               // of m_maps, not of what is in it
     };
 
-    // static class
-    // holds all mmap global data
-    // access point to MMapManager singelton
     class MMapFactory
     {
         public:

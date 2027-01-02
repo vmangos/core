@@ -17,16 +17,13 @@
  */
 
 #include "MoveSpline.h"
+#include "Motion.h"
 #include <sstream>
 #include "Log.h"
 #include "Unit.h"
 
 namespace Movement
 {
-
-extern float computeFallTime(float path_length, bool isSafeFall);
-extern float computeFallElevation(float time_passed, bool isSafeFall, float start_velocy);
-extern float computeFallElevation(float time_passed);
 
 Location MoveSpline::ComputePosition() const
 {
@@ -72,7 +69,7 @@ Location MoveSpline::ComputePosition(int32 lastIndex, int32 desiredTime) const
     spline.evaluate_percent(lastIndex, u, c);
 
     if (splineflags.falling)
-        computeFallElevation(c.z);
+        c.z = GetFallHeight(desiredTime);
 
     if (splineflags.done && splineflags.isFacing())
     {
@@ -85,21 +82,17 @@ Location MoveSpline::ComputePosition(int32 lastIndex, int32 desiredTime) const
     else
     {
         Vector3 hermite;
-        spline.evaluate_derivative(point_Idx, u, hermite);
+        spline.evaluate_derivative(lastIndex, u, hermite);
         c.orientation = atan2(hermite.y, hermite.x);
     }
 
     return c;
 }
 
-void MoveSpline::computeFallElevation(float& el) const
+float MoveSpline::GetFallHeight(int32 time) const
 {
-    float z_now = spline.getPoint(spline.first()).z - Movement::computeFallElevation(MSToSec(time_passed));
-    float final_z = FinalDestination().z;
-    if (z_now < final_z)
-        el = final_z;
-    else
-        el = z_now;
+    float const start = spline.getPoint(spline.first()).z;
+    return std::max(start - Motion::FallDistance(MSToSec(time)), FinalDestination().z);
 }
 
 inline uint32 computeDuration(float length, float velocity)
@@ -113,7 +106,7 @@ struct FallInitializer
     float start_elevation;
     inline int32 operator()(Spline<int32>& s, int32 i)
     {
-        return Movement::computeFallTime(start_elevation - s.getPoint(i + 1).z, false) * 1000.f;
+        return Motion::FallTime(start_elevation - s.getPoint(i + 1).z) * 1000.f;
     }
 };
 

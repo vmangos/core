@@ -31,27 +31,6 @@
 
 namespace Movement
 {
-UnitMoveType SelectSpeedType(uint32 moveFlags)
-{
-    if (moveFlags & MOVEFLAG_SWIMMING)
-    {
-        if (moveFlags & MOVEFLAG_BACKWARD /*&& speed_obj.swim >= speed_obj.swim_back*/)
-            return MOVE_SWIM_BACK;
-        else
-            return MOVE_SWIM;
-    }
-    else if (moveFlags & MOVEFLAG_WALK_MODE)
-    {
-        // if (speed_obj.run > speed_obj.walk)
-        return MOVE_WALK;
-    }
-    else if (moveFlags & MOVEFLAG_BACKWARD /*&& speed_obj.run >= speed_obj.run_back*/)
-        return MOVE_RUN_BACK;
-
-    return MOVE_RUN;
-}
-
-
 void MoveSplineInit::Move(PathFinder const* pfinder)
 {
     MovebyPath(pfinder->getPath());
@@ -119,7 +98,7 @@ int32 MoveSplineInit::Launch()
         moveFlags &= ~MOVEFLAG_ONTRANSPORT;
 
     if (args.velocity == 0.f)
-        args.velocity = unit.GetSpeed(SelectSpeedType(moveFlags));
+        args.velocity = unit.GetSpeed(GetMoveTypeForFlags(moveFlags));
 
     if (!args.Validate(&unit))
         return 0;
