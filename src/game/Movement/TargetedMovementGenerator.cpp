@@ -439,6 +439,25 @@ bool ChaseMovementGenerator<T>::TargetWithinBoundsPercentDistance(T &owner, Unit
     return owner.GetDistanceSqr(target->GetPositionX(), target->GetPositionY(), target->GetPositionZ()) < radius;
 }
 
+// A few steps beside the target. False when there is no short way: who reaches the target from a floor above it would walk
+// down through the air.
+template<class T>
+bool ChaseMovementGenerator<T>::MoveBeside(T &owner, float x, float y, float z)
+{
+    Movement::MoveSplineInit init(owner, "ChaseMovementGenerator<T>::MoveBeside");
+    PathFinder path(&owner);
+    path.SetTransport(owner.GetTransport());
+    path.calculate(x, y, z, false);
+    if (!(path.getPathType() & PATHFIND_NORMAL) || path.Length() > owner.GetDistance(x, y, z, SizeFactor::None) * 1.5f + 1.0f)
+        return false;
+
+    m_bIsSpreading = true;
+    init.Move(&path);
+    init.SetWalk(true);
+    init.Launch();
+    return true;
+}
+
 template<class T>
 void ChaseMovementGenerator<T>::DoBackMovement(T &owner, Unit* target)
 {
@@ -449,11 +468,7 @@ void ChaseMovementGenerator<T>::DoBackMovement(T &owner, Unit* target)
     if (!owner.CanReachWithMeleeAutoAttackAtPosition(target, x, y, z, 0.0f))
         return;
 
-    m_bIsSpreading = true;
-    Movement::MoveSplineInit init(owner, "ChaseMovementGenerator<T>::DoBackMovement");
-    init.MoveTo(x, y, z, MOVE_WALK_MODE);
-    init.SetWalk(true);
-    init.Launch();
+    MoveBeside(owner, x, y, z);
 }
 
 #define MAX_SPREAD_ATTEMPTS 3
@@ -495,17 +510,13 @@ void ChaseMovementGenerator<T>::DoSpreadIfNeeded(T &owner, Unit* target)
     if (!owner.CanReachWithMeleeAutoAttackAtPosition(target, x, y, z, 0.0f))
         return;
 
-    m_bIsSpreading = true;
     m_uiSpreadAttempts++;
 
     // Don't circle target infinitely if too many attackers.
     if (m_uiSpreadAttempts >= MAX_SPREAD_ATTEMPTS)
         m_bCanSpread = false;
 
-    Movement::MoveSplineInit init(owner, "ChaseMovementGenerator<T>::DoSpreadIfNeeded");
-    init.MoveTo(x, y, z, MOVE_WALK_MODE);
-    init.SetWalk(true);
-    init.Launch();
+    MoveBeside(owner, x, y, z);
 }
 
 //-----------------------------------------------//
