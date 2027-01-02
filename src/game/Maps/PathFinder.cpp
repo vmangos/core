@@ -161,8 +161,14 @@ void PathInfo::BuildGraphPath(Pathing::Graph const& graph, Vector3 const& startP
         return;
     }
 
-    // we may need a better number here
-    if ((startPoint - startPos).length() > 7.0f || (endPoint - endPos).length() > 7.0f)
+    // The graph has water only at its surface. Any depth under that is as near.
+    auto const isFar = [&](Vector3 const& point, Vector3 const& closest)
+    {
+        bool const isUnderWater = !m_transport && closest.z > point.z && m_sourceUnit->CanSwim() && m_sourceUnit->CanSwimAtPosition(point);
+        // we may need a better number here
+        return (isUnderWater ? (closest.xy() - point.xy()).length() : (closest - point).length()) > 7.0f;
+    };
+    if (isFar(startPos, startPoint) || isFar(endPos, endPoint))
     {
         if (canSwimToDestination)
         {
