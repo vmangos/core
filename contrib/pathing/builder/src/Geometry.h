@@ -83,11 +83,16 @@ namespace Pathing
 
     inline int Clamp(int value, int low, int high) { return std::min(std::max(value, low), high); }
 
+    // The structs here with defaults need their constructors: Visual Studio 2015 makes no such struct out of { } without one.
+
     // normal . p + offset is how far p is in front
     struct Plane
     {
         Vec3 normal;
         float offset = 0.0f;
+
+        Plane() = default;
+        Plane(Vec3 const& normal_, float offset_) : normal(normal_), offset(offset_) { }
 
         float DistanceTo(Vec3 const& p) const { return Dot<Z>(normal, p) + offset; }
         float HeightAt(float x, float y) const { return -(normal.x * x + normal.y * y + offset) / normal.z; }
@@ -112,6 +117,9 @@ namespace Pathing
     {
         Vec3 low = { FLT_MAX, FLT_MAX, FLT_MAX };           // without anything in it
         Vec3 high = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+
+        Box() = default;
+        Box(Vec3 const& low_, Vec3 const& high_) : low(low_), high(high_) { }
 
         bool IsEmpty() const { return low.x > high.x; }
         Vec3 Middle() const { return (low + high) * 0.5f; }

@@ -158,7 +158,7 @@ void MapMaker::ReadSources(Draft& draft)
         Model*& model = m_modelsByName[{ spawn.name, isBuilding }];
         if (!model)
         {
-            m_models.push_back({ spawn.name, isBuilding, 0 });
+            m_models.emplace_back(spawn.name, isBuilding);
             model = &m_models.back();
         }
         draft.models.push_back(model);

@@ -55,6 +55,8 @@ namespace Pathing
                 std::string name;
                 bool isBuilding;
                 uint32_t checksum = 0;                      // stays 0 if it cannot be read
+
+                Model(std::string const& name_, bool isBuilding_) : name(name_), isBuilding(isBuilding_) { }
             };
 
             // A tile's own floors. Up to nine orders have a use for them, and with the last one they go.
