@@ -19,6 +19,9 @@
 
 INSTANTIATE_SINGLETON_1(HonorMaintenancer);
 
+// The honor system was added in patch 1.4. In older builds the functions that other code calls do nothing,
+// while the plain getters and setters still work, so honor data already in the database is not lost on save.
+
 HonorStandingList& HonorMaintenancer::GetStandingListByTeam(Team team)
 {
     switch (team)
@@ -269,6 +272,7 @@ void HonorMaintenancer::FlushRankPoints()
 
 void HonorMaintenancer::DoMaintenance()
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (!m_markerToStart)
         return;
 
@@ -323,6 +327,7 @@ void HonorMaintenancer::DoMaintenance()
 
     if (periodsProcessed > 1)
         sLog.Out(LOG_HONOR, LOG_LVL_BASIC, "[MAINTENANCE] Processed %u outstanding honor maintenance periods.", periodsProcessed);
+#endif
 }
 
 void HonorMaintenancer::CreateCalculationReport()
@@ -616,6 +621,7 @@ float HonorMaintenancer::MaximumRpAtLevel(uint8 level)
 
 void HonorMaintenancer::CheckMaintenanceDay()
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (sWorld.GetGameDay() >= m_nextMaintenanceDay && !m_markerToStart)
     {
         sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, "HonorMaintenancer: Server needs to be restarted to perform honor rank calculations.");
@@ -630,6 +636,7 @@ void HonorMaintenancer::CheckMaintenanceDay()
         if (sWorld.getConfig(CONFIG_UINT32_CHARDB_CLEANUP_FLAGS))
             CharacterDatabase.DirectPExecute("UPDATE `saved_variables` SET `cleaning_flags` = (`cleaning_flags` | %u)", sWorld.getConfig(CONFIG_UINT32_CHARDB_CLEANUP_FLAGS));
     }
+#endif
 }
 
 void HonorMaintenancer::ToggleMaintenanceMarker()
@@ -653,6 +660,7 @@ void HonorMaintenancer::SetMaintenanceDays(uint32 last, uint32 next)
 
 void HonorMaintenancer::Initialize()
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     sLog.Out(LOG_BASIC, LOG_LVL_MINIMAL, "Initialize Honor Maintenance system...");
 
     std::unique_ptr<QueryResult> result = CharacterDatabase.Query("SELECT `honor_last_maintenance_day`, `honor_next_maintenance_day`, `honor_maintenance_marker` FROM `saved_variables`");
@@ -666,6 +674,7 @@ void HonorMaintenancer::Initialize()
 
     if (!m_lastMaintenanceDay)
         SetMaintenanceDays(sWorld.GetLastMaintenanceDay());
+#endif
 }
 
 void HonorMgr::ClearHonorData()
@@ -685,6 +694,7 @@ void HonorMgr::ClearHonorData()
 
 void HonorMgr::Reset()
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (!m_owner)
         return;
 
@@ -695,6 +705,7 @@ void HonorMgr::Reset()
     SaveStoredData();
 
     Update();
+#endif
 }
 
 void HonorMgr::ClearHonorCP()
@@ -704,6 +715,7 @@ void HonorMgr::ClearHonorCP()
 
 void HonorMgr::Save()
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (!m_owner)
         return;
 
@@ -750,10 +762,12 @@ void HonorMgr::Save()
         << m_owner->GetUInt32Value(PLAYER_FIELD_LAST_WEEK_KILLS) << ", "
         << m_owner->GetUInt32Value(PLAYER_FIELD_LAST_WEEK_CONTRIBUTION) << ")";
     CharacterDatabase.Execute(ss.str().c_str());*/
+#endif
 }
 
 void HonorMgr::SaveStoredData()
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (!m_owner)
         return;
 
@@ -761,10 +775,12 @@ void HonorMgr::SaveStoredData()
             "`honor_last_week_hk` = %u, `honor_last_week_cp` = %.1f, `honor_stored_hk` = %u, `honor_stored_dk` = %u WHERE `guid` = %u",
             finiteAlways(m_rankPoints), m_standing, m_highestRank.rank, m_lastWeekHK,
             finiteAlways(m_lastWeekCP), m_storedHK, m_storedDK, m_owner->GetGUIDLow());
+#endif
 }
 
 void HonorMgr::Load(std::unique_ptr<QueryResult> result)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (result)
     {
         m_honorCP.clear();
@@ -787,10 +803,12 @@ void HonorMgr::Load(std::unique_ptr<QueryResult> result)
 
         // result will be delete in character query holder later
     }
+#endif
 }
 
 bool HonorMgr::Add(float cp, uint8 type, Unit const* source)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     // Prevent give fake records to db with 0 honor
     if (!cp || !m_owner)
         return false;
@@ -838,10 +856,14 @@ bool HonorMgr::Add(float cp, uint8 type, Unit const* source)
 
     Update();
     return true;
+#else
+    return false;
+#endif
 }
 
 void HonorMgr::Update()
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (!m_owner)
         return;
 
@@ -937,6 +959,7 @@ void HonorMgr::Update()
     // LIFE TIME
     m_owner->SetUInt32Value(PLAYER_FIELD_LIFETIME_HONORBALE_KILLS, m_totalHK);
     m_owner->SetUInt32Value(PLAYER_FIELD_LIFETIME_DISHONORBALE_KILLS, m_totalDK);
+#endif
 }
 
 void HonorMgr::InitRankInfo(HonorRankInfo &prk)
@@ -950,6 +973,7 @@ void HonorMgr::InitRankInfo(HonorRankInfo &prk)
 
 uint32 HonorMgr::CalculateTotalKills(Unit* victim) const
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (!victim)
         return 0;
 
@@ -975,10 +999,14 @@ uint32 HonorMgr::CalculateTotalKills(Unit* victim) const
             totalKills++;
 
     return totalKills;
+#else
+    return 0;
+#endif
 }
 
 void HonorMgr::CalculateRankInfo(HonorRankInfo& prk)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (prk.rank != 0)
     {
         int8 rank = prk.positive ? prk.rank - NEGATIVE_HONOR_RANK_COUNT - 1 : prk.rank - NEGATIVE_HONOR_RANK_COUNT;
@@ -996,10 +1024,12 @@ void HonorMgr::CalculateRankInfo(HonorRankInfo& prk)
     }
     else
         InitRankInfo(prk);
+#endif
 }
 
 HonorRankInfo HonorMgr::CalculateRank(float rankPoints, uint32 totalHK)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     HonorRankInfo prk;
     InitRankInfo(prk);
 
@@ -1030,10 +1060,14 @@ HonorRankInfo HonorMgr::CalculateRank(float rankPoints, uint32 totalHK)
     CalculateRankInfo(prk);
 
     return prk;
+#else
+    return HonorRankInfo();
+#endif
 }
 
 float HonorMgr::DishonorableKillPoints(uint8 level)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     float result = 10.0f;
     if (level >= 30 && level <= 35)
         result = result + 1.5f * (level - 29);
@@ -1047,10 +1081,14 @@ float HonorMgr::DishonorableKillPoints(uint8 level)
         return 100.0f;
     else
         return result;
+#else
+    return 0.0f;
+#endif
 }
 
 float HonorMgr::HonorableKillPoints(Player* killer, Player* victim, uint32 groupSize)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (!killer || !victim || !groupSize)
         return 0.0;
 
@@ -1060,10 +1098,14 @@ float HonorMgr::HonorableKillPoints(Player* killer, Player* victim, uint32 group
     uint8 victimLevel = victim->GetLevel();
 
     return MaNGOS::Honor::GetHonorGain(killerLevel, victimLevel, victimRank, totalKills, groupSize);
+#else
+    return 0.0f;
+#endif
 }
 
 void HonorMgr::SendPVPCredit(Unit const* victim, float honor)
 {
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     if (!m_owner)
         return;
 
@@ -1094,4 +1136,5 @@ void HonorMgr::SendPVPCredit(Unit const* victim, float honor)
     }
 
     m_owner->GetSession()->SendPacket(std::move(packet));
+#endif
 }
