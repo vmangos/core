@@ -3224,7 +3224,7 @@ bool Map::GetWalkHitPosition(GenericTransport* transport, float srcX, float srcY
     // Add 1y height, to pass over small bumps.
     Vector3 dstPos = Vector3(srcX, srcY, srcZ + 1.0f);
     if (transport)
-        dstPos = hit.position + Vector3(0.0f, 0.0f, 1.0f);
+        dstPos = hit.position;
     else
     {
         for (Pathing::Waypoint const& waypoint : way)
@@ -3246,9 +3246,10 @@ bool Map::GetWalkHitPosition(GenericTransport* transport, float srcX, float srcY
     if (!MaNGOS::IsValidMapCoord(destX, destY, destZ))
         return false;
 
-    // Finalize Z-position using vmaps (more accurate)
+    // Finalize Z-position using vmaps (more accurate). On transports it is on the floor already. Any higher, and who is
+    // forced to go there stands in the air.
     if (transport)
-        destZ += 0.5f;
+        destZ += 0.05f;
     else
         destZ = GetHeight(destX, destY, destZ);
     return true;
