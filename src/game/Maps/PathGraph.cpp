@@ -1007,14 +1007,17 @@ static void MakeRegions(Tile& tile)
     tile.borderCells.shrink_to_fit();
 }
 
-// Some floors that are one in the world are not linked in the file. Where two surfaces touch, and a unit gets across, they
-// are linked here. Often there is a reason not to: a wall on the edge.
+// Some floors that are one in the world are not linked in the file. Where two surfaces touch, or nearly do with a small step
+// between, and a unit gets across, they are linked here. Often there is a reason not to: a wall on the edge.
 static void LinkTouchingSurfaces(Tile& tile)
 {
     static constexpr float BIN = 8.0f;
     static constexpr float LEAST_WIDTH = 0.5f;
-    static constexpr float MOST_APART = 0.05f;
-    static constexpr float MOST_STEP = 0.1f;
+    static constexpr float TOUCHING = 0.05f;
+    static constexpr float LEVEL = 0.1f;
+    static constexpr float MOST_APART = 0.7f;
+    static constexpr float MOST_STEP = 1.1f;
+    static constexpr int NEARBY = 4;                        // no steps between surfaces with so few links from one to the other
     static constexpr float SAMPLE_DISTANCE = 0.5f;
     static constexpr float STEP = 0.7f;                     // to each side of the edge
 
@@ -1063,6 +1066,28 @@ static void LinkTouchingSurfaces(Tile& tile)
         return false;
     };
 
+    std::vector<uint32> around;
+    auto const areNear = [&](uint32 from, uint32 to)
+    {
+        around.assign(1, from);
+        size_t done = 0;
+        for (int i = 0; i < NEARBY; ++i)
+            for (size_t const end = around.size(); done < end; ++done)
+            {
+                Surface const& surface = tile.surfaces[around[done]];
+                for (uint32 j = surface.linksFrom; j < surface.linksFrom + surface.linksHere; ++j)
+                {
+                    Link const& link = tile.links[j];
+                    if (link.tile >= 0 || link.surface >= tile.surfaces.size() || std::find(around.begin(), around.end(), link.surface) != around.end())
+                        continue;
+                    if (link.surface == to)
+                        return true;
+                    around.push_back(link.surface);
+                }
+            }
+        return false;
+    };
+
     std::vector<std::pair<uint32, Link>> missing;           // with the surface that it leads from
     std::set<std::pair<uint32, uint32>> tested;
     for (size_t first = 0, end; first < bins.size(); first = end)
@@ -1079,8 +1104,9 @@ static void LinkTouchingSurfaces(Tile& tile)
                     continue;
                 float const length = Distance2D(a.from, a.to);
                 Vector3 const along((a.to.x - a.from.x) / length, (a.to.y - a.from.y) / length, 0.0f);
-                auto const isOnLine = [&](Vector3 const& point) { return std::fabs(Cross2D(along, point - a.from)) <= MOST_APART; };
-                if (!isOnLine(b.from) || !isOnLine(b.to))
+                // How far b is to the right, that is outside of a
+                float const fromApart = -Cross2D(along, b.from - a.from), toApart = -Cross2D(along, b.to - a.from);
+                if (std::min(fromApart, toApart) < -TOUCHING || std::max(fromApart, toApart) > MOST_APART)
                     continue;
                 // Both are counterclockwise: beside each other they go opposite ways.
                 float const bFrom = (b.from - a.from).dot(along), bTo = (b.to - a.from).dot(along);
@@ -1089,10 +1115,13 @@ static void LinkTouchingSurfaces(Tile& tile)
                     continue;
                 auto const onA = [&](float at) { return a.from + (a.to - a.from) * (at / length); };
                 auto const onB = [&](float at) { return b.from + (b.to - b.from) * ((bFrom - at) / (bFrom - bTo)); };
-                if (std::fabs(onA(low).z - onB(low).z) > MOST_STEP || std::fabs(onA(high).z - onB(high).z) > MOST_STEP)
+                float const step = std::max(std::fabs(onA(low).z - onB(low).z), std::fabs(onA(high).z - onB(high).z));
+                if (step > MOST_STEP)
                     continue;
+                bool const isTouching = step <= LEVEL && std::max(fromApart, toApart) <= TOUCHING;
                 if (areLinked(a.surface, b.surface) || areLinked(b.surface, a.surface) ||
-                    !tested.insert({ bins[i].second, bins[j].second }).second)
+                    !tested.insert({ bins[i].second, bins[j].second }).second ||
+                    (!isTouching && areNear(a.surface, b.surface)))
                     continue;
 
                 // The widest part that a unit gets across
@@ -1104,9 +1133,10 @@ static void LinkTouchingSurfaces(Tile& tile)
                 {
                     // Straight on, at an angle and along the edge
                     Vector3 const begin = onA(low + width * k), finish = onA(low + width * (k + 1));
-                    Vector3 const middle = (begin + finish) * 0.5f;
-                    if (!tile.terrain->CanStep(middle - side, middle + side) || !tile.terrain->CanStep(begin - side, finish + side) ||
-                        !tile.terrain->CanStep(finish - side, begin + side) || !tile.terrain->CanStep(begin, finish))
+                    Vector3 const begin2 = onB(low + width * k), finish2 = onB(low + width * (k + 1));
+                    if (!tile.terrain->CanStep((begin + finish) * 0.5f - side, (begin2 + finish2) * 0.5f + side) ||
+                        !tile.terrain->CanStep(begin - side, finish2 + side) || !tile.terrain->CanStep(finish - side, begin2 + side) ||
+                        (isTouching && !tile.terrain->CanStep(begin, finish)))
                         start = k + 1;
                     else if (k + 1 - start > bestEnd - best)
                     {
@@ -1126,7 +1156,8 @@ static void LinkTouchingSurfaces(Tile& tile)
                 missing.push_back({ a.surface, link });
                 link.surface = decltype(link.surface)(a.surface);
                 link.edge = b.number;
-                std::swap(link.right, link.left);
+                link.right = onB(low + width * bestEnd);
+                link.left = onB(low + width * best);
                 missing.push_back({ b.surface, link });
             }
         }

@@ -1266,7 +1266,8 @@ class GridTerrain : public Pathing::TerrainSource
                 place.z = floor;
             }
 
-            // Both ways: objects are only there from the outside.
+            // Over the edge of a step, and both ways: objects are only there from the outside.
+            places[0].z = places[1].z = std::max(places[0].z, places[1].z);
             VMAP::IVMapManager* vmap = VMAP::VMapFactory::createOrGetVMapManager();
             for (float height : { 0.6f, 1.0f, 1.5f, 2.0f })
                 for (int i = 0; i < 2; ++i)
