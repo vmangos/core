@@ -6208,7 +6208,11 @@ SpellCastResult Spell::CheckCast(bool strict)
                             return SPELL_FAILED_TRY_AGAIN;
                 // Blizzlike: no blink on transport (client does not handle it)
                 if (m_caster->GetTransport())
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
                     return SPELL_FAILED_NOT_ON_TRANSPORT;
+#else
+                    return SPELL_FAILED_NOT_HERE;
+#endif
                 break;
             }
             case SPELL_EFFECT_DUEL:
@@ -6221,7 +6225,11 @@ SpellCastResult Spell::CheckCast(bool strict)
                     return SPELL_FAILED_BAD_TARGETS;
 
                 if (target->GetTransport() != m_caster->GetTransport())
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
                     return SPELL_FAILED_NOT_ON_TRANSPORT;
+#else
+                    return SPELL_FAILED_NO_DUELING;
+#endif
 
                 if (target->m_duel)
                     return SPELL_FAILED_TARGET_DUELING;

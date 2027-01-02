@@ -454,7 +454,9 @@ enum SpellCastResult
     SPELL_FAILED_NOT_KNOWN                            , // Spell not learned
     SPELL_FAILED_NOT_MOUNTED                          , // You are mounted
     SPELL_FAILED_NOT_ON_TAXI                          , // You are in flight
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     SPELL_FAILED_NOT_ON_TRANSPORT                     , // You are on a transport
+#endif
     SPELL_FAILED_NOT_READY                            , // Spell is not ready yet.
     SPELL_FAILED_NOT_SHAPESHIFT                       , // You are in shapeshift form
     SPELL_FAILED_NOT_STANDING                         , // You must be standing to do that
@@ -530,8 +532,10 @@ enum SpellCastResult
     SPELL_FAILED_NOT_WHILE_FATIGUED                   , // Can't cast while fatigued
     SPELL_FAILED_TARGET_NOT_IN_INSTANCE               , // Target must be in this instance
     SPELL_FAILED_NOT_WHILE_TRADING                    , // Can't cast while trading
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     SPELL_FAILED_TARGET_NOT_IN_RAID                   , // Target is not in your party or raid group
     SPELL_FAILED_DISENCHANT_WHILE_LOOTING             , // Cannot disenchant while looting
+#endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
     SPELL_FAILED_PROSPECT_WHILE_LOOTING               , // Cannot prospect while looting
     SPELL_FAILED_PROSPECT_NEED_MORE                   , // "Requires %d %s." with failure arg 2 and the item of arg 1
