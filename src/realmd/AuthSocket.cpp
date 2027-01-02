@@ -1322,7 +1322,7 @@ bool AuthSocket::VerifyPinData(uint32 pin, PINData const& clientData)
 
     Crypto::Hash::SHA1::Generator shaSecond;
     shaSecond.UpdateData(clientData.salt, sizeof(clientData.salt));
-    shaSecond.UpdateData(hash);
+    shaSecond.UpdateData(hash.AsByteArray(20));
     auto shaSecondHash = shaSecond.GetDigest();
 
     static_assert(sizeof(clientData.hash) == 20, "clientData.hash must be a 20-byte SHA-1 digest");
