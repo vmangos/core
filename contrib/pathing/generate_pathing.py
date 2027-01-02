@@ -48,8 +48,12 @@ def absolute(path):
 
 def run_tool(tool, arguments):
     process = subprocess.Popen([absolute(tool)] + arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    output = process.communicate()[0].decode('utf-8', 'replace')
-    return process.returncode, output
+    lines = []
+    for line in process.stdout:
+        lines.append(line.decode('utf-8', 'replace').rstrip('\r\n'))
+        print(lines[-1], flush=True)                        # at once: it shows how far it is
+    process.stdout.close()
+    return process.wait(), '\n'.join(lines)
 
 
 def read_table(path):
@@ -98,6 +102,9 @@ def main():
         shared = ['--to', absolute(project), '--from', absolute(client), '--steepest', '50']
         maps = {number: name for number, name in read_table(client / 'maps.txt').items()
                 if (not options.maps or number in options.maps) and (client / 'world/maps' / name.lower() / (name.lower() + '.wdt')).exists()}
+        if not maps:
+            print('found none of the maps in {}'.format(client), file=sys.stderr)
+            return 1
         models = {}
         for display, name in read_table(client / 'gameobjects.txt').items():
             if name.lower().endswith('.wmo'):
@@ -113,12 +120,10 @@ def main():
         code, output = run_tool(options.builder, [name for _, name in sorted(maps.items())] + ['--buildings', absolute(names)] + shared + threads)
         complete = set()
         for line in output.splitlines():
-            # Without the line per tile and per model. A model that is left out leaves a hole in the map, but fails no tile.
-            if line.strip() and not line.endswith((' tiles to go', ' floors')):
-                print(line, flush=True)
             match = re.match(r'(.+): finished after .* files, 0 failures;', line)
             if match:
                 complete.add(match.group(1).lower())
+        # A model that is left out leaves a hole in the map, but fails no tile.
         complete -= {name.lower() for name in re.findall(r'(.+): went without \d+ models', output)}
         failed = [name for _, name in sorted(maps.items()) if name.lower() not in complete]
         if code not in (0, 1):
@@ -128,6 +133,7 @@ def main():
         keys = {name: name.lower().replace('\\', os.sep)[:-4] + '.pd4' for name in models}
         written = {str(path.relative_to(project)).lower(): path for path in project.rglob('*.p[md]4')}
 
+        print('Copying the files to {}'.format(options.output), flush=True)
         objects = 0
         for name, displays in models.items():
             for display in displays:

@@ -420,13 +420,13 @@ MapMaker::Outcome MapMaker::Fill(Order const& order)
 
     std::string const where = std::to_string(order.place.second) + "," + std::to_string(order.place.first);
     m_files.Append(JournalName(), (where + ": " + Note(order.sources, bytes)).c_str());
-    if (isEmpty)
-        return Outcome::Empty;
-    size_t left;
+    size_t count;
     {
         std::lock_guard<std::mutex> guard(m_mutex);
-        left = m_orders.size();
+        count = ++m_finished;
     }
-    m_files.Say("%s %s: %u floors, %u kB, %u tiles to go", m_mapName.c_str(), where.c_str(), uint32_t(tile->CountFloors()), uint32_t(bytes->size() / 1024), uint32_t(left));
+    if (isEmpty)
+        return Outcome::Empty;
+    m_files.Say("Wrote %s (%u/%u)", name.c_str(), uint32_t(count), uint32_t(m_orderCount));
     return Outcome::Written;
 }

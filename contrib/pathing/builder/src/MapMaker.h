@@ -96,7 +96,7 @@ namespace Pathing
             std::deque<Model> m_models;
             std::condition_variable m_draftIsDone;
             std::deque<Order> m_orders;
-            size_t m_orderCount = 0, m_failed = 0, m_empty = 0, m_crowded = 0;
+            size_t m_orderCount = 0, m_finished = 0, m_failed = 0, m_empty = 0, m_crowded = 0;
 
             bool PlaceBuilding();
             std::string JournalName() const;

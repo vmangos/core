@@ -135,7 +135,7 @@ if [ ! -e "$unpacked/prepared" ]; then
 fi
 mkdir -p "$output"
 
-# Lines of: map id, name
+# Lines of: map id, name. On Windows the tables have its line ends.
 tab=$(printf '\t')
 names=()
 while IFS=$tab read -r number name; do
@@ -144,7 +144,9 @@ while IFS=$tab read -r number name; do
     [ -e "$unpacked/world/maps/$lower/$lower.wdt" ] || continue
     names+=("$name")
     printf '%s\t%s\n' "$number" "$name"
-done < <(sort -n "$unpacked/maps.txt") > "$temporary/maps"
+done < <(tr -d '\r' < "$unpacked/maps.txt" | sort -n) > "$temporary/maps"
+
+[ ${#names[@]} -gt 0 ] || fail "found none of the maps in $unpacked"
 
 # Lines of: display id, name of the model
 while IFS=$tab read -r display name; do
@@ -155,16 +157,15 @@ while IFS=$tab read -r display name; do
             [ -e "$unpacked/gameobjects/${name#*\\}" ] || continue ;;
     esac
     printf '%s\t%s\n' "$display" "$name"
-done < "$unpacked/gameobjects.txt" > "$temporary/models"
+done < <(tr -d '\r' < "$unpacked/gameobjects.txt") > "$temporary/models"
 cut -f 2 "$temporary/models" | awk '!seen[$0]++' > "$work/models.txt"
 
 # All in one run, where one map has work for the threads that another one cannot use.
 # The steepest floor is the limit that suits this client, inside buildings. Later clients have 53.
 arguments=("${names[@]}" --buildings "$work/models.txt" --to "$project" --from "$unpacked" --steepest 50)
 [ -z "$threads" ] || arguments+=(--threads "$threads")
-# Without the line per tile and per model. A model that is left out leaves a hole in the map, but fails no tile.
 set +e
-"$builder" "${arguments[@]}" 2>&1 | tee "$temporary/log" | grep -vE '( tiles to go| floors)$|^[[:space:]]*$'
+"$builder" "${arguments[@]}" 2>&1 | tee "$temporary/log"
 code=${PIPESTATUS[0]}
 set -e
 [ "$code" -le 1 ] || fail "PathingBuilder ended with $code"
@@ -194,6 +195,7 @@ awk -F '\t' '
         else printf "-\t%s\n", $2
     }' "$temporary/maps" "$temporary/written" "$temporary/models" > "$temporary/results"
 
+echo "Copying the files to $output"
 tiles=0 objects=0
 while IFS=$tab read -r path name; do
     case $path in
@@ -204,7 +206,7 @@ while IFS=$tab read -r path name; do
 done < "$temporary/results"
 echo "$tiles tiles and $objects game objects in $output"
 
-# A map is complete if all its tiles are there and no model was left out of them.
+# A model that is left out leaves a hole in the map, but fails no tile.
 failed=$(awk -F '\t' '
     FILENAME == ARGV[1] {
         if (match($0, /: finished after .* files, 0 failures;/)) complete[tolower(substr($0, 1, RSTART - 1))] = 1

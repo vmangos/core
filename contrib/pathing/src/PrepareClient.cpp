@@ -304,6 +304,8 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    printf("Reading the list of files...\n");
+    fflush(stdout);
     std::set<std::string> names;
     for (size_t i = 0; i < client.Count(); ++i)
     {
@@ -339,6 +341,14 @@ int main(int argc, char** argv)
             Client own(input);
             for (size_t index = next++; index < files.size(); index = next++)
             {
+                // Not every file: there are about 18,000.
+                size_t const percent = index * 100 / files.size();
+                if (!index || percent != (index - 1) * 100 / files.size())
+                {
+                    std::lock_guard<std::mutex> guard(report);
+                    printf("Unpacking %zu%%: %s\n", percent, files[index].c_str());
+                    fflush(stdout);
+                }
                 Bytes data;
                 Collision collision;
                 char const* error = nullptr;
