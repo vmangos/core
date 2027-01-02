@@ -81,7 +81,7 @@ namespace WorldPackets { namespace Loot
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };
 
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_9_4
     class SplitMoney final : public ClientPacket
     {
     public:
@@ -236,7 +236,7 @@ namespace WorldPackets { namespace Loot
         void AppendBodyTo(ByteBuffer& buffer) const override;
     };
 
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_9_4
     class SplitMoneyNotify final : public ServerPacket
     {
     public:

@@ -43,7 +43,7 @@ void WorldPackets::Loot::AutoStoreGroundItem::ReadFromWorldPacket(WorldPacket& r
     recv_data >> itemGuid;
 }
 
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_9_4
 void WorldPackets::Loot::SplitMoney::ReadFromWorldPacket(WorldPacket& recv_data)
 {
     recv_data >> amount;
@@ -252,7 +252,7 @@ void WorldPackets::Loot::LootItemNotify::AppendBodyTo(ByteBuffer& buffer) const
     buffer << unk4;
 }
 
-#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_9_4
 size_t WorldPackets::Loot::SplitMoneyNotify::EstimateFinalSize() const
 {
     return sizeof(playerGuid) +

@@ -206,7 +206,7 @@ Handlers BuildOpcodeList()
     INVALID_PACKET(SMSG_GROUP_LIST,                   UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_PARTY_MEMBER_STATS,           UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_PARTY_COMMAND_RESULT,         UnhandleReason::SendByServer);
-    INVALID_PACKET(MSG_UPDATE_GROUP_MEMBERS,          UnhandleReason::Unhandled);
+    INVALID_PACKET(UMSG_UPDATE_GROUP_MEMBERS,         UnhandleReason::Unhandled);
     DEFINE_HANDLER(CMSG_GUILD_CREATE,                 STATUS_NEVER,     PACKET_PROCESS_GUILD,         &WorldSession::HandleGuildCreateOpcode);
     DEFINE_HANDLER(CMSG_GUILD_INVITE,                 STATUS_LOGGEDIN,  PACKET_PROCESS_GUILD,         &WorldSession::HandleGuildInviteOpcode);
     INVALID_PACKET(SMSG_GUILD_INVITE,                 UnhandleReason::SendByServer);
@@ -226,7 +226,7 @@ Handlers BuildOpcodeList()
     DEFINE_HANDLER(CMSG_GUILD_MOTD,                   STATUS_LOGGEDIN,  PACKET_PROCESS_GUILD,         &WorldSession::HandleGuildMOTDOpcode);
     INVALID_PACKET(SMSG_GUILD_EVENT,                  UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_GUILD_COMMAND_RESULT,         UnhandleReason::SendByServer);
-    INVALID_PACKET(MSG_UPDATE_GUILD,                  UnhandleReason::Unhandled);
+    INVALID_PACKET(UMSG_UPDATE_GUILD,                 UnhandleReason::Unhandled);
     DEFINE_HANDLER(CMSG_MESSAGECHAT,                  STATUS_LOGGEDIN,  PACKET_PROCESS_WORLD,         &WorldSession::HandleChatMessageOpcode);
     INVALID_PACKET(SMSG_MESSAGECHAT,                  UnhandleReason::SendByServer);
     DEFINE_HANDLER(CMSG_JOIN_CHANNEL,                 STATUS_LOGGEDIN,  PACKET_PROCESS_CHANNEL,       &WorldSession::HandleJoinChannelOpcode);
@@ -396,7 +396,13 @@ Handlers BuildOpcodeList()
     DEFINE_HANDLER(CMSG_CANCEL_CHANNELLING,           STATUS_LOGGEDIN,  PACKET_PROCESS_SPELLS,        &WorldSession::HandleCancelChanneling);
     INVALID_PACKET(SMSG_AI_REACTION,                  UnhandleReason::SendByServer);
     DEFINE_HANDLER(CMSG_SET_SELECTION,                STATUS_LOGGEDIN,  PACKET_PROCESS_SPELLS,        &WorldSession::HandleSetSelectionOpcode);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
     DEFINE_HANDLER(CMSG_SET_TARGET_OBSOLETE,          STATUS_LOGGEDIN,  PACKET_PROCESS_SPELLS,        &WorldSession::HandleSetMouseOverTargetOpcode);
+#else
+    DEFINE_HANDLER(CMSG_SET_TARGET,                   STATUS_LOGGEDIN,  PACKET_PROCESS_SPELLS,        &WorldSession::HandleSetMouseOverTargetOpcode);
+#endif
+    INVALID_PACKET(CMSG_UNUSED,                       UnhandleReason::Unhandled);
+    INVALID_PACKET(CMSG_UNUSED2,                      UnhandleReason::Unhandled);
     DEFINE_HANDLER(CMSG_ATTACKSWING,                  STATUS_LOGGEDIN,  PACKET_PROCESS_SPELLS,        &WorldSession::HandleAttackSwingOpcode);
     DEFINE_HANDLER(CMSG_ATTACKSTOP,                   STATUS_LOGGEDIN,  PACKET_PROCESS_SPELLS,        &WorldSession::HandleAttackStopOpcode);
     INVALID_PACKET(SMSG_ATTACKSTART,                  UnhandleReason::SendByServer);
@@ -547,8 +553,10 @@ Handlers BuildOpcodeList()
     DEFINE_HANDLER(CMSG_QUERY_TIME,                   STATUS_LOGGEDIN,  PACKET_PROCESS_DB_QUERY,      &WorldSession::HandleQueryTimeOpcode);
     INVALID_PACKET(SMSG_QUERY_TIME_RESPONSE,          UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_LOG_XPGAIN,                   UnhandleReason::SendByServer);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_8_4
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_9_4
     INVALID_PACKET(SMSG_AURACASTLOG,                  UnhandleReason::SendByServer);
+#else
+    INVALID_PACKET(MSG_SPLIT_MONEY,                   UnhandleReason::Unhandled);
 #endif
     DEFINE_HANDLER(CMSG_RECLAIM_CORPSE,               STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleReclaimCorpseOpcode);
     DEFINE_HANDLER(CMSG_WRAP_ITEM,                    STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleWrapItemOpcode);
@@ -567,11 +575,20 @@ Handlers BuildOpcodeList()
     DEFINE_HANDLER(CMSG_SETSHEATHED,                  STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleSetSheathedOpcode);
     INVALID_PACKET(SMSG_COOLDOWN_CHEAT,               UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_SPELL_DELAYED,                UnhandleReason::SendByServer);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     INVALID_PACKET(CMSG_PLAYER_MACRO_OBSOLETE,        UnhandleReason::Unhandled);
     INVALID_PACKET(SMSG_PLAYER_MACRO_OBSOLETE,        UnhandleReason::SendByServer);
+#else
+    INVALID_PACKET(CMSG_PLAYER_MACRO,                 UnhandleReason::Unhandled);
+    INVALID_PACKET(SMSG_PLAYER_MACRO,                 UnhandleReason::SendByServer);
+#endif
     INVALID_PACKET(CMSG_GHOST,                        UnhandleReason::Unhandled);
     INVALID_PACKET(CMSG_GM_INVIS,                     UnhandleReason::Unhandled);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     INVALID_PACKET(SMSG_INVALID_PROMOTION_CODE,       UnhandleReason::SendByServer);
+#else
+    INVALID_PACKET(CMSG_SCREENSHOT,                   UnhandleReason::Unhandled);
+#endif
     INVALID_PACKET(MSG_GM_BIND_OTHER,                 UnhandleReason::Unhandled);
     INVALID_PACKET(MSG_GM_SUMMON,                     UnhandleReason::Unhandled);
     INVALID_PACKET(SMSG_ITEM_TIME_UPDATE,             UnhandleReason::SendByServer);
@@ -793,11 +810,12 @@ Handlers BuildOpcodeList()
     DEFINE_HANDLER(CMSG_TOGGLE_HELM,                  STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleShowingHelmOpcode);
     DEFINE_HANDLER(CMSG_TOGGLE_CLOAK,                 STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleShowingCloakOpcode);
     INVALID_PACKET(SMSG_MEETINGSTONE_JOINFAILED,      UnhandleReason::SendByServer);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_2_4
     INVALID_PACKET(SMSG_PLAYER_SKINNED,               UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_DURABILITY_DAMAGE_DEATH,      UnhandleReason::SendByServer);
     INVALID_PACKET(CMSG_SET_EXPLORATION,              UnhandleReason::Unhandled);
     DEFINE_HANDLER(CMSG_SET_ACTIONBAR_TOGGLES,        STATUS_AUTHED,    PACKET_PROCESS_MAP,           &WorldSession::HandleSetActionBarTogglesOpcode);
-    INVALID_PACKET(MSG_DELETE_GUILD_CHARTER,          UnhandleReason::Unhandled);
+    INVALID_PACKET(UMSG_DELETE_GUILD_CHARTER,         UnhandleReason::Unhandled);
     DEFINE_HANDLER(MSG_PETITION_RENAME,               STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandlePetitionRenameOpcode);
     INVALID_PACKET(SMSG_INIT_WORLD_STATES,            UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_UPDATE_WORLD_STATE,           UnhandleReason::SendByServer);
@@ -815,13 +833,14 @@ Handlers BuildOpcodeList()
     DEFINE_HANDLER(CMSG_MOVE_FEATHER_FALL_ACK,        STATUS_LOGGEDIN,  PACKET_PROCESS_MOVEMENT,      &WorldSession::HandleMovementFlagChangeToggleAck);
     DEFINE_HANDLER(CMSG_MOVE_WATER_WALK_ACK,          STATUS_LOGGEDIN,  PACKET_PROCESS_MOVEMENT,      &WorldSession::HandleMovementFlagChangeToggleAck);
     DEFINE_HANDLER(CMSG_MOVE_NOT_ACTIVE_MOVER,        STATUS_LOGGEDIN,  PACKET_PROCESS_MOVEMENT,      &WorldSession::HandleMoveNotActiveMoverOpcode);
+#endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_3_1
     INVALID_PACKET(SMSG_PLAY_SOUND,                   UnhandleReason::SendByServer);
     DEFINE_HANDLER(CMSG_BATTLEFIELD_STATUS,           STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleBattlefieldStatusOpcode);
     INVALID_PACKET(SMSG_BATTLEFIELD_STATUS,           UnhandleReason::SendByServer);
     DEFINE_HANDLER(CMSG_BATTLEFIELD_PORT,             STATUS_LOGGEDIN,  PACKET_PROCESS_WORLD,         &WorldSession::HandleBattleFieldPortOpcode);
     DEFINE_HANDLER(MSG_INSPECT_HONOR_STATS,           STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleInspectHonorStatsOpcode);
     DEFINE_HANDLER(CMSG_BATTLEMASTER_HELLO,           STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleBattlemasterHelloOpcode);
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     INVALID_PACKET(CMSG_MOVE_START_SWIM_CHEAT,        UnhandleReason::Unhandled);
     INVALID_PACKET(CMSG_MOVE_STOP_SWIM_CHEAT,         UnhandleReason::Unhandled);
     INVALID_PACKET(SMSG_FORCE_WALK_SPEED_CHANGE,      UnhandleReason::SendByServer);
@@ -830,18 +849,24 @@ Handlers BuildOpcodeList()
     DEFINE_HANDLER(CMSG_FORCE_SWIM_BACK_SPEED_CHANGE_ACK,  STATUS_LOGGEDIN,  PACKET_PROCESS_MOVEMENT, &WorldSession::HandleForceSpeedChangeAckOpcodes);
     INVALID_PACKET(SMSG_FORCE_TURN_RATE_CHANGE,       UnhandleReason::SendByServer);
     DEFINE_HANDLER(CMSG_FORCE_TURN_RATE_CHANGE_ACK,   STATUS_LOGGEDIN,  PACKET_PROCESS_MOVEMENT,      &WorldSession::HandleForceSpeedChangeAckOpcodes);
+#endif
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     DEFINE_HANDLER(MSG_PVP_LOG_DATA,                  STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandlePVPLogDataOpcode);
     DEFINE_HANDLER(CMSG_LEAVE_BATTLEFIELD,            STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleLeaveBattlefieldOpcode);
     DEFINE_HANDLER(CMSG_AREA_SPIRIT_HEALER_QUERY,     STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleAreaSpiritHealerQueryOpcode);
     DEFINE_HANDLER(CMSG_AREA_SPIRIT_HEALER_QUEUE,     STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleAreaSpiritHealerQueueOpcode);
     INVALID_PACKET(SMSG_AREA_SPIRIT_HEALER_TIME,      UnhandleReason::SendByServer);
     INVALID_PACKET(CMSG_GM_UNTEACH,                   UnhandleReason::Unhandled);
+#if SUPPORTED_CLIENT_BUILD <= CLIENT_BUILD_1_8_4
+    INVALID_PACKET(SMSG_HARDWARE_SURVEY_REQUEST,      UnhandleReason::SendByServer);
+    INVALID_PACKET(CMSG_HARDWARE_SURVEY_RESULTS,      UnhandleReason::Unhandled);
 #endif
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     INVALID_PACKET(SMSG_WARDEN_DATA,                  UnhandleReason::SendByServer);
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_5_1
     DEFINE_HANDLER(CMSG_WARDEN_DATA,                  STATUS_AUTHED,    PACKET_PROCESS_WORLD,         &WorldSession::HandleWardenDataOpcode);
+#else
+    INVALID_PACKET(CMSG_WARDEN_DATA,                  UnhandleReason::Unhandled);
 #endif
-#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_4_2
     INVALID_PACKET(SMSG_GROUP_JOINED_BATTLEGROUND,    UnhandleReason::SendByServer);
     DEFINE_HANDLER(MSG_BATTLEGROUND_PLAYER_POSITIONS, STATUS_LOGGEDIN,  PACKET_PROCESS_MAP,           &WorldSession::HandleBattleGroundPlayerPositionsOpcode);
 #endif
@@ -923,10 +948,10 @@ Handlers BuildOpcodeList()
     DEFINE_HANDLER(CMSG_GMSURVEY_SUBMIT,              STATUS_LOGGEDIN,  PACKET_PROCESS_WORLD,         &WorldSession::HandleGMSurveySubmitOpcode);
     INVALID_PACKET(SMSG_UPDATE_INSTANCE_OWNERSHIP,    UnhandleReason::SendByServer);
     INVALID_PACKET(CMSG_IGNORE_KNOCKBACK_CHEAT,       UnhandleReason::Unhandled);
-    INVALID_PACKET(SMSG_CHAT_PLAYER_AMBIGUOUS,        UnhandleReason::SendByServer);
-    INVALID_PACKET(MSG_DELAY_GHOST_TELEPORT,          UnhandleReason::Unhandled);
 #endif
 #if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_11_2
+    INVALID_PACKET(SMSG_CHAT_PLAYER_AMBIGUOUS,        UnhandleReason::SendByServer);
+    INVALID_PACKET(MSG_DELAY_GHOST_TELEPORT,          UnhandleReason::Unhandled);
     INVALID_PACKET(SMSG_SPELLINSTAKILLLOG,            UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_SPELL_UPDATE_CHAIN_TARGETS,   UnhandleReason::SendByServer);
     INVALID_PACKET(CMSG_CHAT_FILTERED,                UnhandleReason::Unhandled);
@@ -938,6 +963,7 @@ Handlers BuildOpcodeList()
     INVALID_PACKET(SMSG_LOTTERY_RESULT_OBSOLETE,      UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_CHARACTER_PROFILE,            UnhandleReason::SendByServer);
     INVALID_PACKET(SMSG_CHARACTER_PROFILE_REALM_CONNECTED, UnhandleReason::SendByServer);
+    INVALID_PACKET(UMSG_UNKNOWN_826,                  UnhandleReason::Unhandled);
     INVALID_PACKET(SMSG_DEFENSE_MESSAGE,              UnhandleReason::SendByServer);
 #endif
 

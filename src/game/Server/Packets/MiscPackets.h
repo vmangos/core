@@ -91,7 +91,11 @@ namespace WorldPackets { namespace Misc
     public:
         ObjectGuid guid;
 
+#if SUPPORTED_CLIENT_BUILD > CLIENT_BUILD_1_6_1
         explicit SetTarget() : ClientPacket(CMSG_SET_TARGET_OBSOLETE) {}
+#else
+        explicit SetTarget() : ClientPacket(CMSG_SET_TARGET) {}
+#endif
         void ReadFromWorldPacket(WorldPacket& recv_data) override;
     };
 
