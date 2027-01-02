@@ -236,9 +236,12 @@ void ChaseMovementGenerator<T>::_setTargetLocation(T &owner)
         (pathType & PATHFIND_INCOMPLETE && !owner.HasUnitState(UNIT_STATE_ALLOW_INCOMPLETE_PATH)) ||
         !m_bReachable)
     {
-        if (!losChecked)
+        // Creatures stay where they are when no path leads to the target, whether they see it or not. Else they would come
+        // near enough to hit who stands behind something.
+        bool const staysAway = (pathType & PATHFIND_INCOMPLETE) && !m_bReachable && owner.IsCreature() && !owner.GetCharmerOrOwnerGuid().IsPlayer();
+        if (!staysAway && !losChecked)
             losResult = owner.IsWithinLOSInMap(i_target.getTarget());
-        if (losResult)
+        if (staysAway || losResult)
         {
             if (!owner.movespline->Finalized())
                 owner.StopMoving();
