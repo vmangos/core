@@ -25,6 +25,9 @@ client. Otherwise floors and ground do not meet where the terrain differs.
     generate_pathing.py --client <client>/Data --output <DataDir>/pathing
     generate_pathing.sh --client <client>/Data --output <DataDir>/pathing
 
+Without `--client` it reads `Data` in the current directory, or the current directory itself if that has none. Without
+`--output` it writes to `pathing` in the current directory.
+
 All maps together take less than a minute on a fast computer, plus the unpacking. `--maps 0 1` makes only those, `--work <directory>` keeps the unpacked client for the next
 run, `--threads` limits the threads (all are used otherwise), `--help` lists the rest. Maps with a failed tile or a model that was left out are named at the end.
 

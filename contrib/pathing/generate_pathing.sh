@@ -24,7 +24,9 @@ usage()
     cat <<'END'
 Makes the server's pathing directory from a 1.12 client.
 
-    generate_pathing.sh --client <client>/Data --output <DataDir>/pathing [options]
+    generate_pathing.sh [--client <client>/Data] [--output <DataDir>/pathing] [options]
+
+Without these it reads Data in the current directory and writes to pathing there, like the other extractors.
 
 Runs PathingPrepare, then PathingBuilder for the maps and the WMOs of game objects,
 and gives the results the names that mangosd looks for:
@@ -34,8 +36,8 @@ and gives the results the names that mangosd looks for:
 
 Both programs are built with the other extractors (-DBUILD_EXTRACTORS=ON).
 
-    --client <directory>   the client's Data directory
-    --output <directory>   <DataDir>/pathing
+    --client <directory>   the client's Data directory, default: Data in the current one, or that itself
+    --output <directory>   <DataDir>/pathing, default: pathing in the current directory
     --builder <file>       PathingBuilder, default: beside this script
     --prepare <file>       PathingPrepare, default: beside this script
     --work <directory>     keep the unpacked client and the raw files here (5 GB)
@@ -76,7 +78,7 @@ has_floors()
 }
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-client= output= work= threads= maps=
+client= output=pathing work= threads= maps=
 builder=$here/PathingBuilder
 prepare=$here/PathingPrepare
 
@@ -107,7 +109,9 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ -n "$client" ] && [ -n "$output" ] || fail '--client and --output are needed, see --help' 2
+if [ -z "$client" ]; then
+    if [ -d Data ]; then client=Data; else client=.; fi
+fi
 if [ -n "$threads" ]; then
     case $threads in *[!0-9]*|????*) fail '--threads has to be 1 to 256' 2 ;; esac
     threads=$((10#$threads))
@@ -123,12 +127,13 @@ work=$(absolute "${work:-$temporary}")
 output=$(absolute "$output")
 unpacked=$work/client
 project=$work/project
-mkdir -p "$project" "$output"
+mkdir -p "$project"
 
 if [ ! -e "$unpacked/prepared" ]; then
     "$prepare" "$client" "$unpacked" || fail "PathingPrepare ended with $?"
     touch "$unpacked/prepared"
 fi
+mkdir -p "$output"
 
 # Lines of: map id, name
 tab=$(printf '\t')

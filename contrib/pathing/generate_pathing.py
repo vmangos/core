@@ -15,7 +15,9 @@
 
 """Makes the server's pathing directory from a 1.12 client.
 
-    generate_pathing.py --client <client>/Data --builder <PathingBuilder> --output <DataDir>/pathing
+    generate_pathing.py [--client <client>/Data] [--output <DataDir>/pathing]
+
+Without these it reads Data in the current directory and writes to pathing there, like the other extractors.
 
 Runs PathingPrepare, then PathingBuilder for the maps and the WMOs of game objects,
 and gives the results the names that mangosd looks for:
@@ -68,10 +70,10 @@ def has_floors(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--client', type=pathlib.Path, required=True, help="the client's Data directory")
+    parser.add_argument('--client', type=pathlib.Path, help="the client's Data directory, default: Data in the current one, or that itself")
     parser.add_argument('--builder', type=pathlib.Path, default=HERE / ('PathingBuilder' + EXE), help='default: beside this script')
     parser.add_argument('--prepare', type=pathlib.Path, default=HERE / ('PathingPrepare' + EXE), help='default: beside this script')
-    parser.add_argument('--output', type=pathlib.Path, required=True, help='<DataDir>/pathing')
+    parser.add_argument('--output', type=pathlib.Path, default=pathlib.Path('pathing'), help='<DataDir>/pathing, default: pathing in the current directory')
     parser.add_argument('--work', type=pathlib.Path, help='keep the unpacked client and the raw files here (5 GB)')
     parser.add_argument('--threads', type=int, help='default: all that the computer has')
     parser.add_argument('--maps', type=int, nargs='*', help='only the maps with these ids')
@@ -79,16 +81,18 @@ def main():
     if options.threads is not None and not 1 <= options.threads <= 256:
         parser.error('--threads has to be 1 to 256')
     threads = ['--threads', str(options.threads)] if options.threads else []
+    if options.client is None:
+        options.client = pathlib.Path('Data' if os.path.isdir('Data') else '.')
 
     with tempfile.TemporaryDirectory(prefix='pathing') as temporary:
         work = options.work or pathlib.Path(temporary)
         client, project = work / 'client', work / 'project'
         os.makedirs(str(project), exist_ok=True)
-        os.makedirs(str(options.output), exist_ok=True)
 
         if not (client / 'prepared').exists():
             subprocess.check_call([absolute(options.prepare), str(options.client), str(client)])
             (client / 'prepared').touch()
+        os.makedirs(str(options.output), exist_ok=True)
 
         # The limit that suits this client, inside buildings. Later clients have 53.
         shared = ['--to', absolute(project), '--from', absolute(client), '--steepest', '50']
