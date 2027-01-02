@@ -2443,10 +2443,11 @@ static void Simplify(std::vector<Vector3>& points, float tolerance)
 }
 
 bool Graph::FindPath(NodeRef start, Vector3 const& from, NodeRef end, Vector3 const& to, Filter const& filter, bool cornersOnly,
-    std::vector<Vector3>& points, bool& isComplete) const
+    std::vector<Vector3>& points, bool& isComplete, bool& hasLiquid) const
 {
     points.clear();
     isComplete = false;
+    hasLiquid = false;
     auto const guard = LockForSearch();
     if (!GetTile(start) || !GetTile(end))
         return false;
@@ -2470,6 +2471,7 @@ bool Graph::FindPath(NodeRef start, Vector3 const& from, NodeRef end, Vector3 co
             if (corridor.empty())
             {
                 points.push_back(from);
+                hasLiquid = (GetNodeFlags(start) & (NAV_WATER | NAV_MAGMA | NAV_SLIME)) != 0;
                 return true;
             }
             // As near as the last node gets
@@ -2533,6 +2535,8 @@ bool Graph::FindPath(NodeRef start, Vector3 const& from, NodeRef end, Vector3 co
 
     for (size_t i = 0; i < way.size(); ++i)
     {
+        if (GetNodeFlags(way[i].node) & (NAV_WATER | NAV_MAGMA | NAV_SLIME))
+            hasLiquid = true;
         // Between two places on the ground it goes up and down.
         if (i && way[i].node == way[i - 1].node && IsCell(way[i].node))
         {

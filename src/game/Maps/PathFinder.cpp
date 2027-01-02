@@ -24,6 +24,7 @@
 #include "Map.h"
 #include "Transport.h"
 #include "Geometry.h"
+#include <cfloat>
 
 ////////////////// PathInfo //////////////////
 PathInfo::PathInfo(Unit const* owner) :
@@ -102,8 +103,13 @@ Pathing::NodeRef PathInfo::FindWalkNode(Pathing::Graph const& graph, Vector3 con
     return node;
 }
 
-void PathInfo::BuildGraphPath(Pathing::Graph const& graph, Vector3 const& startPos, Vector3 const& endPos)
+void PathInfo::BuildGraphPath(Pathing::Graph const& graph, Vector3 const& startPos, Vector3 const& dest)
 {
+    Vector3 endPos = dest;
+    bool const walksUnderWater = !m_transport && m_sourceUnit->WalksUnderWater();
+    if (walksUnderWater && FindBottom(endPos))
+        setEndPosition(endPos);
+
     bool const canSwimToDestination = m_sourceUnit->CanSwim() && (!m_sourceUnit->IsCreature() || m_sourceUnit->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_USE_SWIM_ANIMATION)) &&
                                       m_sourceUnit->CanSwimAtPosition(startPos) &&
                                       m_sourceUnit->CanSwimAtPosition(endPos);
@@ -144,7 +150,11 @@ void PathInfo::BuildGraphPath(Pathing::Graph const& graph, Vector3 const& startP
         // Check for swimming or flying shortcut
         if ((!startNode && m_sourceUnit->GetTerrain()->IsSwimmable(startPos.x, startPos.y, startPos.z)) ||
             (!endNode && m_sourceUnit->GetTerrain()->IsSwimmable(endPos.x, endPos.y, endPos.z)))
+        {
             m_type = m_sourceUnit->CanSwim() ? PathType(PATHFIND_NORMAL | PATHFIND_NOT_USING_PATH) : PATHFIND_NOPATH;
+            if (walksUnderWater)
+                WalkOnBottom();
+        }
         else
             m_type = (m_sourceUnit->GetTypeId() == TYPEID_UNIT && ((Creature*)m_sourceUnit)->CanFly())
                      ? PathType(PATHFIND_NORMAL | PATHFIND_NOT_USING_PATH | PATHFIND_FLYPATH) : PATHFIND_NOPATH;
@@ -173,8 +183,8 @@ void PathInfo::BuildGraphPath(Pathing::Graph const& graph, Vector3 const& startP
     }
 
     std::vector<Vector3> points;
-    bool isComplete;
-    if (!graph.FindPath(startNode, startPoint, endNode, endPoint, m_filter, m_useStraightPath, points, isComplete))
+    bool isComplete, hasLiquid;
+    if (!graph.FindPath(startNode, startPoint, endNode, endPoint, m_filter, m_useStraightPath, points, isComplete, hasLiquid))
     {
         BuildShortcut();
         m_type = PATHFIND_NOPATH;
@@ -182,7 +192,162 @@ void PathInfo::BuildGraphPath(Pathing::Graph const& graph, Vector3 const& startP
     }
 
     m_pathPoints.assign(points.begin(), points.end());
+
+    // The graph has water only at its surface. Units can be anywhere under it.
+    if (walksUnderWater)
+    {
+        if (hasLiquid)
+        {
+            if (m_pathPoints.size() == 1)
+                m_pathPoints.push_back(m_pathPoints[0]);
+            m_pathPoints.front() = startPos;
+            if (isComplete)
+                m_pathPoints.back() = endPos;
+            WalkOnBottom();
+        }
+    }
+    else if (!m_transport && m_sourceUnit->CanSwim())
+    {
+        bool const fromStart = std::fabs(startPoint.z - startPos.z) > 0.5f && m_sourceUnit->CanSwimAtPosition(startPos);
+        bool const toEnd = std::fabs(endPoint.z - endPos.z) > 0.5f && m_sourceUnit->CanSwimAtPosition(endPos);
+        if (fromStart || toEnd)
+        {
+            if (m_pathPoints.size() == 1)
+                m_pathPoints.push_back(m_pathPoints[0]);
+            if (fromStart)
+                m_pathPoints.front() = startPos;
+            if (toEnd && isComplete)
+                m_pathPoints.back() = endPos;
+            else if (toEnd)
+                m_pathPoints.back().z = endPos.z;
+            SwimAtDepth(fromStart, toEnd);
+        }
+    }
     SetPathPoints(isComplete);
+}
+
+// Puts a point that is in water on the ground under it. False when it is not in water.
+bool PathInfo::FindBottom(Vector3& point) const
+{
+    float ground = INVALID_HEIGHT_VALUE;
+    float const level = m_sourceUnit->GetTerrain()->GetWaterOrGroundLevel(point.x, point.y, point.z, &ground);
+    if (ground <= INVALID_HEIGHT || level < ground + 0.1f || point.z > level + 1.0f)
+        return false;
+    point.z = ground + 0.05f;
+    return true;
+}
+
+// Takes the parts of the path that are in water down to the ground. The start stays, a unit can be above it.
+void PathInfo::WalkOnBottom()
+{
+    static constexpr float SAMPLE_DISTANCE = 2.0f;
+    static constexpr float MOST_SAMPLES = 400.0f;
+    static constexpr float TOLERANCE = 0.4f;
+
+    float length = 0.0f;
+    for (size_t i = 1; i < m_pathPoints.size(); ++i)
+        length += (m_pathPoints[i].xy() - m_pathPoints[i - 1].xy()).length();
+    float const step = std::max(SAMPLE_DISTANCE, length / MOST_SAMPLES);
+
+    PointsArray path;
+    path.push_back(m_pathPoints[0]);
+    for (size_t i = 1; i < m_pathPoints.size(); ++i)
+    {
+        Vector3 const a = m_pathPoints[i - 1], b = m_pathPoints[i];
+        float const part = (b.xy() - a.xy()).length();
+        int const samples = int(part / step) + 1;
+        // Only the points that the ground bends at: the slopes from the last one that stay near all since
+        Vector3 previous = path.back();
+        float lastAt = 0.0f, lowest = -FLT_MAX, highest = FLT_MAX;
+        for (int j = 1; j <= samples; ++j)
+        {
+            float const share = float(j) / samples;
+            Vector3 point = j == samples ? b : a + (b - a) * share;
+            FindBottom(point);
+            float at = part * share - lastAt;
+            if (at > 0.01f)
+            {
+                float const slope = (point.z - path.back().z) / at;
+                if (slope < lowest || slope > highest)
+                {
+                    path.push_back(previous);
+                    lastAt = part * float(j - 1) / samples;
+                    at = part * share - lastAt;
+                    lowest = -FLT_MAX;
+                    highest = FLT_MAX;
+                }
+                lowest = std::max(lowest, (point.z - TOLERANCE - path.back().z) / at);
+                highest = std::min(highest, (point.z + TOLERANCE - path.back().z) / at);
+            }
+            previous = point;
+        }
+        path.push_back(previous);
+    }
+    m_pathPoints = path;
+    setActualEndPosition(m_pathPoints.back());
+}
+
+// Lets the parts of the path that are in water go down from and to its ends, evenly, but not through the ground.
+void PathInfo::SwimAtDepth(bool fromStart, bool toEnd)
+{
+    static constexpr float SAMPLE_DISTANCE = 3.0f;
+    static constexpr size_t MOST_POINTS = 250;
+
+    size_t const last = m_pathPoints.size() - 1;
+    auto const isInWater = [&](size_t i) { return m_sourceUnit->CanSwimAtPosition(m_pathPoints[i]); };
+    // Up to the first point on land, and from the last one on
+    size_t leaves = 0, enters = last;
+    if (fromStart)
+        while (leaves < last && (!leaves || isInWater(leaves)))
+            ++leaves;
+    if (toEnd)
+        while (enters > 0 && (enters == last || isInWater(enters)))
+            --enters;
+    if ((fromStart && leaves == last) || (toEnd && !enters))
+    {
+        // in water all the way
+        leaves = last;
+        enters = last;
+    }
+
+    auto const distance = [](Vector3 const& a, Vector3 const& b) { return (b.xy() - a.xy()).length(); };
+    PointsArray path;
+    path.push_back(m_pathPoints[0]);
+    auto const sink = [&](size_t from, size_t to)
+    {
+        float length = 0.0f;
+        for (size_t i = from; i < to; ++i)
+            length += distance(m_pathPoints[i], m_pathPoints[i + 1]);
+        float const high = m_pathPoints[from].z, slope = length > 0.0f ? (m_pathPoints[to].z - high) / length : 0.0f;
+        float const step = std::max(SAMPLE_DISTANCE, length * 2.0f / MOST_POINTS);
+        float done = 0.0f;
+        for (size_t i = from; i < to; ++i)
+        {
+            Vector3 const a = m_pathPoints[i], b = m_pathPoints[i + 1];
+            float const part = distance(a, b);
+            int const samples = int(part / step);
+            for (int j = 1; j <= samples; ++j)
+            {
+                float const share = float(j) / (samples + 1);
+                Vector3 point = a + (b - a) * share;
+                point.z = high + slope * (done + part * share);
+                float const even = point.z;
+                m_sourceUnit->UpdateAllowedPositionZ(point.x, point.y, point.z);
+                if (point.z > even + 0.5f)
+                    path.push_back(point);
+            }
+            done += part;
+            path.push_back(b);
+            if (i + 1 < to)
+                path.back().z = high + slope * done;
+        }
+    };
+
+    sink(0, leaves);
+    for (size_t i = leaves + 1; i <= enters; ++i)
+        path.push_back(m_pathPoints[i]);
+    sink(enters, last);
+    m_pathPoints = path;
 }
 
 void PathInfo::SetPathPoints(bool isComplete)

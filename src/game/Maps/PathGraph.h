@@ -159,9 +159,9 @@ namespace Pathing
             bool Walk(NodeRef node, Vector3 const& from, Vector3 const& to, Filter const& filter, Waypoint& end, Way* way = nullptr) const;
 
             // False without any way. isComplete: it leads to the end, otherwise as near as was found. cornersOnly: without
-            // the points between that follow the ground.
+            // the points between that follow the ground. hasLiquid: some of it is on water, magma or slime.
             bool FindPath(NodeRef start, Vector3 const& from, NodeRef end, Vector3 const& to, Filter const& filter, bool cornersOnly,
-                std::vector<Vector3>& points, bool& isComplete) const;
+                std::vector<Vector3>& points, bool& isComplete, bool& hasLiquid) const;
 
         private:
             struct Portal

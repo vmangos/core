@@ -212,6 +212,24 @@ void ChaseMovementGenerator<T>::_setTargetLocation(T &owner)
         return;
     }
 
+    // It is right under the target, which swims too high above the bottom that it walks on.
+    if (!m_fOffset && !transport && owner.WalksUnderWater() && i_target->IsInWater() &&
+        !owner.CanReachWithMeleeAutoAttack(i_target.getTarget()) &&
+        owner.CanReachWithMeleeAutoAttackAtPosition(i_target.getTarget(), owner.GetPositionX(), owner.GetPositionY(), i_target->GetPositionZ()) &&
+        !owner.CanReachWithMeleeAutoAttackAtPosition(i_target.getTarget(), path.getActualEndPosition().x, path.getActualEndPosition().y, path.getActualEndPosition().z))
+    {
+        // Let it get down first
+        float bottom = owner.GetPositionZ();
+        owner.UpdateGroundPositionZ(owner.GetPositionX(), owner.GetPositionY(), bottom);
+        if (owner.GetPositionZ() < bottom + 1.0f)
+        {
+            m_bReachable = false;
+            if (!owner.movespline->Finalized())
+                owner.StopMoving();
+            return;
+        }
+    }
+
     // Prevent redundant moves
     if ((path.Length() < 4.0f && (i_target->GetPositionZ() - owner.GetPositionZ()) > 10.0f) || // He is flying too high for me. Moving a few meters wont change anything.
         (pathType & PATHFIND_NOPATH) ||

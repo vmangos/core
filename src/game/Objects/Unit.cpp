@@ -2850,6 +2850,12 @@ bool Unit::IsInAccessablePlaceFor(Creature const* c) const
     return c->CanWalk() || c->CanFly();
 }
 
+bool Unit::WalksUnderWater() const
+{
+    return IsCreature() && CanSwim() && CanWalk() && !CanFly() && !HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_USE_SWIM_ANIMATION) &&
+        !IsCharmerOrOwnerPlayerOrPlayerItself() && !IsPet() && !HasAuraType(SPELL_AURA_WATER_WALK);
+}
+
 bool Unit::CanSwimAtPosition(float x, float y, float z) const
 {
     return GetTerrain()->IsSwimmable(x, y, z, GetMinSwimDepth());

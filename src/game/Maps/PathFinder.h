@@ -107,7 +107,10 @@ class PathInfo
         static bool inRange(Vector3 const& p1, Vector3 const& p2, float r, float h);
         static float dist3DSqr(Vector3 const& p1, Vector3 const& p2);
 
-        void BuildGraphPath(Pathing::Graph const& graph, Vector3 const& startPos, Vector3 const& endPos);
+        void BuildGraphPath(Pathing::Graph const& graph, Vector3 const& startPos, Vector3 const& dest);
+        bool FindBottom(Vector3& point) const;
+        void WalkOnBottom();
+        void SwimAtDepth(bool fromStart, bool toEnd);
         void SetPathPoints(bool isComplete);
         void BuildShortcut();
         void BuildUnderwaterPath();
